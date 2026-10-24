@@ -113,7 +113,8 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 - The app talks to the server only through the public API, using the same `eventually-api` types (compiled without schemars) and gloo-net for requests.
 - leptos-use 0.20 provides dragging built on pointer events, which works with touch, unlike HTML5 drag and drop, for reordering and ties (O2). It also handles service worker registration and the notification permission (A4).
 - The Gantt chart is a Leptos component that draws SVG: bars from start to deadline and dependency arrows (V3).
-- Styling uses Tailwind CSS v4 through its standalone CLI, run by Trunk, without Node.
+- Styling is plain CSS with no preprocessor. Design tokens (colours, spacing, type scale) are custom properties on `:root`, used by the components and the Gantt SVG alike. Stylesheets use native nesting and cascade layers.
+- Each component has its own stylesheet, and its class names start with the component's name. Trunk includes each stylesheet through `rel="css"` and minifies it with lightningcss in release builds (`build.minify = "on_release"`).
 - The PWA parts are a hand-written `sw.js` (app shell cache and push handler) and `manifest.webmanifest`. They are the only JavaScript (A4).
 
 ### 3.2 Serving the app
@@ -130,7 +131,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 - The container image is based on `gcr.io/distroless/static`, which provides the CA certificates needed for push and webhooks. It has one volume, `/data`, for the database and backups.
 - Configuration comes from `EVENTUALLY_*` environment variables: data directory, secret key, public URL and the first admin account. `Project::config()` builds Cot's config from them, so the container needs no config file. `config/dev.toml` is for development.
 - Logs go to stdout through tracing.
-- The image is built by a multi-stage Dockerfile with cargo-chef. `flake.nix` provides the dev shell: the Rust toolchain with the wasm target, Trunk, wasm-bindgen-cli, Tailwind, and cot-cli built from the same fork commit as the `cot` dependency (6.2).
+- The image is built by a multi-stage Dockerfile with cargo-chef. `flake.nix` provides the dev shell: the Rust toolchain with the wasm target, Trunk, wasm-bindgen-cli and cot-cli built from the same fork commit as the `cot` dependency (6.2).
 
 ---
 
@@ -195,3 +196,6 @@ Anything else found missing later is added the same way.
 | Turso (SQLite rewritten in Rust) | Still in beta. |
 | Tantivy | A second index to keep in sync with the database. FTS5 stays in the same transaction and can be joined against visibility. |
 | apalis | See 2.4. |
+| Tailwind CSS | Styles become long class lists in the markup, and it adds a build tool. Plain CSS now has nesting, custom properties and layers built in. |
+| Sass | Another build tool, for partials and mixins that plain CSS mostly covers now. |
+| Scoped CSS crates (turf, stylers) | A proc macro in the web crate for scoping that a naming convention gives as well. stylers is no longer maintained. |
