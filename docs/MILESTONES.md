@@ -22,22 +22,23 @@ These apply from the first milestone on, because adding them later means reworki
 
 ---
 
-## M0 — Tech stack and project skeleton
+## M0 — Project skeleton
 
-**Goal:** choose the stack and prove it can carry the rest of the plan.
+**Goal:** set up the stack from [STACK.md](STACK.md) (a Cot backend, a Leptos frontend, SQLite and one container) and prove it can carry the rest of the plan.
 
-- Choose the backend language and framework, database, frontend framework and packaging, judged against:
-  - easy self-hosting with little maintenance: few moving parts, ideally one container and an embedded or single database (A1)
-  - an API that describes itself (e.g. OpenAPI), so API parity can be checked (A2)
-  - an event stream stored in the same transaction as each change (H1, A3)
-  - full-text search without a separate search service (H3)
-  - background jobs for recurrence, reminders and digests (T15, N3)
-  - date handling with time zones and an injectable clock (S8)
-  - PWA and web push support for later (A4).
-- Project skeleton for backend and frontend: repository layout, build, CI, database migrations, test setup with a fake clock, and one container image that starts with a single command.
+- The Cot fork with its `eventually` integration branch, used by the workspace through a Cargo patch (STACK.md section 6).
+- In the Cot fork: SQLite connection options in the database config, typed app state for handlers, and directories in `static_files!`.
+- The workspace with the four crates from STACK.md, the build, CI and the dev loop (Trunk proxying the API to the Cot dev server).
+- One container image that starts with a single command and is configured only through environment variables (A1).
+- A test for each part of the stack that later milestones rely on:
+  - a change and its event are stored in one transaction and roll back together (H1)
+  - "today" is computed in a given time zone from a fake clock that handlers get through Cot's app state (S8)
+  - an FTS5 search through raw SQL returns only rows that pass a visibility join (H3)
+  - the OpenAPI spec is generated from the handlers and matches its snapshot (A2)
+  - the Leptos app is served from the binary, reloading on a client-side route returns the app, and `/api` routes still reach their handlers.
 - A throwaway "hello" endpoint and page, deployed the same way a self-hoster would run it.
 
-**Done when:** the stack decision is written down with its reasons, and a fresh checkout builds, passes CI and runs as a container that serves the API and a web page that works on desktop and phone.
+**Done when:** a fresh checkout builds, passes CI including the tests above, and runs as a container that serves the API and a Leptos page that works on desktop and phone.
 
 ---
 
@@ -47,9 +48,10 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M1a — Backend
 
-- Database backups and an upgrade path for self-hosters (A1).
+- In the Cot fork: jiff field types (from upstream PR #699), token authentication, background tasks with a replaceable clock, and a hook that runs before migrations (STACK.md section 6).
+- Database backups and an upgrade path for self-hosters: a nightly backup, and one more before migrations are applied (A1).
 - A first admin account is set up on install, and the admin creates further users through an API endpoint. No invitations or admin UI yet (S1, S2).
-- Login and API authentication; user time zone setting (S8).
+- Login with a session for the browser and personal API tokens for other clients; user time zone setting (A2, S8).
 - Nested categories of any depth, and a personal Inbox (C1–C3).
 - Tasks with a title and an optional hard deadline (T10, hard only).
 - Complete, reject and delete tasks; closed tasks are left out of active lists but can still be fetched (K1, K4, K6 without the dependency question).
@@ -57,7 +59,7 @@ These apply from the first milestone on, because adding them later means reworki
 - Deleting a category with tasks deletes them or moves them to another category, as the caller chooses (K7).
 - Events recorded for every change (H1, storage only).
 
-**Done when:** through the API alone, the admin creates a user, who creates "University → Course X", adds tasks with and without deadlines, completes one, rejects one and lists both as closed, and every one of those changes is in the event stream.
+**Done when:** through the API alone, the admin creates a user, who creates "University → Course X", adds tasks with and without deadlines, completes one, rejects one and lists both as closed, and every one of those changes is in the event stream. The same calls also work with an API token instead of a login session, and the nightly backup is written once the faked clock passes its time.
 
 ### M1b — Frontend
 

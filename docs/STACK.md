@@ -1,0 +1,197 @@
+# eventually — tech stack
+
+What eventually is built with, and why. Requirement IDs (A1, H1, …) refer to [REQUIREMENTS.md](REQUIREMENTS.md), milestones (M0, M10, …) to [MILESTONES.md](MILESTONES.md).
+
+---
+
+## 1. Overview
+
+eventually is one binary that serves both the API and the web app, keeps everything in one SQLite file, and runs as one container (A1).
+
+- **Backend:** [Cot](https://cot.rs/) 0.7, which is built on Axum 0.8 and sqlx 0.9. eventually uses a fork of Cot that adds the features it needs; they are offered upstream later (section 6).
+- **Frontend:** a [Leptos](https://leptos.dev/) 0.8 app rendered in the browser, embedded in the binary.
+- **Domain rules** (ranking, pacing, margin, recurrence, effort, quick-add) live in a plain Rust crate that knows nothing about Cot, Leptos or the database.
+
+```
+browser: Leptos app + service worker
+   │  JSON over HTTP, the same public API every client uses (A2)
+   ▼
+eventually binary (Cot)
+   ├─ API handlers ──► eventually-core: ranking, pacing, margin, recurrence, quick-add
+   ├─ jobs (Cot background tasks): reminders, digests, webhooks, push, backups
+   └─ SQLite file: data, events, jobs, sessions, full-text index
+```
+
+### Workspace
+
+| Crate | Path | Contents |
+|---|---|---|
+| `eventually-core` | `crates/core` | Domain rules as pure functions over plain data and a clock. No I/O. |
+| `eventually-api` | `crates/api` | Request and response types of the public API, shared by the server and the web app. |
+| `eventually` | `crates/server` | The Cot project: models, migrations, handlers, auth, events, jobs, CLI tasks. Builds the binary. |
+| `eventually-web` | `crates/web` | The Leptos app, built with Trunk. |
+
+---
+
+## 2. Backend
+
+### 2.1 Framework: Cot
+
+Cot provides the parts every feature needs: an ORM with auto-generated migrations that run at startup, database-backed sessions and users, OpenAPI generated from the handlers, CLI tasks, and a test client with throwaway test databases. It runs on Axum and sqlx, so the Tower and sqlx ecosystems stay available.
+
+When eventually needs something Cot doesn't have, it is added to the Cot fork as a general Cot feature (section 6). eventually itself contains no workarounds for missing Cot features.
+
+- Features used: `db`, `sqlite`, `json`, `openapi`, `swagger-ui`.
+- The **admin panel** is registered only in the development config. Its writes go straight to the models, bypassing the domain rules, the access checks and the event stream (H1, A2). The admin pages in M8b are Leptos pages on the API like every other page.
+- **Forms and templates** are not used; the UI is the Leptos app.
+
+### 2.2 Database: SQLite
+
+- One SQLite file in the data volume, with SQLite bundled into the binary (FTS5 included). WAL mode, `synchronous = NORMAL` and the busy timeout are set in Cot's database config (6).
+- Models are Cot `#[model]` structs. Migrations are generated with `cot migration make` and applied by Cot at startup, which is the upgrade path for self-hosters (A1).
+- Queries the ORM can't express go through `raw_with` / `raw_as_with`: recursive CTEs over the category and sub-task trees (C3, C5, T7), visibility joins for shared categories (S4, T12), and full-text search (H3). They live in one module, and each one has a test against a real SQLite database, because raw SQL is checked only at runtime.
+- Every write is one transaction (`Database::begin()`) that contains the change, its event (2.3) and any jobs it schedules (2.4).
+- Full-text search is an FTS5 table updated in the same transaction as the tasks it indexes, so it never needs a separate rebuild and can be joined against visibility (H3).
+- Backups: a nightly job writes a consistent copy with `VACUUM INTO` and keeps the last few; `eventually backup` does the same on demand; and a hook that runs before Cot applies migrations (6) writes one more copy, so a failed upgrade can be rolled back (A1).
+
+### 2.3 Events
+
+- An `events` table records every change: actor, action, entity, before and after as JSON, and time. Each row is written in the same transaction as the change (H1).
+- The audit log reads it directly (H2). Webhooks and notifications follow it in order through a stored cursor. The cursor advances in the same transaction as the jobs it creates, so no change is skipped or picked up twice (A3, N1).
+
+### 2.4 Background jobs
+
+Jobs are Cot background tasks, added in the fork (6). This document calls them jobs to keep them apart from eventually's tasks.
+
+- They use Cot's database backend: a table in the project database with kind, payload, due time, attempts and last error.
+- A job is scheduled through the same transaction as the change that causes it, so a change and its follow-up work commit or roll back together.
+- Cot's in-process worker claims due jobs and retries failures with backoff. Periodic work is scheduled at given times: the reminder sweep, digests (N3), missed soft deadlines (N4), webhook and push delivery, and the nightly backup.
+- Due times are checked against the project's clock (2.5). Tests advance a fake clock and run due jobs, so reminders and digests are tested end to end (M10).
+- apalis is not used: it needs its own sqlx pool, because Cot doesn't expose its own, so jobs couldn't be scheduled in the change's transaction, and its scheduler runs on the real clock.
+
+### 2.5 Time and the clock
+
+- [jiff](https://docs.rs/jiff) 0.2 throughout `eventually-core`: `civil::Date` for deadlines and start dates (T10, T9), `TimeZone` per user (S8), and spans for soft-deadline windows. The `tzdb-bundle-always` feature puts the time zone database into the binary.
+- Models use jiff types directly as fields, through Cot's jiff support (6). In SQLite they are stored as text in the same format Cot uses for chrono values.
+- A `Clock` trait in `eventually-core` has two implementations: `SystemClock` in production and `FakeClock` in tests. The server crate gives the same clock to Cot, which checks job due times against it, and to handlers through Cot's typed app state (6).
+
+### 2.6 Users and authentication
+
+- Users are Cot's `DatabaseUser` (username and password hash). A `Profile` model per user holds the time zone, the admin flag and all personal settings.
+- Browsers use Cot's session auth with the database session store and an HttpOnly cookie.
+- API clients use personal API tokens sent as `Authorization: Bearer`, through token authentication added to Cot's auth (6). Tokens are stored hashed.
+- Cot's `Auth` extractor resolves the user from either a token or a session. Every handler uses it, so access checks are the same for the web app and for other clients (A2).
+- The first admin account comes from environment variables on first start, or from `eventually create-admin`, a Cot CLI task (S2).
+
+### 2.7 API
+
+- Handlers are registered with Cot's `api_get`, `api_post`, … under `/api/v1`. Their request and response types come from `eventually-api` and derive `schemars::JsonSchema`.
+- The spec is served at `/api/openapi.json`, with Swagger UI next to it.
+- A test snapshots the spec from `Router::as_api()` with insta, so every API change shows up in review (A2).
+- Errors under `/api` are JSON problem details (RFC 9457), produced by Cot's error handler.
+
+### 2.8 Push and webhooks
+
+- **Web push:** web-push-native 0.5 builds the encrypted, VAPID-signed request, and reqwest (with rustls) sends it from a job. VAPID keys are generated on first start and stored in the database (A4).
+- **Webhooks:** each delivery is a job. Requests are signed with HMAC-SHA256 and retried with backoff (A3).
+
+### 2.9 Domain rules: `eventually-core`
+
+- Covers effort and progress (T1–T7), recurrence (T13–T16), relative ordering (O1–O4), ranking with explanations (P1–P13), free time and pacing (F1–F7), and the safety margin (M1–M8).
+- The quick-add parser uses winnow 1.0, with jiff's friendly duration format for effort such as `~30min` (A5).
+- The manual order uses fractional index keys; tied tasks share a key (O1, O2).
+- Everything is pure functions over plain data and the clock. Tests use proptest for invariants (e.g. % done stays within 0–100, a parent's remaining effort is never less than its open sub-tasks' sum) and insta snapshots for ranking explanations (P6).
+
+---
+
+## 3. Frontend
+
+### 3.1 Leptos
+
+- Leptos 0.8 with `leptos_router`, rendered in the browser and built with Trunk 0.22.
+- No server-side rendering. Leptos SSR integrates with a plain Axum router, which Cot doesn't expose, and server functions would add a second API next to the documented one (A2). The browser-rendered app is also the shell the service worker caches (A4).
+- The app talks to the server only through the public API, using the same `eventually-api` types (compiled without schemars) and gloo-net for requests.
+- leptos-use 0.20 provides dragging built on pointer events, which works with touch, unlike HTML5 drag and drop, for reordering and ties (O2). It also handles service worker registration and the notification permission (A4).
+- The Gantt chart is a Leptos component that draws SVG: bars from start to deadline and dependency arrows (V3).
+- Styling uses Tailwind CSS v4 through its standalone CLI, run by Trunk, without Node.
+- The PWA parts are a hand-written `sw.js` (app shell cache and push handler) and `manifest.webmanifest`. They are the only JavaScript (A4).
+
+### 3.2 Serving the app
+
+- Trunk builds into `crates/web/dist` with `public_url = "/static/"`. The server embeds the whole directory at compile time through `static_files!` with directory support (6), so Cot serves the files with its cache headers.
+- `index.html` is served at `/` and by a `/{*path}` route, so reloading on a client-side route returns the app. `/api` routes are not affected by that route.
+- During development, `trunk serve` proxies `/api` to the Cot dev server, and bacon rebuilds the backend.
+
+---
+
+## 4. Packaging and operations
+
+- One statically linked binary per target (`x86_64` and `aarch64`, musl) that contains backend and frontend.
+- The container image is based on `gcr.io/distroless/static`, which provides the CA certificates needed for push and webhooks. It has one volume, `/data`, for the database and backups.
+- Configuration comes from `EVENTUALLY_*` environment variables: data directory, secret key, public URL and the first admin account. `Project::config()` builds Cot's config from them, so the container needs no config file. `config/dev.toml` is for development.
+- Logs go to stdout through tracing.
+- The image is built by a multi-stage Dockerfile with cargo-chef. `flake.nix` provides the dev shell: the Rust toolchain with the wasm target, Trunk, wasm-bindgen-cli, Tailwind, and cot-cli built from the same fork commit as the `cot` dependency (6.2).
+
+---
+
+## 5. Testing and CI
+
+- **`eventually-core`:** unit tests, proptest and insta snapshots.
+- **Server:** API tests with Cot's `TestDatabase::new_sqlite()` and test client, and a `FakeClock`. Each milestone's backend "done when" scenario is one of these tests.
+- **Raw SQL:** each query in the raw SQL module has its own test against a real database.
+- **Frontend:** Playwright runs the frontend "done when" scenarios at desktop and phone viewport sizes. It is the only tool outside the Rust toolchain, and it is used only in development and CI.
+- **CI:** rustfmt, clippy, cargo-nextest, cargo-deny, the Trunk build, the OpenAPI snapshot, and a container smoke test that starts the image and loads `/api/v1/health` and `/`.
+
+---
+
+## 6. Cot fork
+
+eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Everything eventually needs from Cot that Cot doesn't have yet is built in the fork as a general Cot feature, and offered upstream once it has proven itself in eventually. Nothing specific to eventually goes into the fork.
+
+### 6.1 Branches
+
+- `master` follows upstream `master`.
+- Each addition is a topic branch based on upstream `master`, written the way an upstream pull request would be: with docs, tests and Cot's commit conventions (Conventional Commits, which Cot's changelog is generated from).
+- `eventually` is the integration branch: upstream `master` plus every topic branch that isn't merged upstream yet. It is rebuilt from the topic branches whenever upstream moves or a topic branch changes.
+- Once an addition is merged upstream, its topic branch is deleted and the integration branch gets the change from `master`.
+
+### 6.2 How eventually uses the fork
+
+- `Cargo.toml` keeps the normal `cot = "0.7"` dependency and redirects it with `[patch.crates-io]` to the fork's `eventually` branch. `Cargo.lock` pins the exact commit, so builds are reproducible and moving to a newer fork commit is an explicit `cargo update -p cot`.
+- To work on both at once, a git-ignored `.cargo/config.toml` patches `cot` to a local checkout of the fork. Cargo prefers a patch from the config file over the one in `Cargo.toml`.
+- The dev shell builds cot-cli from the same fork commit, so `cot migration make` generates migrations for the same ORM the server uses.
+- Once a Cot release contains every addition, the patch is removed and eventually uses Cot from crates.io.
+
+### 6.3 Additions
+
+| Addition | Upstream | Used for | Needed in |
+|---|---|---|---|
+| SQLite connection options in the database config: journal mode, `synchronous`, busy timeout | new issue | WAL mode (2.2) | M0 |
+| Typed app state that handlers can extract | new issue | the clock (2.5), later the VAPID keys (2.8) | M0 |
+| Directories in `static_files!` | [#480](https://github.com/cot-rs/cot/issues/480) | serving the Trunk build (3.2) | M0 |
+| jiff field types | [#699](https://github.com/cot-rs/cot/pull/699), taken as is | dates and timestamps in models (2.5) | M1a |
+| Token authentication next to sessions | new issue | personal API tokens (2.6) | M1a |
+| Background tasks: a database backend, an in-process worker, scheduling at given times, and a replaceable clock | [#302](https://github.com/cot-rs/cot/issues/302) | jobs (2.4) | M1a |
+| A hook that runs before migrations are applied | new issue | the backup before an upgrade (2.2) | M1a |
+
+Anything else found missing later is added the same way.
+
+### 6.4 Upstreaming
+
+- An addition without an upstream issue gets one before work on it starts, so its design is agreed with Cot's maintainers before it is built.
+- Background tasks follow the direction in #302: a backend trait, so external queues such as RabbitMQ can come later, with the database backend and the in-process worker first. Cleaning up expired sessions ([#577](https://github.com/cot-rs/cot/issues/577)) can be their first user in Cot itself.
+- Everything offered upstream follows Cot's [AI policy](https://github.com/cot-rs/cot/blob/master/AI_POLICY.md): the person submitting it understands and stands behind every line, and issues labelled `good first issue` are not done by agents.
+
+---
+
+## 7. Not chosen
+
+| Option | Why not |
+|---|---|
+| Axum and sqlx without a framework | Compile-time-checked SQL and full control, but sessions, users, migrations, OpenAPI wiring and test databases would all be glue code to write and maintain. |
+| Dioxus | Its strength is one UI for web, desktop and mobile, which A4 rules out. Leptos ships less wasm and updates the page more precisely, which matters for a PWA on a phone. |
+| Leptos SSR and server functions | See 3.1. |
+| PostgreSQL | A second container to run, back up and upgrade (A1). |
+| Turso (SQLite rewritten in Rust) | Still in beta. |
+| Tantivy | A second index to keep in sync with the database. FTS5 stays in the same transaction and can be joined against visibility. |
+| apalis | See 2.4. |
