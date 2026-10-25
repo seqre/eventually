@@ -34,11 +34,16 @@ dev-server: _web-once
 dev-web:
     cd crates/web && trunk serve --public-url / --dist ../../target/web-dev
 
+# Generate migrations for the models changed in crates/server
+[group('dev')]
+migrations:
+    cot migration make crates/server
+
 # Run the release binary the way the container does, on :8000
 [group('dev')]
 run-prod: build
     mkdir -p {{ data_dir }}
-    EVENTUALLY_DATA_DIR={{ data_dir }} EVENTUALLY_SECRET_KEY=local-secret-key ./target/release/eventually --config production --listen 127.0.0.1:8000
+    EVENTUALLY_DATA_DIR={{ data_dir }} EVENTUALLY_SECRET_KEY=local-secret-key EVENTUALLY_ADMIN_USERNAME=admin EVENTUALLY_ADMIN_PASSWORD=admin ./target/release/eventually --config production --listen 127.0.0.1:8000
 
 # Run the container like a self-hoster (needs EVENTUALLY_SECRET_KEY)
 [group('dev')]
