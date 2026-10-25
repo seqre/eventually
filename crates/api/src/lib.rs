@@ -3,8 +3,26 @@
 //! The server and the web app both use these types, so the web app talks to the server only
 //! through the same public API every client uses.
 
+mod accounts;
+mod categories;
+mod problem;
+mod tasks;
+mod update;
+
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
+
+pub use crate::accounts::{
+    CreatedToken, LoginRequest, NewToken, NewUser, Token, UpdateProfile, User,
+};
+pub use crate::categories::{
+    Category, DeleteCategoryQuery, NewCategory, TaskDisposal, UpdateCategory,
+};
+pub use crate::problem::Problem;
+pub use crate::tasks::{
+    Deadline, NewTask, Task, TaskListQuery, TaskState, TaskStateFilter, UpdateTask,
+};
+pub use crate::update::Update;
 
 /// Response of `GET /api/v1/health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
