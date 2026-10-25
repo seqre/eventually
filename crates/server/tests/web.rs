@@ -26,10 +26,17 @@ async fn body(response: Response) -> String {
     String::from_utf8(response.into_body().into_bytes().await.unwrap().to_vec()).unwrap()
 }
 
-/// The first `href` in `html` that starts with `/static/web/` and ends with `suffix`.
+/// The first URL in `html` that starts with `/static/web/` and ends with `suffix`.
+///
+/// Release builds minify `index.html`, so URLs may be unquoted or in backticks.
 fn asset_url<'a>(html: &'a str, suffix: &str) -> &'a str {
-    html.split('"')
-        .find(|part| part.starts_with("/static/web/") && part.ends_with(suffix))
+    html.match_indices("/static/web/")
+        .map(|(start, _)| {
+            let rest = &html[start..];
+            let end = rest.find(['"', '\'', '`', ' ', '>']).unwrap_or(rest.len());
+            &rest[..end]
+        })
+        .find(|url| url.ends_with(suffix))
         .unwrap_or_else(|| panic!("no `{suffix}` asset in index.html:\n{html}"))
 }
 
