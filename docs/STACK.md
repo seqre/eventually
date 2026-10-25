@@ -175,8 +175,9 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | Scheduled background tasks: running tasks at given times against a replaceable clock, behind a backend trait | [#302](https://github.com/cot-rs/cot/issues/302) | scheduled jobs (2.4) | M1a |
 | Queued background tasks: a database backend, an in-process worker with retries, and queueing inside a transaction | [#302](https://github.com/cot-rs/cot/issues/302) | queued jobs (2.4) | M10 |
 | A hook that runs before migrations are applied | new issue | the backup before an upgrade (2.2) | M1a |
-| The test client applies the project's migrations | new issue | API tests against a migrated database (5) | M1a |
+| The test client starts the project like running it does (migrations, then each app's `init`) and gives tests its context | new issue | API tests against a migrated database (5) | M1a |
 | cot-cli expands glob patterns in workspace members | new issue | `cot migration make` in this workspace, whose members are `crates/*` | M1a |
+| cot-cli doesn't see a change in fields that have a constant as a generic argument | new issue | `cot migration make` with fields such as `LimitedString<MAX_LENGTH>` | M1a |
 
 Anything else found missing later is added the same way.
 

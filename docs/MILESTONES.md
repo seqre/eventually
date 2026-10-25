@@ -48,7 +48,7 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M1a — Backend
 
-- In the Cot fork: SQLite connection options in the database config, jiff field types (from upstream PR #699), token authentication, scheduled background tasks with a replaceable clock, a hook that runs before migrations, migrations applied by the test client, and glob patterns in workspace members for cot-cli (STACK.md section 6).
+- In the Cot fork: SQLite connection options in the database config, jiff field types (from upstream PR #699), token authentication, scheduled background tasks with a replaceable clock, a hook that runs before migrations, a test client that applies migrations and initializes apps, and two fixes to cot-cli: glob patterns in workspace members, and fields with a constant as a generic argument (STACK.md section 6).
 - Database backups and an upgrade path for self-hosters: a nightly backup, and one more before migrations are applied (A1).
 - A first admin account is set up on install, and the admin creates further users through an API endpoint. No invitations or admin UI yet (S1, S2).
 - Login with a session for the browser and personal API tokens for other clients; user time zone setting (A2, S8).
