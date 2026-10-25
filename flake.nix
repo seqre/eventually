@@ -120,6 +120,7 @@
             pkgs.cargo-deny
             pkgs.cargo-insta
             pkgs.bacon
+            pkgs.just
             pkgs.nodejs
           ]
           ++ lib.optional (cotSource != null) (cotCliFor pkgs);

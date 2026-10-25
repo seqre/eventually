@@ -24,30 +24,18 @@ Then open http://localhost:8000. The API is under `/api/v1`, its OpenAPI spec at
 
 ## Development
 
-Everything needed is in the Nix dev shell: `nix develop` (or direnv with `use flake`).
+Everything needed is in the Nix dev shell: `nix develop` (or direnv with `use flake`). Common commands are recipes in the [justfile](justfile); `just` lists them.
 
-The server embeds the frontend at compile time, so build the frontend once before building the server:
-
-```sh
-(cd crates/web && trunk build)
-```
-
-Then run the backend and the frontend side by side:
+Run the backend and the frontend side by side, in two terminals:
 
 ```sh
-bacon run   # Cot dev server on :8000, restarted on every change
-(cd crates/web && trunk serve --public-url / --dist ../../target/web-dev)   # the app on :8080, proxying /api to :8000
+just dev-server   # Cot dev server on :8000, rebuilt and restarted on every change
+just dev-web      # the app on :8080 with live reload, proxying /api to :8000
 ```
 
-Checks, as CI runs them:
+The server embeds the frontend at compile time; the recipes that compile it build the frontend first when there's no build yet (`just web` rebuilds it).
 
-```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo nextest run --workspace
-cargo deny check
-(cd e2e && npm ci && BASE_URL=http://127.0.0.1:8000 npx playwright test)
-```
+Before pushing, `just ci` runs what CI's check job runs: formatting, the frontend build, clippy, tests and cargo-deny. The browser tests run against a running server: `just run-prod` in one terminal, `just e2e` in another.
 
 The workspace uses a fork of Cot (docs/STACK.md 6). To work on the fork and eventually together, put a git-ignored `.cargo/config.toml` here that points `cot` at a local checkout:
 
