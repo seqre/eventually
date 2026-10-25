@@ -1,0 +1,34 @@
+//! Request and response types of the eventually API (`/api/v1`).
+//!
+//! The server and the web app both use these types, so the web app talks to the server only
+//! through the same public API every client uses.
+
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+/// Response of `GET /api/v1/health`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct HealthResponse {
+    /// Always `"ok"` when the server can answer.
+    pub status: String,
+}
+
+/// Query of `GET /api/v1/hello`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct HelloQuery {
+    /// IANA time zone the date is computed in, such as `Europe/Warsaw`.
+    pub tz: String,
+}
+
+/// Response of `GET /api/v1/hello`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct HelloResponse {
+    /// A greeting.
+    pub message: String,
+    /// Today's date in the requested time zone.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
+    pub today: Date,
+}

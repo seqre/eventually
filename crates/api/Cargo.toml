@@ -1,0 +1,19 @@
+[package]
+name = "eventually-api"
+description = "Request and response types of the eventually API, shared by the server and the web app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# OpenAPI schemas, used by the server only; the web app is built without it.
+schemars = ["dep:schemars"]
+
+[dependencies]
+jiff = { workspace = true, features = ["serde"] }
+schemars = { workspace = true, optional = true, features = ["derive", "std"] }
+serde.workspace = true
