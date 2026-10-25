@@ -1,0 +1,299 @@
+---
+name: eventually
+description: A self-hosted task manager that reads the next 14 days as terrain, hours needed against free time, above a plain results sheet.
+colors:
+  paper: "#fbfbf8"
+  paper-raised: "#ffffff"
+  ink: "#17181b"
+  ink-2: "#55585e"
+  rule: "#dfe0da"
+  load: "#d9dad5"
+  pink: "#d6336c"
+  pink-ink: "#a3214f"
+  pink-soft: "#efb3c8"
+  pink-wash: "#fbe9ef"
+  cat-university: "#3b5bdb"
+  cat-house: "#b4541a"
+  cat-personal: "#2f6f4f"
+  cat-inbox: "#8a8d93"
+typography:
+  display:
+    fontFamily: "Encode Sans, system-ui, sans-serif"
+    fontSize: "40px"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "0.005em"
+    fontVariation: "'wdth' 75"
+  headline:
+    fontFamily: "Encode Sans, system-ui, sans-serif"
+    fontSize: "24px"
+    fontWeight: 750
+    lineHeight: 1.1
+    fontFeature: "'tnum'"
+    fontVariation: "'wdth' 80"
+  title:
+    fontFamily: "Encode Sans, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: 1.45
+    fontFeature: "'tnum'"
+  body:
+    fontFamily: "Encode Sans, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.45
+    fontFeature: "'tnum'"
+  body-small:
+    fontFamily: "Encode Sans, system-ui, sans-serif"
+    fontSize: "13.5px"
+    fontWeight: 400
+    lineHeight: 1.45
+    fontFeature: "'tnum'"
+  label:
+    fontFamily: "Encode Sans, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 700
+    letterSpacing: "0.05em"
+    fontVariation: "'wdth' 80"
+  chart-label:
+    fontFamily: "Encode Sans, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 600
+    fontFeature: "'tnum'"
+    fontVariation: "'wdth' 80"
+rounded:
+  none: "0px"
+spacing:
+  gap-1: "4px"
+  gap-2: "8px"
+  gap-3: "12px"
+  gap-4: "16px"
+  gap-5: "24px"
+  gap-6: "32px"
+  gutter: "36px"
+  gutter-phone: "16px"
+  tap: "44px"
+components:
+  action-link:
+    textColor: "{colors.ink}"
+    height: "{spacing.tap}"
+  quick-add:
+    backgroundColor: "{colors.paper-raised}"
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.none}"
+    height: "40px"
+    padding: "0 10px"
+  view-tab:
+    textColor: "{colors.ink-2}"
+    height: "36px"
+    padding: "0 10px"
+  view-tab-active:
+    textColor: "{colors.ink}"
+  sheet-row:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    padding: "10px 12px"
+  sheet-row-selected:
+    backgroundColor: "{colors.pink-wash}"
+    textColor: "{colors.ink}"
+  sheet-row-blocked:
+    textColor: "{colors.ink-2}"
+  sheet-head:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+  rail-item:
+    textColor: "{colors.ink}"
+    padding: "10px 0"
+  tag-unestimated:
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.none}"
+    padding: "0 6px"
+  swatch:
+    rounded: "{rounded.none}"
+    size: "10px"
+  tabbar-item:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink-2}"
+    height: "58px"
+  tabbar-item-active:
+    textColor: "{colors.ink}"
+---
+
+# Design System: eventually
+
+## Overview
+
+**Creative North Star: "The Fourteen-Day Terrain"**
+
+eventually reads the next fourteen days as ground to be covered: a stepped area of hours needed per day, a dashed line of free time over it, and the selected task's share of that area picked out in one pink. Under the terrain sits a plain results sheet, ranked, with numbers set flush right and a slack column that says how much room each task has left. The system is a printed sheet, not an app chrome: paper, ink, hairline rules, and figures you can read across.
+
+Density is that of a timetable. Rows are tight (10px block padding), figures are tabular, and structure comes from rules rather than containers. Heavy, condensed uppercase carries the page title and the headline figures; everything you read in sentences is set at normal width. Colour is withheld almost entirely: the profile is grey, the text is ink and graphite, categories appear only as small square swatches, and pink is spent on the one task you have selected and on the focus of interaction.
+
+The world explicitly refuses the task-manager default of a checklist with grey metadata and coloured priority flags. There are no cards, no drop shadows, no filled buttons, and no colour that stands for urgency; over capacity is cross-hatched, not painted red.
+
+**Key Characteristics:**
+
+- Paper and ink, with hairline rules (1px) and 2px ink rules that open each section.
+- One pink, reserved for the selected task and for interaction focus.
+- Condensed heavy uppercase for the title and headline figures; normal width for reading text; tabular figures everywhere.
+- States told apart by line form (dashed, dash-dot, hatched, italic), never by colour alone.
+- Actions are underlined words, not filled buttons.
+- Square corners throughout.
+
+## Colors
+
+A near-monochrome paper-and-ink palette with one saturated pink and four muted category swatches.
+
+### Primary
+
+- **Selection Pink** (pink): the selected task's share of the profile, its selected-row deadline marker, the key swatch that names it, the focus ring (2px outline, 2px offset), the text caret, and the underline colour of a hovered action. Nothing else.
+- **Deep Raspberry** (pink-ink): pink as text on light ground: the selected row's effective deadline ("yours Tue 3") and the selected marker's chart label. Use it wherever pink must carry text, since Selection Pink is too light for small type.
+- **Preview Pink** (pink-soft): the profile share of a row under the pointer, previewing what selecting it would show.
+- **Pink Wash** (pink-wash): the selected row's background and the text selection colour. Row hover is this wash mixed 50/50 into paper.
+
+### Neutral
+
+- **Off-White Paper** (paper): the page, the sticky top bar and the phone tab bar. Also the hairline stroke between profile bands and the halo behind chart labels.
+- **White Raised Paper** (paper-raised): fields only (quick add). Not a card surface.
+- **Near-Black Ink** (ink): all primary text, the 2px section-opening rules (as `--rule-strong`), the dashed free-time line, deadline markers, the over-capacity hatch, and the active-tab bars.
+- **Graphite** (ink-2): secondary text: metadata, counts, column heads, inactive tabs, blocked tasks, the unestimated tag.
+- **Hairline Grey** (rule): 1px dividers between rows, the sidebar and rail edges, the bottom of the profile, field borders at rest.
+- **Load Grey** (load): every task's share of the profile that is not selected. Also the scrollbar thumb.
+
+### Category swatches
+
+- **Category Blue** (cat-university), **Category Rust** (cat-house), **Category Pine** (cat-personal), **Inbox Grey** (cat-inbox): the colours of the current categories, shown only as 10px square swatches beside a category name. Categories are user data, so the set will grow; new category colours must sit at a similar mid-dark value and stay off pink.
+
+### Named Rules
+
+**The One Pink Rule.** Pink marks the task you have selected (its row, its share of the profile, its effective deadline) and the focus of interaction (focus ring, caret, hovered action underline). It never marks a category, a status, a priority or urgency, and it is never decoration.
+
+**The Swatch-Only Rule.** Category colour appears only as a small square swatch next to the category's name. It never tints text, rows, chart areas or backgrounds.
+
+**The Grey Load Rule.** The profile is grey by default; only the selected task leaves the grey. Over capacity is shown with the ink cross-hatch, never with a warning colour.
+
+**Dark theme is open.** No dark palette has been decided; do not invent dark tokens until it is.
+
+## Typography
+
+**Display Font:** Encode Sans, condensed (75% width), self-hosted variable font (weight 300 to 800, width 75% to 125%), with system-ui and sans-serif fallback
+**Body Font:** Encode Sans at normal width, same files
+
+**Character:** One family doing two jobs through its width axis: narrow and heavy for things you scan (title, figures, ranks, slack, column heads), normal width for things you read. Tabular figures are on for the whole page (`font-variant-numeric: tabular-nums` on body), so numbers align down every column.
+
+### Hierarchy
+
+- **Display** (800, 40px, 32px under 760px, line-height 1, 75% width, uppercase): the page title only ("NEXT UP").
+- **Headline** (750, 24px, 20px under 760px, line-height 1.1, 80% width): the headline figures beside the title (37 h planned, 40 h free, 1 day over), and the lowercase wordmark "eventually" in the sidebar and phone top bar (set at line-height 1).
+- **Title** (600, 15px): task titles in the sheet and the rail. Ranks are the same size at 800 weight and 75% width; the slack figure is 700 at 85% width.
+- **Body** (400, 15px, line-height 1.45): the date line, the voice line in a selected row's note, everything else read as prose. Inline emphasis inside body is 650 weight.
+- **Body small** (400, 13.5px): metadata under a title (category, effort, who added it), legend text, rail counts, sidebar counts.
+- **Label** (700, 12px, 80% width, uppercase, 0.05em tracking, graphite): sheet column heads, rail list headings, sidebar group headings, and the units under the headline figures. A label is the heading of the list or column it sits on; it never sits above another heading.
+- **Chart label** (600, 12px, 80 to 85% width): day names, hours, and deadline marker labels inside the profile; weekend day names in ink, weekdays in graphite; an over-capacity day's hours in ink at 700.
+
+### Named Rules
+
+**The Narrow Voice Rule.** Condensed width (75 to 85%) is for figures, ranks and labels you scan; text you read is set at full width. Never set a sentence condensed.
+
+**The Soft Italic Rule.** Soft deadlines ("this week", "in November") are set in italic so they read as approximate next to hard dates. Encode Sans ships no italic, so this is the browser's synthesized slant; keep it to these short date phrases.
+
+## Layout
+
+The desktop page is three columns: a sticky left sidebar (232px) with the wordmark, quick add, lists and categories; a fluid main column with page padding of 24px top and a 36px gutter; and, from 1280px, a sticky right rail (312px) holding Up for grabs and Whenever, separated by a 1px hairline. Between 761px and 1279px the rail drops under the sheet and splits into two equal columns. Below 1100px the sidebar is replaced by a 56px sticky top bar and a fixed five-item bottom tab bar (58px items, safe-area aware). At 760px and below the gutter shrinks to 16px, the title and figures step down, the profile swaps to a compact drawing (single-letter days, numbered pins instead of text labels), sheet rows stack into three areas (rank/title/left, meta/slack, note), and the filter row scrolls horizontally with a fade at the right edge.
+
+Spacing follows a 4px-based scale (4, 8, 12, 16, 24, 32px), with 24px between major blocks and 32px between rail sections. Interactive targets are at least 44px tall on actions and icon buttons; tabs and filters are 36px; row-level targets are the full row.
+
+The main column stacks in a fixed order: title block with figures and controls, the profile, the profile key, then the results sheet. The sheet is a six-column grid on desktop (rank 32px, title fluid, due 176px, left 64px, per day 76px, slack 76px) with numbers right-aligned.
+
+## Elevation & Depth
+
+The system is flat. There are no drop shadows and no cards; depth is never used to group or to signal state. Structure comes from rules: 1px hairlines between rows and along the sidebar and rail edges, and a 2px ink rule that opens each section (the top of the profile, the sheet's column head, each rail heading). The only `box-shadow` values in the build are inset ink bars (2px under an active view tab or pressed filter, 3px above the active phone tab); they behave as rules, not elevation. Sticky bars sit on paper with a hairline border, not a shadow.
+
+### Named Rules
+
+**The Flat Paper Rule.** Everything sits on the same sheet. Separate with a rule, emphasise with weight or the pink wash, never with a shadow or a raised card.
+
+## Shapes
+
+Every rectangle is square-cornered (0 radius): fields, swatches, tags, rows, the profile's stepped areas, and the key chips. The only round forms are the numbered deadline pins on the compact profile (8px radius circles). Lines carry meaning through their pattern: a solid ink marker is a hard deadline, a 3/3 dashed marker a soft deadline, a dash-dot marker (7 3 1.5 3) the viewer's own effective deadline, a 5/4 dashed line free time, a dashed 1px box an unestimated task, and a 6px cross-hatch more hours than are free.
+
+### Named Rules
+
+**The Form-Not-Colour Rule.** Hard vs soft deadline, real vs effective deadline, unestimated, blocked and over capacity are told apart by line form, weight or slant, never by colour alone. Colour may be added on top (pink on the selected task) but never carries a state by itself.
+
+## Components
+
+### Actions
+
+Underlined words, not buttons. An action is a 650-weight link-style control with a 1.5px underline offset 4px, at least 44px tall (28px inside a rail row), optionally led by an 18px stroked icon. On hover the underline turns pink. Used for "Worked on it", "Why first?", "Claim", "Show all 12". There are no filled or outlined buttons in the system.
+
+### Quick add
+
+- **Style:** 40px tall field on raised white paper, 1px hairline border, square corners, a stroked plus icon and graphite placeholder.
+- **Focus:** the border turns ink; the inner input draws no outline of its own.
+
+### View tabs and filters
+
+- **Style:** 36px tall text tabs in graphite at 14px, no background.
+- **Active / pressed:** ink, 700 weight, and a 2px inset ink bar along the bottom.
+- **Hover:** text turns ink.
+- The category filter is a bare native select in the same style.
+
+### Results sheet
+
+- **Head:** label-style column heads over a 2px ink rule; numeric columns right-aligned.
+- **Row:** a ranked grid row with a 1px hairline below, 10px block padding; the whole row is the hit target (a visually hidden radio covers it). Category sits under the title as swatch plus graphite name.
+- **Hover:** 50/50 pink wash on paper, and the row's share of the profile turns Preview Pink.
+- **Selected:** Pink Wash background, effective deadline in Deep Raspberry, the row's profile share in Selection Pink, and a note opens under the title: the voice line in body text with a bold lead-in, and its actions on the right.
+- **Focus:** a 2px pink outline inset by 2px.
+- **Blocked:** title and text in graphite at 500 weight.
+
+### Rail lists (Up for grabs, Whenever)
+
+- **Heading:** label style with a right-aligned graphite count at body-small, over a 2px ink rule.
+- **Item:** three columns (22px lead, fluid text, trailing value or action), 10px block padding, hairline below. The lead is a category swatch (Up for grabs) or a condensed rank (Whenever, where ties read "2=").
+- **Trailing:** effort in tabular figures, or a Claim action.
+
+### Unestimated tag
+
+A small inline box: 1px dashed graphite border, 12px graphite text at 500 weight, 6px side padding, square corners. Reads "no estimate".
+
+### Navigation
+
+- **Sidebar (desktop):** wordmark "eventually" in lowercase, set in the headline role (24px, 750, 80% width; 20px on phones in the top bar); groups under label headings; items 34px tall at 14.5px with right-aligned graphite counts; the current item is 700 weight; hover underlines. Sub-categories indent 20px.
+- **Top bar and tab bar (under 1100px):** paper bars bounded by a hairline (top bar) and a 1px ink rule (tab bar). Tab items stack an 18px stroked icon over a 12px label in graphite; the current tab is ink with a 3px inset ink bar on top. Add uses a larger 26px plus.
+
+### The profile (signature component)
+
+An SVG drawn at full column width between a 2px ink rule above and a hairline below. Each task's daily hours are stacked as stepped Load Grey areas separated by 0.75px paper strokes; the free-time line runs over them as a 1.5px ink dash (5 4); days where the stack exceeds free time are filled with the ink cross-hatch and carry a haloed "+0.5 h" label. Vertical ink markers mark deadlines with labels at the top (pins with numbers on phone). Under the axis, each day shows its name and "planned of free" hours. A key below names the selected task with a pink chip, then the grey, dashed and hatched meanings. Band fills transition over 150ms ease-out; transitions are dropped under `prefers-reduced-motion`.
+
+### Icons
+
+18px stroked line icons (1.75 stroke, round caps and joins, `currentColor`, no fill), inline SVG. Never glyphs.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** keep pink for the selected task and for interaction focus (focus ring, caret, hovered action underline), and use Deep Raspberry whenever pink has to be text.
+- **Do** separate with hairlines (1px rule) and open each section with a 2px ink rule.
+- **Do** set figures, ranks, slack and labels condensed and heavy, and set sentences at full width.
+- **Do** keep tabular figures on and right-align numeric columns.
+- **Do** distinguish deadline kinds and task states by line form: solid, dashed, dash-dot, hatch, italic, weight.
+- **Do** make actions underlined words at least 44px tall.
+- **Do** show category only as a 10px square swatch beside its name.
+- **Do** use the tokens on `:root` and component-prefixed class names, so the CSS moves into Leptos components unchanged.
+
+### Don't:
+
+- **Don't** use drop shadows, cards, or raised panels to group content.
+- **Don't** use filled buttons.
+- **Don't** colour priority, urgency or lateness; there are no coloured flags or levels, and over capacity is hatched in ink, not red.
+- **Don't** use pink for categories, decoration, headings or status.
+- **Don't** let category colour tint text, rows, chart areas or backgrounds.
+- **Don't** round corners; the only circles are the compact profile's deadline pins.
+- **Don't** set reading text condensed or uppercase.
+- **Don't** put a small uppercase label above a heading; labels head lists and columns only.
+- **Don't** use emoji or text glyphs as icons.
+- **Don't** add dark-theme values until the dark theme is decided.
