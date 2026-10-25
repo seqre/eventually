@@ -1,0 +1,19 @@
+# Run eventually the way a self-hoster would:
+#
+#   EVENTUALLY_SECRET_KEY=$(openssl rand -hex 32) docker compose up -d
+#
+# Then open http://localhost:8000. Everything is stored in the `eventually-data` volume.
+services:
+  eventually:
+    build: .
+    image: eventually
+    ports:
+      - "8000:8000"
+    volumes:
+      - eventually-data:/data
+    environment:
+      EVENTUALLY_SECRET_KEY: ${EVENTUALLY_SECRET_KEY:?set EVENTUALLY_SECRET_KEY to a long random value}
+    restart: unless-stopped
+
+volumes:
+  eventually-data:
