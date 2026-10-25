@@ -14,13 +14,17 @@ eventually is one container with one volume. It is configured only through envir
 | Variable | Default | |
 |---|---|---|
 | `EVENTUALLY_SECRET_KEY` | (required) | key for signing cookies; a long random value |
-| `EVENTUALLY_DATA_DIR` | `/data` | where the database lives |
+| `EVENTUALLY_DATA_DIR` | `/data` | where the database and its backups live |
+| `EVENTUALLY_ADMIN_USERNAME`, `EVENTUALLY_ADMIN_PASSWORD` | | the admin account, created on the first start; the admin creates the other accounts |
 
 ```sh
-EVENTUALLY_SECRET_KEY=$(openssl rand -hex 32) docker compose up -d
+EVENTUALLY_SECRET_KEY=$(openssl rand -hex 32) \
+EVENTUALLY_ADMIN_USERNAME=admin EVENTUALLY_ADMIN_PASSWORD=... docker compose up -d
 ```
 
-Then open http://localhost:8000. The API is under `/api/v1`, its OpenAPI spec at `/api/openapi.json` and Swagger UI at `/api/docs/`.
+Then open http://localhost:8000. The API is under `/api/v1`, its OpenAPI spec at `/api/openapi.json` and Swagger UI at `/api/docs/`. Clients other than the browser authenticate with a personal API token (`POST /api/v1/tokens`), sent as `Authorization: Bearer <token>`.
+
+The database is backed up every night at 03:00 (UTC in the container) and before an upgrade applies migrations, into `backups/` in the data directory. The newest seven of each are kept. To roll back an upgrade, stop the container, replace `eventually.sqlite3` with the `pre-migration-*` backup and start the previous version.
 
 ## Development
 
@@ -34,6 +38,8 @@ just dev-web      # the app on :8080 with live reload, proxying /api to :8000
 ```
 
 The server embeds the frontend at compile time; the recipes that compile it build the frontend first when there's no build yet (`just web` rebuilds it).
+
+After changing the models in `crates/server/src/models.rs`, `just migrations` generates the migration.
 
 Before pushing, `just ci` runs what CI's check job runs: formatting, the frontend build, clippy, tests and cargo-deny. The browser tests run against a running server: `just run-prod` in one terminal, `just e2e` in another.
 
