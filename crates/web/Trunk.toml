@@ -1,0 +1,19 @@
+[build]
+target = "index.html"
+# The server embeds this directory with `static_files!("web")` (docs/STACK.md 3.2).
+dist = "../server/static/web"
+public_url = "/static/web/"
+minify = "on_release"
+
+# During development, serve a separate build at the root:
+#
+#   trunk serve --public-url / --dist ../../target/web-dev
+#
+# The app then works at http://127.0.0.1:8080/ with client-side routes, and the build the server
+# embeds stays untouched.
+[serve]
+port = 8080
+
+# `trunk serve` forwards API calls to the Cot dev server (`bacon run`).
+[[proxy]]
+backend = "http://127.0.0.1:8000/api/"

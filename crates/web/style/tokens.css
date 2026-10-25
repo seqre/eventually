@@ -1,0 +1,46 @@
+@layer tokens {
+  :root {
+    /* surfaces and ink */
+    --paper: #fbfbf8;
+    --paper-raised: #ffffff;
+    --ink: #17181b;
+    --ink-2: #55585e;
+    --rule: #dfe0da;
+    --rule-strong: var(--ink);
+    /* the profile */
+    --load: #d9dad5;
+    --load-edge: var(--paper);
+    --pink: #d6336c;
+    --pink-ink: #a3214f;
+    --pink-soft: #efb3c8;
+    --pink-wash: #fbe9ef;
+    /* categories: swatches only */
+    --cat-university: #3b5bdb;
+    --cat-house: #b4541a;
+    --cat-personal: #2f6f4f;
+    --cat-inbox: #8a8d93;
+    /* type */
+    --font: "Encode Sans", system-ui, sans-serif;
+    --narrow: 75%;
+    --text-xs: 12px;
+    --text-s: 13.5px;
+    --text-m: 15px;
+    --text-l: 24px;
+    --text-xl: 40px;
+    /* space */
+    --gap-1: 4px;
+    --gap-2: 8px;
+    --gap-3: 12px;
+    --gap-4: 16px;
+    --gap-5: 24px;
+    --gap-6: 32px;
+    --gutter: 36px;
+    --sidebar: 232px;
+    --rail: 312px;
+    --tap: 44px;
+    --ease: 150ms ease-out;
+  }
+  @media (max-width: 760px) {
+    :root { --gutter: 16px; --text-xl: 32px; --text-l: 20px; }
+  }
+}

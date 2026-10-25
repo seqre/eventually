@@ -1,0 +1,17 @@
+@layer base {
+  html { background: var(--paper); color: var(--ink); scrollbar-color: var(--load) transparent; }
+  body {
+    font: 400 var(--text-m)/1.45 var(--font);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--pink);
+  }
+  ::selection { background: var(--pink-wash); color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+  a { color: inherit; }
+  svg.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .narrow { font-stretch: var(--narrow); }
+  .soft { font-style: italic; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+}

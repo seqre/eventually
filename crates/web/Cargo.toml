@@ -1,0 +1,20 @@
+[package]
+name = "eventually-web"
+description = "The eventually web app: Leptos, rendered in the browser, built with Trunk."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+console_error_panic_hook.workspace = true
+eventually-api.workspace = true
+gloo-net = { workspace = true, features = ["http", "json"] }
+jiff.workspace = true
+js-sys.workspace = true
+leptos = { workspace = true, features = ["csr"] }
+leptos_router.workspace = true
+wasm-bindgen.workspace = true

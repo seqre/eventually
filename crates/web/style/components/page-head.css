@@ -1,0 +1,5 @@
+/* The page title and the line under it. */
+@layer components {
+  .page-head-title { font-size: var(--text-xl); font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; line-height: 1; letter-spacing: .005em; }
+  .page-head-lede { color: var(--ink-2); margin-top: 6px; & b { color: var(--ink); font-weight: 650; } }
+}

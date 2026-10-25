@@ -1,0 +1,10 @@
+/* The app frame: a top bar with the wordmark and the main column. The full shell (sidebar, tab bar) comes with M1b. */
+@layer layout {
+  .app { min-height: 100dvh; }
+  .app-bar {
+    display: flex; align-items: center; height: 56px; padding: 0 var(--gutter); border-bottom: 1px solid var(--rule);
+    position: sticky; top: 0; background: var(--paper); z-index: 2;
+  }
+  .app-mark { font-weight: 750; font-size: var(--text-l); font-stretch: 80%; letter-spacing: 0; line-height: 1; text-decoration: none; }
+  .app-main { padding: var(--gap-5) var(--gutter) var(--gap-6); min-width: 0; }
+}
