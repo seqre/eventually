@@ -1,8 +1,10 @@
 # Run eventually the way a self-hoster would:
 #
-#   EVENTUALLY_SECRET_KEY=$(openssl rand -hex 32) docker compose up -d
+#   EVENTUALLY_SECRET_KEY=$(openssl rand -hex 32) \
+#   EVENTUALLY_ADMIN_USERNAME=admin EVENTUALLY_ADMIN_PASSWORD=... docker compose up -d
 #
-# Then open http://localhost:8000. Everything is stored in the `eventually-data` volume.
+# Then open http://localhost:8000 and log in as the admin. Everything is stored in the
+# `eventually-data` volume, with database backups in its `backups` directory.
 services:
   eventually:
     build: .
@@ -13,6 +15,9 @@ services:
       - eventually-data:/data
     environment:
       EVENTUALLY_SECRET_KEY: ${EVENTUALLY_SECRET_KEY:?set EVENTUALLY_SECRET_KEY to a long random value}
+      # used only on the first start, to create the admin account
+      EVENTUALLY_ADMIN_USERNAME: ${EVENTUALLY_ADMIN_USERNAME:-}
+      EVENTUALLY_ADMIN_PASSWORD: ${EVENTUALLY_ADMIN_PASSWORD:-}
     restart: unless-stopped
 
 volumes:
