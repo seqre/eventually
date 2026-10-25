@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use cot::Project;
 use eventually::EventuallyProject;
+use eventually::config::AdminAccount;
 use eventually_core::SystemClock;
 use tracing_subscriber::EnvFilter;
 
@@ -15,4 +16,5 @@ fn main() -> impl Project {
         .init();
 
     EventuallyProject::new(Arc::new(SystemClock))
+        .with_admin(AdminAccount::from_env(|key| std::env::var(key).ok()))
 }

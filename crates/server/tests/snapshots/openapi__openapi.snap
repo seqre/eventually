@@ -3,13 +3,558 @@ source: crates/server/tests/openapi.rs
 expression: spec
 ---
 {
-  "components": {},
+  "components": {
+    "schemas": {
+      "Category": {
+        "description": "A category: a list of tasks that can be nested in another category (C3).",
+        "properties": {
+          "id": {
+            "description": "ID of the category.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "is_inbox": {
+            "description": "Whether this is the user's Inbox, which holds tasks created without a category (C2). The\nInbox is always top-level and can't be deleted.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name, such as \"University\".",
+            "type": "string"
+          },
+          "parent_id": {
+            "description": "The category this one is nested in; `null` for a top-level category.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "is_inbox"
+        ],
+        "type": "object"
+      },
+      "Deadline": {
+        "description": "A deadline (T10).",
+        "oneOf": [
+          {
+            "description": "A specific date, without a time of day.",
+            "properties": {
+              "date": {
+                "description": "The day the task is due.",
+                "format": "date",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "hard"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "date"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Task": {
+        "description": "A task.",
+        "properties": {
+          "category_id": {
+            "description": "The category the task belongs to (C1).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "closed": {
+            "description": "When the task was completed or rejected; `null` while it is open.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "created": {
+            "description": "When the task was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Deadline"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "The deadline, if the task has one (T10)."
+          },
+          "id": {
+            "description": "ID of the task.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskState"
+              }
+            ],
+            "description": "Whether the task is open or how it was closed (K1)."
+          },
+          "title": {
+            "description": "The title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "category_id",
+          "state",
+          "created"
+        ],
+        "type": "object"
+      },
+      "TaskDisposal": {
+        "description": "What happens to the tasks of a deleted category (K7).",
+        "oneOf": [
+          {
+            "description": "The tasks are deleted with the category.",
+            "enum": [
+              "delete"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The tasks move to another category.",
+            "enum": [
+              "move"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "TaskState": {
+        "description": "Whether a task is open or how it was closed (K1).",
+        "oneOf": [
+          {
+            "description": "Still to be done.",
+            "enum": [
+              "open"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Done.",
+            "enum": [
+              "completed"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Won't be done. Unlike a deleted task, a rejected one keeps its history.",
+            "enum": [
+              "rejected"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "TaskStateFilter": {
+        "description": "Which tasks a list includes.",
+        "oneOf": [
+          {
+            "description": "Open tasks.",
+            "enum": [
+              "open"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Completed and rejected tasks.",
+            "enum": [
+              "closed"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "All tasks.",
+            "enum": [
+              "all"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "Token": {
+        "description": "A personal API token, without its secret.",
+        "properties": {
+          "created": {
+            "description": "When the token was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID of the token.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the token is for.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created"
+        ],
+        "type": "object"
+      }
+    }
+  },
   "info": {
     "title": "eventually",
     "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/categories": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Category"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/categories`.",
+                "properties": {
+                  "name": {
+                    "description": "The name.",
+                    "type": "string"
+                  },
+                  "parent_id": {
+                    "default": null,
+                    "description": "The category to nest the new one in; top-level when left out.",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A category: a list of tasks that can be nested in another category (C3).",
+                  "properties": {
+                    "id": {
+                      "description": "ID of the category.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_inbox": {
+                      "description": "Whether this is the user's Inbox, which holds tasks created without a category (C2). The\nInbox is always top-level and can't be deleted.",
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "description": "The name, such as \"University\".",
+                      "type": "string"
+                    },
+                    "parent_id": {
+                      "description": "The category this one is nested in; `null` for a top-level category.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "is_inbox"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "query",
+            "name": "move_to",
+            "schema": {
+              "default": null,
+              "description": "The category the tasks move to when `tasks` is `move`, such as the Inbox.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "tasks",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TaskDisposal"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required when there are tasks: delete them, or move them to `move_to`."
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A category: a list of tasks that can be nested in another category (C3).",
+                  "properties": {
+                    "id": {
+                      "description": "ID of the category.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_inbox": {
+                      "description": "Whether this is the user's Inbox, which holds tasks created without a category (C2). The\nInbox is always top-level and can't be deleted.",
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "description": "The name, such as \"University\".",
+                      "type": "string"
+                    },
+                    "parent_id": {
+                      "description": "The category this one is nested in; `null` for a top-level category.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "is_inbox"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `PATCH /api/v1/categories/{id}`: renames or moves a category. Fields left out stay\nas they are.",
+                "properties": {
+                  "name": {
+                    "description": "New name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "parent_id": {
+                    "description": "New parent category, or `null` to make the category top-level.",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A category: a list of tasks that can be nested in another category (C3).",
+                  "properties": {
+                    "id": {
+                      "description": "ID of the category.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_inbox": {
+                      "description": "Whether this is the user's Inbox, which holds tasks created without a category (C2). The\nInbox is always top-level and can't be deleted.",
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "description": "The name, such as \"University\".",
+                      "type": "string"
+                    },
+                    "parent_id": {
+                      "description": "The category this one is nested in; `null` for a top-level category.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "is_inbox"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}/tasks": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TaskStateFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Which tasks to list; open ones when left out (K4)."
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Task"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "responses": {
@@ -76,6 +621,831 @@ expression: spec
               }
             },
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A user account, as its owner and the admin see it.",
+                  "properties": {
+                    "id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_admin": {
+                      "description": "Whether the user is the server admin, who creates the other accounts (S2).",
+                      "type": "boolean"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The username, used to log in.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "time_zone",
+                    "is_admin"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `PATCH /api/v1/me`: changes the user's own settings. Fields left out stay as they are.",
+                "properties": {
+                  "time_zone": {
+                    "description": "New IANA time zone, such as `Europe/Warsaw`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A user account, as its owner and the admin see it.",
+                  "properties": {
+                    "id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_admin": {
+                      "description": "Whether the user is the server admin, who creates the other accounts (S2).",
+                      "type": "boolean"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The username, used to log in.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "time_zone",
+                    "is_admin"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/session": {
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/session`: logs in with a username and password.",
+                "properties": {
+                  "password": {
+                    "description": "The password.",
+                    "type": "string"
+                  },
+                  "username": {
+                    "description": "The username.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A user account, as its owner and the admin see it.",
+                  "properties": {
+                    "id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_admin": {
+                      "description": "Whether the user is the server admin, who creates the other accounts (S2).",
+                      "type": "boolean"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The username, used to log in.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "time_zone",
+                    "is_admin"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/tasks`.",
+                "properties": {
+                  "category_id": {
+                    "default": null,
+                    "description": "The category; the user's Inbox when left out (C2).",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "deadline": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Deadline"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The deadline, if any."
+                  },
+                  "title": {
+                    "description": "The title.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T10)."
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T10)."
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `PATCH /api/v1/tasks/{id}`: edits or moves a task (T17). Fields left out stay as\nthey are.",
+                "properties": {
+                  "category_id": {
+                    "description": "The category to move the task to.",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "deadline": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Deadline"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "New deadline, or `null` to remove it."
+                  },
+                  "title": {
+                    "description": "New title.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T10)."
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/complete": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T10)."
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/reject": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T10)."
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/tokens": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Token"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/tokens`: creates a personal API token.",
+                "properties": {
+                  "name": {
+                    "description": "What the token is for, such as \"phone\" or \"backup script\".",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `POST /api/v1/tokens`: the new token and its secret.",
+                  "properties": {
+                    "secret": {
+                      "description": "The secret to send as `Authorization: Bearer <secret>`. It is shown only once: the server\nstores just its hash.",
+                      "type": "string"
+                    },
+                    "token": {
+                      "$ref": "#/components/schemas/Token",
+                      "description": "The new token."
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "secret"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/tokens/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/users": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/users`: the admin creates an account (S2).",
+                "properties": {
+                  "password": {
+                    "description": "The initial password.",
+                    "type": "string"
+                  },
+                  "time_zone": {
+                    "default": null,
+                    "description": "IANA time zone of the user; `UTC` when not given.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "username": {
+                    "description": "The username, used to log in.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A user account, as its owner and the admin see it.",
+                  "properties": {
+                    "id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_admin": {
+                      "description": "Whether the user is the server admin, who creates the other accounts (S2).",
+                      "type": "boolean"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The username, used to log in.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "time_zone",
+                    "is_admin"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
           }
         }
       }

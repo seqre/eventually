@@ -4,3 +4,11 @@ secret_key = "dev-secret-key-not-for-production"
 
 [database]
 url = "sqlite://eventually.sqlite3?mode=rwc"
+sqlite.journal_mode = "wal"
+sqlite.synchronous = "normal"
+
+[auth_backend]
+type = "database"
+
+[middlewares.session.store]
+type = "database"

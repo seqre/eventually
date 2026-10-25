@@ -1,31 +1,59 @@
 use std::sync::Arc;
 
+use cot::auth::db::DatabaseUserApp;
 use cot::cli::CliMetadata;
 use cot::config::ProjectConfig;
+use cot::error::handler::{DynErrorPageHandler, RequestError};
+use cot::middleware::{AuthMiddleware, SessionMiddleware};
 use cot::openapi::swagger_ui::SwaggerUi;
 use cot::project::{
     AppState, MiddlewareContext, RegisterAppsContext, RegisterStateContext, RootHandler,
     RootHandlerBuilder,
 };
+use cot::response::{IntoResponse, Response};
+use cot::session::db::SessionApp;
 use cot::static_files::StaticFilesMiddleware;
 use cot::{AppBuilder, Project};
+use eventually_api::Problem;
 use eventually_core::Clock;
 
 use crate::api::ApiApp;
-use crate::config;
+use crate::app::EventuallyApp;
+use crate::backup::BackupApp;
+use crate::config::{self, AdminAccount};
 use crate::web::WebApp;
 
 /// The eventually Cot project.
 #[derive(Debug)]
 pub struct EventuallyProject {
     clock: Arc<dyn Clock>,
+    database_url: Option<String>,
+    admin: Option<AdminAccount>,
 }
 
 impl EventuallyProject {
-    /// Creates the project with the clock all date logic reads from.
+    /// Creates the project with the clock all date logic and background jobs read from.
     #[must_use]
     pub fn new(clock: Arc<dyn Clock>) -> Self {
-        Self { clock }
+        Self {
+            clock,
+            database_url: None,
+            admin: None,
+        }
+    }
+
+    /// Uses the database at `url` instead of the one from the config.
+    #[must_use]
+    pub fn with_database_url(mut self, url: impl Into<String>) -> Self {
+        self.database_url = Some(url.into());
+        self
+    }
+
+    /// Creates `admin` as the admin account on startup, unless there is an admin already (S2).
+    #[must_use]
+    pub fn with_admin(mut self, admin: Option<AdminAccount>) -> Self {
+        self.admin = admin;
+        self
     }
 }
 
@@ -35,10 +63,20 @@ impl Project for EventuallyProject {
     }
 
     fn config(&self, config_name: &str) -> cot::Result<ProjectConfig> {
-        config::load(config_name)
+        let mut config = config::load(config_name)?;
+        if let Some(url) = &self.database_url {
+            config.database.url = Some(url.as_str().into());
+        }
+        Ok(config)
     }
 
     fn register_apps(&self, apps: &mut AppBuilder, _context: &RegisterAppsContext) {
+        apps.register(DatabaseUserApp::new());
+        apps.register(SessionApp::new());
+        apps.register(BackupApp);
+        apps.register(EventuallyApp {
+            admin: self.admin.clone(),
+        });
         apps.register_with_views(ApiApp, "/api");
         apps.register_with_views(SwaggerUi::with_api_at("/api/openapi.json"), "/api/docs");
         apps.register_with_views(WebApp, "");
@@ -48,9 +86,48 @@ impl Project for EventuallyProject {
         state.insert(Arc::clone(&self.clock));
     }
 
+    fn clock(&self) -> Arc<dyn cot::tasks::Clock> {
+        Arc::new(CotClock(Arc::clone(&self.clock)))
+    }
+
     fn middlewares(&self, handler: RootHandlerBuilder, context: &MiddlewareContext) -> RootHandler {
         handler
             .middleware(StaticFilesMiddleware::from_context(context))
+            .middleware(AuthMiddleware::new())
+            .middleware(SessionMiddleware::from_context(context))
             .build()
     }
+
+    fn error_handler(&self) -> DynErrorPageHandler {
+        DynErrorPageHandler::new(problem_details)
+    }
+}
+
+/// Gives Cot, which checks when background jobs are due, the same clock as the rest of eventually.
+struct CotClock(Arc<dyn Clock>);
+
+impl cot::tasks::Clock for CotClock {
+    fn now(&self) -> jiff::Timestamp {
+        self.0.now()
+    }
+}
+
+/// Answers errors as problem details (RFC 9457, docs/STACK.md 2.7). Server errors don't say what
+/// went wrong; that goes to the log.
+async fn problem_details(error: RequestError) -> cot::Result<Response> {
+    let status = error.status_code();
+    let problem = Problem {
+        kind: "about:blank".to_owned(),
+        title: status.canonical_reason().unwrap_or("Error").to_owned(),
+        status: status.as_u16(),
+        detail: (!status.is_server_error()).then(|| error.to_string()),
+    };
+    let body = serde_json::to_string(&problem).map_err(cot::Error::internal)?;
+
+    let mut response = body.with_status(status).into_response()?;
+    response.headers_mut().insert(
+        cot::http::header::CONTENT_TYPE,
+        cot::http::HeaderValue::from_static("application/problem+json"),
+    );
+    Ok(response)
 }

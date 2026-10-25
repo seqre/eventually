@@ -1,0 +1,174 @@
+//! Logging in and out, the user's own settings and their API tokens (A2, S8).
+
+use cot::auth::Auth;
+use cot::auth::db::{DatabaseUser, DatabaseUserCredentials, DatabaseUserToken};
+use cot::common_types::Password;
+use cot::db::{Database, Model};
+use cot::json::Json;
+use cot::request::extractors::{Path, State};
+use eventually_api as api;
+
+use super::responses::{Created, NoContent};
+use super::{ClockState, user_id};
+use crate::accounts;
+use crate::api::error::ApiError;
+use crate::events::{self, Change};
+
+/// The longest token name Cot stores.
+const MAX_TOKEN_NAME_LENGTH: usize = 255;
+
+/// Logs in with a username and password, starting a session.
+pub(super) async fn login(
+    auth: Auth,
+    db: Database,
+    Json(request): Json<api::LoginRequest>,
+) -> cot::Result<Json<api::User>> {
+    let credentials =
+        DatabaseUserCredentials::new(request.username, Password::new(request.password));
+    let user = auth
+        .authenticate(&credentials)
+        .await?
+        .ok_or(ApiError::WrongCredentials)?;
+    let id = user_id_of(&*user)?;
+    auth.login(user).await?;
+
+    let (user, profile) = accounts::get(&db, id).await?;
+    Ok(Json(accounts::view(&user, &profile)))
+}
+
+fn user_id_of(user: &(dyn cot::auth::User + Send + Sync)) -> Result<i64, ApiError> {
+    match user.id() {
+        Some(cot::auth::UserId::Int(id)) => Ok(id),
+        _ => Err(ApiError::WrongCredentials),
+    }
+}
+
+/// Logs out, ending the session.
+pub(super) async fn logout(auth: Auth) -> cot::Result<NoContent> {
+    auth.logout().await?;
+    Ok(NoContent)
+}
+
+/// Returns the logged-in user.
+pub(super) async fn me(auth: Auth, db: Database) -> cot::Result<Json<api::User>> {
+    let (user, profile) = accounts::get(&db, user_id(&auth)?).await?;
+    Ok(Json(accounts::view(&user, &profile)))
+}
+
+/// Changes the logged-in user's settings, such as their time zone (S8).
+pub(super) async fn update_me(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Json(request): Json<api::UpdateProfile>,
+) -> cot::Result<Json<api::User>> {
+    let id = user_id(&auth)?;
+    let mut transaction = db.begin().await?;
+    let (user, mut profile) = accounts::get(&mut transaction, id).await?;
+    let before = accounts::view(&user, &profile);
+
+    if let Some(time_zone) = &request.time_zone {
+        profile.time_zone = accounts::time_zone(time_zone)?;
+    }
+    profile.update(&mut transaction).await?;
+
+    let after = accounts::view(&user, &profile);
+    if after != before {
+        events::record(
+            &mut transaction,
+            Some(id),
+            clock.now(),
+            Change::updated("user.updated", "user", id, &before, &after),
+        )
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(Json(after))
+}
+
+/// Lists the logged-in user's API tokens.
+pub(super) async fn tokens(auth: Auth, db: Database) -> cot::Result<Json<Vec<api::Token>>> {
+    let user = database_user(&db, &auth).await?;
+    let tokens = DatabaseUserToken::get_for_user(&db, &user).await?;
+    Ok(Json(tokens.iter().map(token_view).collect()))
+}
+
+/// Creates an API token for the logged-in user. The secret is in the response only.
+pub(super) async fn create_token(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Json(request): Json<api::NewToken>,
+) -> cot::Result<Created<api::CreatedToken>> {
+    let name = request.name.trim();
+    if name.is_empty() || name.chars().count() > MAX_TOKEN_NAME_LENGTH {
+        return Err(ApiError::invalid(format!(
+            "the token name must have 1 to {MAX_TOKEN_NAME_LENGTH} characters"
+        ))
+        .into());
+    }
+    let user = database_user(&db, &auth).await?;
+
+    let mut transaction = db.begin().await?;
+    let (token, secret) = DatabaseUserToken::create(&mut transaction, &user, name)
+        .await
+        .map_err(cot::Error::internal)?;
+    let view = token_view(&token);
+    events::record(
+        &mut transaction,
+        Some(user.id()),
+        clock.now(),
+        Change::created("token.created", "token", token.id(), &view),
+    )
+    .await?;
+    transaction.commit().await?;
+
+    Ok(Created(api::CreatedToken {
+        token: view,
+        secret: secret.into_string(),
+    }))
+}
+
+/// Deletes one of the logged-in user's API tokens, so it stops working.
+pub(super) async fn delete_token(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Path(token_id): Path<i64>,
+) -> cot::Result<NoContent> {
+    let user = database_user(&db, &auth).await?;
+
+    let mut transaction = db.begin().await?;
+    let token = DatabaseUserToken::get_for_user(&mut transaction, &user)
+        .await?
+        .into_iter()
+        .find(|token| token.id() == token_id)
+        .ok_or(ApiError::NotFound("token"))?;
+    let view = token_view(&token);
+    token.delete(&mut transaction).await?;
+    events::record(
+        &mut transaction,
+        Some(user.id()),
+        clock.now(),
+        Change::deleted("token.deleted", "token", token_id, &view),
+    )
+    .await?;
+    transaction.commit().await?;
+
+    Ok(NoContent)
+}
+
+async fn database_user(db: &Database, auth: &Auth) -> cot::Result<DatabaseUser> {
+    let (user, _) = accounts::get(db, user_id(auth)?).await?;
+    Ok(user)
+}
+
+fn token_view(token: &DatabaseUserToken) -> api::Token {
+    let created = jiff::Timestamp::from_microsecond(token.created().timestamp_micros())
+        .expect("token creation times are within range");
+    api::Token {
+        id: token.id(),
+        name: token.name().to_owned(),
+        created,
+    }
+}

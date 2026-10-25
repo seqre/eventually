@@ -1,0 +1,119 @@
+//! The public API under `/api` (A2). Request and response types come from `eventually-api`.
+
+pub(crate) mod categories;
+pub(crate) mod error;
+mod responses;
+mod session;
+mod tasks;
+mod users;
+
+use std::sync::Arc;
+
+use cot::auth::{Auth, UserId};
+use cot::json::Json;
+use cot::request::extractors::{State, UrlQuery};
+use cot::request::{Request, RequestExt};
+use cot::response::{IntoResponse, Response};
+use cot::router::method::openapi::{api_delete, api_get, api_post};
+use cot::router::{Route, Router};
+use cot::{App, StatusCode};
+use eventually_api::{HealthResponse, HelloQuery, HelloResponse};
+use eventually_core::{Clock, today};
+use jiff::tz::TimeZone;
+
+use crate::api::error::ApiError;
+
+pub(crate) struct ApiApp;
+
+impl App for ApiApp {
+    fn name(&self) -> &'static str {
+        "eventually_api"
+    }
+
+    fn router(&self) -> Router {
+        Router::with_urls([
+            Route::with_api_handler("/v1/health", api_get(health)),
+            Route::with_api_handler("/v1/hello", api_get(hello)),
+            Route::with_api_handler(
+                "/v1/session",
+                api_post(session::login).delete(session::logout),
+            ),
+            Route::with_api_handler("/v1/me", api_get(session::me).patch(session::update_me)),
+            Route::with_api_handler(
+                "/v1/tokens",
+                api_get(session::tokens).post(session::create_token),
+            ),
+            Route::with_api_handler("/v1/tokens/{id}", api_delete(session::delete_token)),
+            Route::with_api_handler("/v1/users", api_post(users::create)),
+            Route::with_api_handler(
+                "/v1/categories",
+                api_get(categories::list).post(categories::create),
+            ),
+            Route::with_api_handler(
+                "/v1/categories/{id}",
+                api_get(categories::get)
+                    .patch(categories::update)
+                    .delete(categories::delete),
+            ),
+            Route::with_api_handler("/v1/categories/{id}/tasks", api_get(tasks::list)),
+            Route::with_api_handler("/v1/tasks", api_post(tasks::create)),
+            Route::with_api_handler(
+                "/v1/tasks/{id}",
+                api_get(tasks::get)
+                    .patch(tasks::update)
+                    .delete(tasks::delete),
+            ),
+            Route::with_api_handler("/v1/tasks/{id}/complete", api_post(tasks::complete)),
+            Route::with_api_handler("/v1/tasks/{id}/reject", api_post(tasks::reject)),
+            Route::with_handler("/openapi.json", openapi),
+        ])
+    }
+}
+
+/// Returns the ID of the logged-in user, whether they logged in with a session or a token.
+fn user_id(auth: &Auth) -> Result<i64, ApiError> {
+    let user = auth.user();
+    match user.id() {
+        Some(UserId::Int(id)) if user.is_authenticated() => Ok(id),
+        _ => Err(ApiError::Unauthenticated),
+    }
+}
+
+/// The project's clock, given to handlers through Cot's app state.
+type ClockState = State<Arc<dyn Clock>>;
+
+async fn health() -> Json<HealthResponse> {
+    Json(HealthResponse {
+        status: "ok".to_owned(),
+    })
+}
+
+async fn hello(
+    State(clock): ClockState,
+    UrlQuery(query): UrlQuery<HelloQuery>,
+) -> cot::Result<Json<HelloResponse>> {
+    let tz = TimeZone::get(&query.tz).map_err(|_| UnknownTimeZone(query.tz.clone()))?;
+
+    Ok(Json(HelloResponse {
+        message: "Hello from eventually".to_owned(),
+        today: today(clock.as_ref(), &tz),
+    }))
+}
+
+/// The OpenAPI spec of every API route, generated from the handlers.
+async fn openapi(request: Request) -> cot::Result<Response> {
+    let mut spec = request.router().as_api();
+    "eventually".clone_into(&mut spec.info.title);
+    env!("CARGO_PKG_VERSION").clone_into(&mut spec.info.version);
+    Json(spec).into_response()
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("unknown time zone `{0}`")]
+struct UnknownTimeZone(String);
+
+impl From<UnknownTimeZone> for cot::Error {
+    fn from(error: UnknownTimeZone) -> Self {
+        cot::Error::with_status(error, StatusCode::BAD_REQUEST)
+    }
+}

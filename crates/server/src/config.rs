@@ -1,12 +1,17 @@
 //! The project configuration.
 //!
 //! The container is configured only through `EVENTUALLY_*` environment variables (A1), so the
-//! `production` config is built from them. `dev` and other names read `config/<name>.toml`.
+//! `production` config is built from them. `dev` and other names read `config/<name>.toml`. The
+//! first admin account comes from the environment with every config.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use cot::config::{DatabaseConfig, ProjectConfig, StaticFilesConfig};
+use cot::config::{
+    AuthBackendConfig, DatabaseConfig, MiddlewareConfig, ProjectConfig, SessionMiddlewareConfig,
+    SessionStoreConfig, SessionStoreTypeConfig, SqliteConfig, SqliteJournalMode, SqliteSynchronous,
+    StaticFilesConfig,
+};
 
 /// Loads the config with the given name (Cot's `--config` option).
 ///
@@ -27,7 +32,35 @@ fn test() -> ProjectConfig {
     ProjectConfig::builder()
         .debug(false)
         .register_panic_hook(false)
+        .auth_backend(AuthBackendConfig::Database)
         .database(DatabaseConfig::builder().url("sqlite::memory:").build())
+        .middlewares(middlewares())
+        .build()
+}
+
+/// Users and sessions are stored in the database (docs/STACK.md 2.6). The session cookie keeps
+/// Cot's defaults: `HttpOnly`, `Secure` and `SameSite=Strict`, which together with a JSON-only API
+/// is what protects against cross-site requests.
+fn middlewares() -> MiddlewareConfig {
+    MiddlewareConfig::builder()
+        .session(
+            SessionMiddlewareConfig::builder()
+                .store(
+                    SessionStoreConfig::builder()
+                        .store_type(SessionStoreTypeConfig::Database)
+                        .build(),
+                )
+                .build(),
+        )
+        .build()
+}
+
+/// WAL lets the nightly backup and other background jobs read while requests write; `normal`
+/// sync is safe with it (docs/STACK.md 2.2).
+fn sqlite() -> SqliteConfig {
+    SqliteConfig::builder()
+        .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
         .build()
 }
 
@@ -49,17 +82,47 @@ fn from_env(var: impl Fn(&str) -> Option<String>) -> cot::Result<ProjectConfig> 
     Ok(ProjectConfig::builder()
         .debug(false)
         .secret_key(secret_key.as_str().into())
+        .auth_backend(AuthBackendConfig::Database)
         .database(
             DatabaseConfig::builder()
                 .url(format!("sqlite://{database}?mode=rwc"))
+                .sqlite(sqlite())
                 .build(),
         )
+        .middlewares(middlewares())
         .static_files(
             StaticFilesConfig::builder()
                 .cache_timeout(Duration::from_hours(24))
                 .build(),
         )
         .build())
+}
+
+/// The first admin account, created on a fresh install (S2).
+#[derive(Clone, PartialEq, Eq)]
+pub struct AdminAccount {
+    /// The username.
+    pub username: String,
+    /// The password.
+    pub password: String,
+}
+
+impl AdminAccount {
+    /// Reads the account through `var` from `EVENTUALLY_ADMIN_USERNAME` and
+    /// `EVENTUALLY_ADMIN_PASSWORD`, if both are set.
+    pub fn from_env(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let username = var("EVENTUALLY_ADMIN_USERNAME").filter(|value| !value.is_empty())?;
+        let password = var("EVENTUALLY_ADMIN_PASSWORD").filter(|value| !value.is_empty())?;
+        Some(Self { username, password })
+    }
+}
+
+impl std::fmt::Debug for AdminAccount {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AdminAccount")
+            .field("username", &self.username)
+            .finish_non_exhaustive()
+    }
 }
 
 fn from_file(name: &str) -> cot::Result<ProjectConfig> {
@@ -116,6 +179,15 @@ mod tests {
             config.database.url.unwrap().as_str(),
             "sqlite:///srv/eventually/eventually.sqlite3?mode=rwc"
         );
+        assert_eq!(
+            config.database.sqlite.journal_mode,
+            Some(SqliteJournalMode::Wal)
+        );
+        assert_eq!(config.auth_backend, AuthBackendConfig::Database);
+        assert_eq!(
+            config.middlewares.session.store.store_type,
+            SessionStoreTypeConfig::Database
+        );
     }
 
     #[test]
@@ -125,6 +197,30 @@ mod tests {
         assert_eq!(
             config.database.url.unwrap().as_str(),
             "sqlite:///data/eventually.sqlite3?mode=rwc"
+        );
+    }
+
+    #[test]
+    fn admin_account_needs_both_variables() {
+        let account = AdminAccount::from_env(vars(&[
+            ("EVENTUALLY_ADMIN_USERNAME", "admin"),
+            ("EVENTUALLY_ADMIN_PASSWORD", "s3cret"),
+        ]))
+        .unwrap();
+        assert_eq!(account.username, "admin");
+        assert_eq!(account.password, "s3cret");
+        assert!(!format!("{account:?}").contains("s3cret"));
+
+        assert_eq!(
+            AdminAccount::from_env(vars(&[("EVENTUALLY_ADMIN_USERNAME", "admin")])),
+            None
+        );
+        assert_eq!(
+            AdminAccount::from_env(vars(&[
+                ("EVENTUALLY_ADMIN_USERNAME", "admin"),
+                ("EVENTUALLY_ADMIN_PASSWORD", ""),
+            ])),
+            None
         );
     }
 
