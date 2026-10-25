@@ -1,0 +1,24 @@
+[package]
+name = "eventually"
+description = "eventually: a self-hosted, effort-aware task manager. The Cot project that builds the binary."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cot = { workspace = true, features = ["sqlite", "json", "openapi", "swagger-ui"] }
+eventually-api = { workspace = true, features = ["schemars"] }
+eventually-core.workspace = true
+jiff.workspace = true
+thiserror.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+[dev-dependencies]
+cot = { workspace = true, features = ["sqlite", "json", "openapi", "swagger-ui", "test"] }
+insta = { workspace = true, features = ["json"] }
+serde.workspace = true
+serde_json.workspace = true

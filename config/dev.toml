@@ -1,0 +1,6 @@
+# Development config, read by `cargo run -p eventually` (Cot's default `--config dev`).
+# The container builds its config from EVENTUALLY_* environment variables instead.
+secret_key = "dev-secret-key-not-for-production"
+
+[database]
+url = "sqlite://eventually.sqlite3?mode=rwc"

@@ -1,0 +1,20 @@
+# `bacon run` rebuilds and restarts the Cot dev server on every change. Run the frontend next to it
+# with `trunk serve` in crates/web (see Trunk.toml), which proxies /api here (docs/STACK.md 3.2).
+default_job = "run"
+
+[jobs.run]
+command = ["cargo", "run", "-p", "eventually"]
+need_stdout = true
+background = false
+on_change_strategy = "kill_then_restart"
+kill = ["kill", "-s", "INT"]
+watch = ["crates/api", "crates/core", "crates/server", "config"]
+ignore = ["crates/server/static/web"]
+
+[jobs.clippy]
+command = ["cargo", "clippy", "--workspace", "--all-targets"]
+need_stdout = false
+
+[jobs.test]
+command = ["cargo", "nextest", "run", "--workspace"]
+need_stdout = true
