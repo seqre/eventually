@@ -1,1 +1,12 @@
 .impeccable/
+/target/
+# Trunk's output, embedded by the server (docs/STACK.md 3.2)
+/crates/server/static/web/
+# local patch to a Cot checkout (docs/STACK.md 6.2)
+/.cargo/config.toml
+*.sqlite3
+*.sqlite3-*
+/result
+/e2e/node_modules/
+/e2e/test-results/
+/e2e/playwright-report/
