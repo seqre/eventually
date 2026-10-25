@@ -27,7 +27,7 @@ These apply from the first milestone on, because adding them later means reworki
 **Goal:** set up the stack from [STACK.md](STACK.md) (a Cot backend, a Leptos frontend, SQLite and one container) and prove it can carry the rest of the plan.
 
 - The Cot fork with its `eventually` integration branch, used by the workspace through a Cargo patch (STACK.md section 6).
-- In the Cot fork: SQLite connection options in the database config, typed app state for handlers, and directories in `static_files!`.
+- In the Cot fork: typed app state for handlers, and directories in `static_files!`.
 - The workspace with the four crates from STACK.md, the build, CI and the dev loop (Trunk proxying the API to the Cot dev server).
 - One container image that starts with a single command and is configured only through environment variables (A1).
 - A test for each part of the stack that later milestones rely on:
@@ -48,7 +48,7 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M1a — Backend
 
-- In the Cot fork: jiff field types (from upstream PR #699), token authentication, background tasks with a replaceable clock, and a hook that runs before migrations (STACK.md section 6).
+- In the Cot fork: SQLite connection options in the database config, jiff field types (from upstream PR #699), token authentication, background tasks with a replaceable clock, and a hook that runs before migrations (STACK.md section 6).
 - Database backups and an upgrade path for self-hosters: a nightly backup, and one more before migrations are applied (A1).
 - A first admin account is set up on install, and the admin creates further users through an API endpoint. No invitations or admin UI yet (S1, S2).
 - Login with a session for the browser and personal API tokens for other clients; user time zone setting (A2, S8).

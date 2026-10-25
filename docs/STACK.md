@@ -119,7 +119,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 ### 3.2 Serving the app
 
-- Trunk builds into `crates/web/dist` with `public_url = "/static/"`. The server embeds the whole directory at compile time through `static_files!` with directory support (6), so Cot serves the files with its cache headers.
+- Trunk builds into `crates/server/static/web` with `public_url = "/static/web/"`. The server embeds that directory at compile time through `static_files!("web")` with directory support (6), so Cot serves the files with its cache headers. The server crate's build script tells Cargo to rebuild when the directory changes, because Cargo can't see files added to or removed from an embedded directory on its own.
 - `index.html` is served at `/` and by a `/{*path}` route, so reloading on a client-side route returns the app. `/api` routes are not affected by that route.
 - During development, `trunk serve` proxies `/api` to the Cot dev server, and bacon rebuilds the backend.
 
@@ -167,9 +167,9 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 
 | Addition | Upstream | Used for | Needed in |
 |---|---|---|---|
-| SQLite connection options in the database config: journal mode, `synchronous`, busy timeout | new issue | WAL mode (2.2) | M0 |
 | Typed app state that handlers can extract | new issue | the clock (2.5), later the VAPID keys (2.8) | M0 |
 | Directories in `static_files!` | [#480](https://github.com/cot-rs/cot/issues/480) | serving the Trunk build (3.2) | M0 |
+| SQLite connection options in the database config: journal mode, `synchronous`, busy timeout | new issue | WAL mode (2.2) | M1a |
 | jiff field types | [#699](https://github.com/cot-rs/cot/pull/699), taken as is | dates and timestamps in models (2.5) | M1a |
 | Token authentication next to sessions | new issue | personal API tokens (2.6) | M1a |
 | Background tasks: a database backend, an in-process worker, scheduling at given times, and a replaceable clock | [#302](https://github.com/cot-rs/cot/issues/302) | jobs (2.4) | M1a |
@@ -179,7 +179,6 @@ Anything else found missing later is added the same way.
 
 ### 6.4 Upstreaming
 
-- An addition without an upstream issue gets one before work on it starts, so its design is agreed with Cot's maintainers before it is built.
 - Background tasks follow the direction in #302: a backend trait, so external queues such as RabbitMQ can come later, with the database backend and the in-process worker first. Cleaning up expired sessions ([#577](https://github.com/cot-rs/cot/issues/577)) can be their first user in Cot itself.
 - Everything offered upstream follows Cot's [AI policy](https://github.com/cot-rs/cot/blob/master/AI_POLICY.md): the person submitting it understands and stands behind every line, and issues labelled `good first issue` are not done by agents.
 
