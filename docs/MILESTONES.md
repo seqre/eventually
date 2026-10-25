@@ -48,7 +48,7 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M1a — Backend
 
-- In the Cot fork: SQLite connection options in the database config, jiff field types (from upstream PR #699), token authentication, background tasks with a replaceable clock, and a hook that runs before migrations (STACK.md section 6).
+- In the Cot fork: SQLite connection options in the database config, jiff field types (from upstream PR #699), token authentication, scheduled background tasks with a replaceable clock, a hook that runs before migrations, migrations applied by the test client, and glob patterns in workspace members for cot-cli (STACK.md section 6).
 - Database backups and an upgrade path for self-hosters: a nightly backup, and one more before migrations are applied (A1).
 - A first admin account is set up on install, and the admin creates further users through an API endpoint. No invitations or admin UI yet (S1, S2).
 - Login with a session for the browser and personal API tokens for other clients; user time zone setting (A2, S8).
@@ -288,6 +288,7 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M10a — Backend
 
+- In the Cot fork: queued background tasks with a database backend, an in-process worker with retries, and queueing inside the change's transaction (STACK.md 2.4).
 - Reminders for due dates, recurring tasks, pacing and unblocked tasks (N1), including the pacing warnings from F5, F6 and F7.
 - Frequency rises as slack shrinks and stays quiet while the user is on track (N2).
 - Digests and quiet hours (N3).

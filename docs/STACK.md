@@ -50,7 +50,7 @@ When eventually needs something Cot doesn't have, it is added to the Cot fork as
 - One SQLite file in the data volume, with SQLite bundled into the binary (FTS5 included). WAL mode, `synchronous = NORMAL` and the busy timeout are set in Cot's database config (6).
 - Models are Cot `#[model]` structs. Migrations are generated with `cot migration make` and applied by Cot at startup, which is the upgrade path for self-hosters (A1).
 - Queries the ORM can't express go through `raw_with` / `raw_as_with`: recursive CTEs over the category and sub-task trees (C3, C5, T7), visibility joins for shared categories (S4, T12), and full-text search (H3). They live in one module, and each one has a test against a real SQLite database, because raw SQL is checked only at runtime.
-- Every write is one transaction (`Database::begin()`) that contains the change, its event (2.3) and any jobs it schedules (2.4).
+- Every write is one transaction (`Database::begin()`) that contains the change, its event (2.3) and any jobs it queues (2.4).
 - Full-text search is an FTS5 table updated in the same transaction as the tasks it indexes, so it never needs a separate rebuild and can be joined against visibility (H3).
 - Backups: a nightly job writes a consistent copy with `VACUUM INTO` and keeps the last few; `eventually backup` does the same on demand; and a hook that runs before Cot applies migrations (6) writes one more copy, so a failed upgrade can be rolled back (A1).
 
@@ -61,13 +61,12 @@ When eventually needs something Cot doesn't have, it is added to the Cot fork as
 
 ### 2.4 Background jobs
 
-Jobs are Cot background tasks, added in the fork (6). This document calls them jobs to keep them apart from eventually's tasks.
+Jobs are Cot background tasks, added in the fork (6). This document calls them jobs to keep them apart from eventually's tasks. There are two kinds, behind one backend trait in Cot.
 
-- They use Cot's database backend: a table in the project database with kind, payload, due time, attempts and last error.
-- A job is scheduled through the same transaction as the change that causes it, so a change and its follow-up work commit or roll back together.
-- Cot's in-process worker claims due jobs and retries failures with backoff. Periodic work is scheduled at given times: the reminder sweep, digests (N3), missed soft deadlines (N4), webhook and push delivery, and the nightly backup.
-- Due times are checked against the project's clock (2.5). Tests advance a fake clock and run due jobs, so reminders and digests are tested end to end (M10).
-- apalis is not used: it needs its own sqlx pool, because Cot doesn't expose its own, so jobs couldn't be scheduled in the change's transaction, and its scheduler runs on the real clock.
+- **Scheduled jobs** run at given times in the server process: the nightly backup (M1a), and later the reminder sweep, digests (N3) and missed soft deadlines (N4). Their due times are checked against the project's clock (2.5), so tests advance a fake clock and run what is due.
+- **Queued jobs** are follow-up work caused by a change: webhook and push delivery, and notifications (M10). They use Cot's database backend, a table in the project database with kind, payload, due time, attempts and last error. A job is queued through the same transaction as the change that causes it, so a change and its follow-up work commit or roll back together. Cot's in-process worker claims due jobs and retries failures with backoff. They come in M10, the first milestone that needs them.
+- Reminders and digests are tested end to end the same way: the test advances the fake clock and runs the jobs that are due (M10).
+- apalis is not used: it needs its own sqlx pool, because Cot doesn't expose its own, so jobs couldn't be queued in the change's transaction, and its scheduler runs on the real clock.
 
 ### 2.5 Time and the clock
 
@@ -79,7 +78,8 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 - Users are Cot's `DatabaseUser` (username and password hash). A `Profile` model per user holds the time zone, the admin flag and all personal settings.
 - Browsers use Cot's session auth with the database session store and an HttpOnly cookie.
-- API clients use personal API tokens sent as `Authorization: Bearer`, through token authentication added to Cot's auth (6). Tokens are stored hashed.
+- API clients use personal API tokens sent as `Authorization: Bearer`, through token authentication added to Cot's auth (6). Cot's database user backend stores the tokens hashed.
+- The session cookie is `SameSite=Strict` and the API accepts only JSON request bodies, so a request from another site can't act with the user's session. No CSRF tokens are used.
 - Cot's `Auth` extractor resolves the user from either a token or a session. Every handler uses it, so access checks are the same for the web app and for other clients (A2).
 - The first admin account comes from environment variables on first start, or from `eventually create-admin`, a Cot CLI task (S2).
 
@@ -171,15 +171,18 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | Directories in `static_files!` | [#480](https://github.com/cot-rs/cot/issues/480) | serving the Trunk build (3.2) | M0 |
 | SQLite connection options in the database config: journal mode, `synchronous`, busy timeout | new issue | WAL mode (2.2) | M1a |
 | jiff field types | [#699](https://github.com/cot-rs/cot/pull/699), taken as is | dates and timestamps in models (2.5) | M1a |
-| Token authentication next to sessions | new issue | personal API tokens (2.6) | M1a |
-| Background tasks: a database backend, an in-process worker, scheduling at given times, and a replaceable clock | [#302](https://github.com/cot-rs/cot/issues/302) | jobs (2.4) | M1a |
+| Token authentication next to sessions, with hashed tokens in the database user backend | new issue | personal API tokens (2.6) | M1a |
+| Scheduled background tasks: running tasks at given times against a replaceable clock, behind a backend trait | [#302](https://github.com/cot-rs/cot/issues/302) | scheduled jobs (2.4) | M1a |
+| Queued background tasks: a database backend, an in-process worker with retries, and queueing inside a transaction | [#302](https://github.com/cot-rs/cot/issues/302) | queued jobs (2.4) | M10 |
 | A hook that runs before migrations are applied | new issue | the backup before an upgrade (2.2) | M1a |
+| The test client applies the project's migrations | new issue | API tests against a migrated database (5) | M1a |
+| cot-cli expands glob patterns in workspace members | new issue | `cot migration make` in this workspace, whose members are `crates/*` | M1a |
 
 Anything else found missing later is added the same way.
 
 ### 6.4 Upstreaming
 
-- Background tasks follow the direction in #302: a backend trait, so external queues such as RabbitMQ can come later, with the database backend and the in-process worker first. Cleaning up expired sessions ([#577](https://github.com/cot-rs/cot/issues/577)) can be their first user in Cot itself.
+- Background tasks follow the direction in #302: a backend trait, so external queues such as RabbitMQ can come later. Scheduled tasks with an in-memory backend come first, the database backend and the in-process worker for queued tasks after them. Cleaning up expired sessions ([#577](https://github.com/cot-rs/cot/issues/577)) can be their first user in Cot itself.
 - Everything offered upstream follows Cot's [AI policy](https://github.com/cot-rs/cot/blob/master/AI_POLICY.md): the person submitting it understands and stands behind every line, and issues labelled `good first issue` are not done by agents.
 
 ---
