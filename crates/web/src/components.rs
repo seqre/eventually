@@ -3,9 +3,11 @@
 mod category_select;
 pub(crate) mod check_in;
 mod deadline_field;
+mod drag;
 mod effort_field;
 mod icon;
 mod messages;
+mod ordering;
 mod page_head;
 mod quick_add;
 mod shell;

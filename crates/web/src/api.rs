@@ -4,7 +4,7 @@
 //! ended; logging in itself is the exception.
 
 use eventually_api::{
-    Category, CheckIn, DeleteCategoryQuery, LoginRequest, NewCategory, NewCheckIn, NewTask,
+    Category, CheckIn, DeleteCategoryQuery, LoginRequest, NewCategory, NewCheckIn, NewTask, Place,
     Problem, QuickAdd, Task, TaskStateFilter, UpdateCategory, UpdateProfile, UpdateTask, User,
 };
 use gloo_net::http::{Request, Response};
@@ -122,6 +122,12 @@ pub(crate) async fn complete_task(id: i64) -> ApiResult<Task> {
 pub(crate) async fn reject_task(id: i64) -> ApiResult<Task> {
     let url = format!("/api/v1/tasks/{id}/reject");
     json(send(Request::post(&url).build(), true).await?).await
+}
+
+/// Puts a task without a deadline into its category's order, or back in Unranked (O2, O4).
+pub(crate) async fn place_task(id: i64, place: &Place) -> ApiResult<Task> {
+    let url = format!("/api/v1/tasks/{id}/place");
+    json(send(Request::post(&url).json(place), true).await?).await
 }
 
 /// A task's check-ins, newest first.

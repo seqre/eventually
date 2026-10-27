@@ -1,5 +1,5 @@
-//! Effort and deadlines in words, through the locale's strings: "8 h", "1 h 30 min",
-//! "next week", "Fri 30 Oct".
+//! Effort, deadlines and tasks in words, through the locale's strings: "8 h", "1 h 30 min",
+//! "next week", "Fri 30 Oct", "**Sort the garage** and **Clear out the loft**".
 
 use eventually_api::{Deadline, SoftWindow};
 use jiff::civil::Date;
@@ -9,7 +9,7 @@ use leptos_i18n::I18nContext;
 use crate::deadline::{Phrase, SoftChoice};
 use crate::effort::{self, Amount};
 use crate::format;
-use crate::i18n::{Locale, t_string, use_i18n};
+use crate::i18n::{Locale, t, t_string, use_i18n};
 use crate::state::date_locale;
 
 pub(crate) fn amount(i18n: I18nContext<Locale>, amount: Amount) -> String {
@@ -72,6 +72,25 @@ pub(crate) fn soft_choice(i18n: I18nContext<Locale>, choice: SoftChoice) -> &'st
         SoftChoice::NextWeek => t_string!(i18n, deadline.next_week),
         SoftChoice::ThisMonth => t_string!(i18n, deadline.this_month),
         SoftChoice::NextMonth => t_string!(i18n, deadline.next_month),
+    }
+}
+
+/// Task titles in a sentence, in bold: one, two, or the first and how many others.
+pub(crate) fn names(i18n: I18nContext<Locale>, titles: &[String]) -> AnyView {
+    match titles {
+        [] => ().into_any(),
+        [name] => {
+            let name = name.clone();
+            t!(i18n, order.one_name, <b> = <b />, name).into_any()
+        }
+        [first, second] => {
+            let (first, second) = (first.clone(), second.clone());
+            t!(i18n, order.two_names, <b> = <b />, first, second).into_any()
+        }
+        [first, rest @ ..] => {
+            let (first, others) = (first.clone(), rest.len());
+            t!(i18n, order.more_names, <b> = <b />, first, others).into_any()
+        }
     }
 }
 

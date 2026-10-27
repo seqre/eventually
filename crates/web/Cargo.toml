@@ -21,6 +21,15 @@ leptos_router.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
+    "Document",
+    "DomRect",
+    "DomTokenList",
+    "Element",
+    "HtmlElement",
+    "PointerEvent",
+    "Window",
+] }
 
 [build-dependencies]
 leptos_i18n_build = { workspace = true, features = ["csr", "plurals"] }

@@ -1,8 +1,11 @@
-/* The tasks of a category (V1). Rows select like the Next up sheet: the whole row is a radio, and the selected row opens its note with the actions. */
+/* The tasks of a category (V1). Rows select like the Next up sheet: the whole row is a radio, and the selected row opens its note with the actions.
+   Open tasks come in three sections, each opening with its own head (C4). Tasks in the order and in Unranked are dragged by their grip, tied tasks are held by an ink bracket (O1, O2), and the selected note also offers the moves without dragging. */
 @layer components {
-  .task-list { margin-top: var(--gap-4); }
+  .task-list { position: relative; margin-top: var(--gap-4); }
+  .task-list + .task-list { margin-top: var(--gap-6); }
+  .task-list-rows, .task-list-tie > ol { list-style: none; margin: 0; padding: 0; }
   .task-list-head, .task-list-row {
-    display: grid; grid-template-columns: minmax(0, 1fr) 176px 72px; column-gap: var(--gap-3); align-items: baseline; padding: 0 var(--gap-3);
+    display: grid; grid-template-columns: 32px minmax(0, 1fr) 176px 72px; column-gap: var(--gap-3); align-items: baseline; padding: 0 var(--gap-3);
   }
   .task-list-head {
     font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
@@ -20,27 +23,110 @@
     &.is-upcoming .task-list-title { font-weight: 500; }
   }
   .task-list-head .is-num { text-align: right; }
-  .task-list-title { grid-area: 1 / 1; font-weight: 600; overflow-wrap: anywhere; & .tag { margin-left: var(--gap-2); } }
-  .task-list-due { grid-area: 1 / 2; }
-  .task-list-left { grid-area: 1 / 3; text-align: right; font-weight: 600; font-stretch: 85%; white-space: nowrap; }
+  .task-list-head .task-list-section { grid-column: 2; }
+  .task-list-title { grid-area: 1 / 2; font-weight: 600; overflow-wrap: anywhere; & .tag { margin-left: var(--gap-2); } }
+  .task-list-due { grid-area: 1 / 3; }
+  .task-list-left { grid-area: 1 / 4; text-align: right; font-weight: 600; font-stretch: 85%; white-space: nowrap; }
   .task-list-due-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .task-list-note {
-    display: none; grid-column: 1 / -1; grid-row: 2; padding-top: var(--gap-2); position: relative; z-index: 1;
+    display: none; grid-column: 2 / -1; grid-row: 2; padding-top: var(--gap-2); position: relative; z-index: 1;
     flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--gap-5); color: var(--ink-2);
   }
   .task-list-facts b { color: var(--ink); font-weight: 650; }
   .task-list-row.is-selected .task-list-note { display: flex; }
   .task-list-actions { display: flex; gap: 0 var(--gap-5); flex-wrap: wrap; color: var(--ink); }
+  .task-list-moved { color: var(--ink); & b { font-weight: 650; } }
+
+  /* the grip: dragging starts here and only here, so the row still selects and the page still scrolls */
+  .task-list-grip {
+    grid-area: 1 / 1; align-self: start; justify-self: start; position: relative; z-index: 2;
+    display: grid; place-items: center; width: 32px; height: var(--tap); margin: -11px 0 -11px -8px;
+    color: var(--ink-2); cursor: grab; touch-action: none;
+    &:hover { color: var(--ink); }
+    &:focus-visible { outline-offset: -2px; }
+  }
+
+  /* ties: one ink bracket down the left edge of the tied tasks, no rule between them */
+  .task-list-tie {
+    position: relative; border-bottom: 1px solid var(--rule);
+    & .task-list-row { border-bottom: 0; }
+    &::before {
+      content: ""; position: absolute; z-index: 2; left: 2px; top: 9px; bottom: 9px; width: 5px;
+      border: 2px solid var(--ink); border-right: 0; pointer-events: none;
+    }
+  }
+
+  /* where the task in hand was: an empty dashed slot, one line tall even if its note was open */
+  .task-list-row.is-lifted {
+    background: transparent; outline: 1px dashed var(--ink-2); outline-offset: -1px;
+    & > :not(input) { visibility: hidden; }
+    & .task-list-note { display: none; }
+  }
+  /* dropping onto a task ties them: a dashed bracket says so before the drop */
+  .task-list-row.is-tie-target, .task-list-tie.is-tie-target .task-list-row { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+  .task-list-row.is-tie-target::before {
+    content: ""; position: absolute; z-index: 2; left: 2px; top: 9px; bottom: 9px; width: 5px;
+    border: 2px dashed var(--ink); border-right: 0; pointer-events: none;
+  }
+  /* dropping between tasks: an insertion rule with end ticks */
+  .task-list-drop {
+    position: absolute; z-index: 3; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--ink); pointer-events: none;
+    transition: top var(--ease);
+    &::before, &::after { content: ""; position: absolute; top: -4px; width: 2px; height: 10px; background: var(--ink); }
+    &::before { left: 0; }
+    &::after { right: 0; }
+    &[hidden] { display: none; }
+  }
+  /* the task in hand: lifted off the sheet between two ink rules, saying where it would land */
+  .task-list-ghost {
+    position: fixed; z-index: 20; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: var(--gap-3); align-items: baseline;
+    padding: 8px var(--gap-3) 10px; background: var(--pink-wash); border-block: 2px solid var(--ink); pointer-events: none;
+    & .icon { grid-area: 1 / 1; align-self: center; margin-left: -1px; color: var(--ink); }
+    & .task-list-title { grid-area: 1 / 2; }
+    & .task-list-left { grid-area: 1 / 3; }
+    & .task-list-ghost-hint { grid-area: 2 / 2 / 3 / 4; font-size: var(--text-s); color: var(--ink); & b { font-weight: 650; } }
+  }
+  .is-dragging, .is-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+
+  /* a section with nothing in it yet, which is still somewhere to drop */
+  .task-list-empty {
+    margin: 0; padding: 12px var(--gap-3) 12px 56px; border: 1px dashed var(--ink-2); border-top: 0;
+    color: var(--ink-2); font-size: var(--text-s);
+    & b { color: var(--ink); font-weight: 650; }
+  }
+  .task-list.is-drop-target .task-list-empty { border-color: var(--ink); color: var(--ink); background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+
+  /* moving without dragging (WCAG 2.5.7): the order line in the selected note */
+  .task-list-order { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); }
+  .task-list-order-label {
+    margin-right: var(--gap-1); font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
+  }
+
   /* the way to the tasks that haven't started yet, under the list */
   .task-list-more { margin-top: var(--gap-3); }
-  .task-list-status { margin-top: var(--gap-3); color: var(--ink-2); & b { color: var(--ink); font-weight: 650; } &:empty { display: none; } }
+  .task-list-status {
+    margin-top: var(--gap-3); color: var(--ink-2); & b { color: var(--ink); font-weight: 650; } &:empty { display: none; }
+    /* only something for screen readers: no room taken, but still in the page, so it's read out */
+    &:has(> .sr-only:only-child) { min-height: 0; margin: 0; }
+  }
 
   @media (max-width: 760px) {
+    .task-list + .task-list { margin-top: var(--gap-5); }
+    /* a section's head names the section and nothing else; a plain list has no head */
     .task-list-head { display: none; }
-    .task-list-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding: 12px var(--gap-2); }
-    .task-list-left { grid-area: 1 / 2; }
-    .task-list-due { grid-area: 2 / 1 / 3 / 3; font-size: var(--text-s); color: var(--ink-2); &:empty { display: none; } }
+    .task-list-head:has(.task-list-section) {
+      display: grid; grid-template-columns: 28px minmax(0, 1fr); padding: var(--gap-2);
+      & > :nth-child(n + 3) { display: none; }
+    }
+    .task-list-row { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 2px; padding: 12px var(--gap-2); }
+    .task-list-grip { grid-area: 1 / 1 / 3 / 2; align-self: center; margin: -10px 0 -10px -8px; width: 34px; }
+    .task-list-title { grid-area: 1 / 2; }
+    .task-list-left { grid-area: 1 / 3; }
+    .task-list-due { grid-area: 2 / 2 / 3 / 4; font-size: var(--text-s); color: var(--ink-2); &:empty { display: none; } }
     .task-list-due-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
-    .task-list-note { grid-row: 3; flex-direction: column; align-items: flex-start; gap: 0; }
+    .task-list-note { grid-row: 3; grid-column: 2 / -1; flex-direction: column; align-items: flex-start; gap: 0; }
+    .task-list-tie::before, .task-list-row.is-tie-target::before { left: 1px; top: 11px; bottom: 11px; width: 4px; }
+    .task-list-ghost { grid-template-columns: 28px minmax(0, 1fr) auto; padding: 10px var(--gap-2) 12px; }
+    .task-list-empty { padding-left: 44px; }
   }
 }

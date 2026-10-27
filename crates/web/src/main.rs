@@ -12,6 +12,7 @@ mod components;
 mod deadline;
 mod effort;
 mod format;
+mod order;
 mod pages;
 mod state;
 mod tree;
