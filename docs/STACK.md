@@ -47,7 +47,7 @@ When eventually needs something Cot doesn't have, it is added to the Cot fork as
 
 ### 2.2 Database: SQLite
 
-- One SQLite file in the data volume, with SQLite bundled into the binary (FTS5 included). WAL mode, `synchronous = NORMAL` and the busy timeout are set in Cot's database config (6).
+- One SQLite file in the data volume, with SQLite bundled into the binary (FTS5 included). WAL mode, `synchronous = NORMAL`, the busy timeout and `BEGIN IMMEDIATE` transactions are set in Cot's database config (6). Immediate transactions take the write lock when they begin, so a transaction that reads and then writes waits for a concurrent one instead of failing with "database is locked".
 - Models are Cot `#[model]` structs. Migrations are generated with `cot migration make` and applied by Cot at startup, which is the upgrade path for self-hosters (A1).
 - Queries the ORM can't express go through `raw_with` / `raw_as_with`: recursive CTEs over the category and sub-task trees (C3, C5, T7), visibility joins for shared categories (S4, T12), and full-text search (H3). They live in one module, and each one has a test against a real SQLite database, because raw SQL is checked only at runtime.
 - Every write is one transaction (`Database::begin()`) that contains the change, its event (2.3) and any jobs it queues (2.4).
@@ -111,6 +111,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 - Leptos 0.8 with `leptos_router`, rendered in the browser and built with Trunk 0.22.
 - No server-side rendering. Leptos SSR integrates with a plain Axum router, which Cot doesn't expose, and server functions would add a second API next to the documented one (A2). The browser-rendered app is also the shell the service worker caches (A4).
 - The app talks to the server only through the public API, using the same `eventually-api` types (compiled without schemars) and gloo-net for requests.
+- UI strings live in `crates/web/locales/<locale>.json` and are loaded with leptos_i18n 0.6, whose build script generates typed keys, so a missing key or interpolation value is a compile error. Translations use plural forms (`_one`, `_other`) and inline markup such as `<b>`. Dates are formatted by the browser's `Intl` in the locale named by the `date_locale` key.
 - leptos-use 0.20 provides dragging built on pointer events, which works with touch, unlike HTML5 drag and drop, for reordering and ties (O2). It also handles service worker registration and the notification permission (A4).
 - The Gantt chart is a Leptos component that draws SVG: bars from start to deadline and dependency arrows (V3).
 - Styling is plain CSS with no preprocessor. Design tokens (colours, spacing, type scale) are custom properties on `:root`, used by the components and the Gantt SVG alike. Stylesheets use native nesting and cascade layers.
@@ -178,6 +179,7 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | The test client starts the project like running it does (migrations, then each app's `init`) and gives tests its context | new issue | API tests against a migrated database (5) | M1a |
 | cot-cli expands glob patterns in workspace members | new issue | `cot migration make` in this workspace, whose members are `crates/*` | M1a |
 | cot-cli doesn't see a change in fields that have a constant as a generic argument | new issue | `cot migration make` with fields such as `LimitedString<MAX_LENGTH>` | M1a |
+| SQLite transactions that take the write lock when they begin (`transaction_behavior = "immediate"`) | new issue | concurrent requests that read and then write, such as two logins at once (2.2) | M1b |
 
 Anything else found missing later is added the same way.
 

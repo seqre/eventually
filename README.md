@@ -16,6 +16,7 @@ eventually is one container with one volume. It is configured only through envir
 | `EVENTUALLY_SECRET_KEY` | (required) | key for signing cookies; a long random value |
 | `EVENTUALLY_DATA_DIR` | `/data` | where the database and its backups live |
 | `EVENTUALLY_ADMIN_USERNAME`, `EVENTUALLY_ADMIN_PASSWORD` | | the admin account, created on the first start; the admin creates the other accounts |
+| `EVENTUALLY_PUBLIC_URL` | | the address people open, such as `https://tasks.example.com`; set it to an `http://` address, such as `http://192.168.1.10:8000`, when the server is reached without HTTPS, or browsers other than on `localhost` won't keep you logged in |
 
 ```sh
 EVENTUALLY_SECRET_KEY=$(openssl rand -hex 32) \
@@ -41,7 +42,9 @@ The server embeds the frontend at compile time; the recipes that compile it buil
 
 After changing the models in `crates/server/src/models.rs`, `just migrations` generates the migration.
 
-Before pushing, `just ci` runs what CI's check job runs: formatting, the frontend build, clippy, tests and cargo-deny. The browser tests run against a running server: `just run-prod` in one terminal, `just e2e` in another.
+Before pushing, `just ci` runs what CI's check job runs: formatting, the frontend build, clippy, tests and cargo-deny. The browser tests run against a running server: `just run-prod` in one terminal, `just e2e` in another. They create their own users through the admin account, `admin` / `admin` unless `E2E_ADMIN_USERNAME` and `E2E_ADMIN_PASSWORD` say otherwise.
+
+UI strings are in `crates/web/locales/en.json`, not in the code; a key used in the code but missing there is a compile error.
 
 The workspace uses a fork of Cot (docs/STACK.md 6). To work on the fork and eventually together, put a git-ignored `.cargo/config.toml` here that points `cot` at a local checkout:
 
@@ -49,3 +52,5 @@ The workspace uses a fork of Cot (docs/STACK.md 6). To work on the fork and even
 [patch.crates-io]
 cot = { path = "../cot-eventually/cot" }
 ```
+
+The fork itself has a dev shell here: run `nix develop ../eventually#cot` in the fork's checkout for stable Rust with Cot's pinned nightly rustfmt, and `#cot-nightly` for its macro UI tests.

@@ -68,6 +68,9 @@ These apply from the first milestone on, because adding them later means reworki
 - Managing categories, including the delete-or-move question when deleting a category with tasks (K7).
 - List view for a single category (V1, list only).
 - Time zone setting.
+- UI strings in locale files, ready for translation.
+- `EVENTUALLY_PUBLIC_URL`, so the login also holds when the server is reached over plain HTTP, such as on a home network.
+- In the Cot fork: SQLite transactions that take the write lock when they begin, so concurrent requests wait for each other instead of failing (STACK.md section 6).
 
 **Done when:** the same scenario as in M1a works in the browser on a desktop and on a phone (apart from creating the user), without touching the API directly.
 
