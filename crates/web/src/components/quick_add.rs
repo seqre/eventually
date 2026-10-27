@@ -33,6 +33,8 @@ pub(crate) fn QuickAdd(
             title,
             category_id: category.get_untracked(),
             deadline: None,
+            start_date: None,
+            effort: None,
         };
         spawn_local(async move {
             match api::create_task(&task).await {

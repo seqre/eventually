@@ -44,6 +44,8 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
             title: title.get_untracked().trim().to_owned(),
             category_id: category.get_untracked(),
             deadline: parse_deadline(&deadline.get_untracked()),
+            start_date: None,
+            effort: None,
         };
         let navigate = navigate.clone();
         spawn_local(async move {
@@ -124,10 +126,8 @@ fn TaskEditor(task: Task) -> impl IntoView {
     let original = task.clone();
     let title = RwSignal::new(task.title.clone());
     let category = RwSignal::new(Some(task.category_id));
-    let deadline = RwSignal::new(match &task.deadline {
-        Some(Deadline::Hard { date }) => date.to_string(),
-        None => String::new(),
-    });
+    let original_deadline = task.due.map(|date| date.to_string()).unwrap_or_default();
+    let deadline = RwSignal::new(original_deadline.clone());
     let error = RwSignal::new(None::<ApiError>);
     let confirm_delete = RwSignal::new(false);
 
@@ -148,15 +148,17 @@ fn TaskEditor(task: Task) -> impl IntoView {
             event.prevent_default();
             let new_title = title.get_untracked().trim().to_owned();
             let new_category = category.get_untracked();
-            let new_deadline = parse_deadline(&deadline.get_untracked());
+            let deadline_field = deadline.get_untracked();
             let update = UpdateTask {
                 title: (new_title != original.title).then_some(new_title),
                 category_id: new_category.filter(|c| *c != original.category_id),
-                deadline: match new_deadline {
-                    new if new == original.deadline => Update::Keep,
+                // an untouched field keeps the deadline, soft ones included
+                deadline: match parse_deadline(&deadline_field) {
+                    _ if deadline_field == original_deadline => Update::Keep,
                     Some(deadline) => Update::Set(deadline),
                     None => Update::Clear,
                 },
+                ..UpdateTask::default()
             };
             let back = back.clone();
             spawn_local(async move {

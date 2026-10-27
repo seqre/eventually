@@ -11,6 +11,7 @@ pub mod events;
 mod migrations;
 mod models;
 mod project;
+pub mod queries;
 mod web;
 
 pub use project::EventuallyProject;

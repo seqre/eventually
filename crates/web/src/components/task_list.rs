@@ -1,4 +1,4 @@
-use eventually_api::{Deadline, Task, TaskState};
+use eventually_api::{Task, TaskState};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -84,9 +84,7 @@ fn TaskRow(
     let closed_on = task
         .closed
         .map(|closed| format::date(format::date_in(closed, &time_zone), today, locale));
-    let deadline = task.deadline.as_ref().map(|deadline| match deadline {
-        Deadline::Hard { date } => format::date(*date, today, locale),
-    });
+    let deadline = task.due.map(|date| format::date(date, today, locale));
 
     let due = match (task.state, closed_on) {
         (TaskState::Completed, Some(on)) => Some(t!(i18n, tasks.completed_on, on).into_any()),

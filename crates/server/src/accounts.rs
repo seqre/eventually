@@ -3,7 +3,9 @@
 use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, LimitedString, Model, query};
 use eventually_api as api;
+use eventually_core::Clock;
 use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use tracing::{info, warn};
 
@@ -119,6 +121,12 @@ pub(crate) async fn get<DB: DatabaseBackend>(
         .await?
         .ok_or(ApiError::Unauthenticated)?;
     Ok((user, profile))
+}
+
+/// Today's date in the user's time zone (S8).
+pub(crate) fn today(profile: &Profile, clock: &dyn Clock) -> Date {
+    let tz = TimeZone::get(profile.time_zone.as_str()).unwrap_or(TimeZone::UTC);
+    eventually_core::today(clock, &tz)
 }
 
 /// The API representation of a user.

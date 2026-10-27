@@ -20,7 +20,8 @@ pub use crate::categories::{
 };
 pub use crate::problem::Problem;
 pub use crate::tasks::{
-    Deadline, NewTask, Task, TaskListQuery, TaskState, TaskStateFilter, UpdateTask,
+    CheckIn, Deadline, NewCheckIn, NewTask, QuickAdd, SoftWindow, Task, TaskListQuery, TaskState,
+    TaskStateFilter, UpdateTask,
 };
 pub use crate::update::Update;
 

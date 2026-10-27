@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::Update;
 
 /// A task.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Task {
     /// ID of the task.
@@ -16,8 +16,26 @@ pub struct Task {
     pub title: String,
     /// The category the task belongs to (C1).
     pub category_id: i64,
-    /// The deadline, if the task has one (T10).
+    /// The deadline, if the task has one (T9).
     pub deadline: Option<Deadline>,
+    /// The day that counts as the deadline: the hard date, or a soft window's last day (T9).
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(with = "Option<String>", extend("format" = "date"))
+    )]
+    pub due: Option<Date>,
+    /// The earliest day the task can be worked on (T8).
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(with = "Option<String>", extend("format" = "date"))
+    )]
+    pub start_date: Option<Date>,
+    /// The estimated effort in hours (T1); `null` for an unestimated task (T3).
+    pub effort: Option<f64>,
+    /// The effort still left in hours (T4); `null` for an unestimated task.
+    pub remaining_effort: Option<f64>,
+    /// The time logged through check-ins so far, in hours (T5).
+    pub time_spent: f64,
     /// Whether the task is open or how it was closed (K1).
     pub state: TaskState,
     /// When the task was created.
@@ -31,7 +49,7 @@ pub struct Task {
     pub closed: Option<Timestamp>,
 }
 
-/// A deadline (T10).
+/// A deadline (T9).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -42,6 +60,30 @@ pub enum Deadline {
         #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
         date: Date,
     },
+    /// A self-imposed window (T9).
+    Soft {
+        /// How long the window is.
+        window: SoftWindow,
+        /// The window's first day: a Monday for a week, the first of the month for a month.
+        #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
+        start: Date,
+    },
+}
+
+/// How long a soft deadline's window is. Weeks run from Monday to Sunday, and months are calendar
+/// months.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SoftWindow {
+    /// One day.
+    Day,
+    /// Three days in a row.
+    ThreeDays,
+    /// A week, Monday to Sunday.
+    Week,
+    /// A calendar month.
+    Month,
 }
 
 /// Whether a task is open or how it was closed (K1).
@@ -57,8 +99,8 @@ pub enum TaskState {
     Rejected,
 }
 
-/// Request of `POST /api/v1/tasks`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Request of `POST /api/v1/tasks`, and response of `POST /api/v1/tasks/parse`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct NewTask {
     /// The title.
@@ -69,11 +111,21 @@ pub struct NewTask {
     /// The deadline, if any.
     #[serde(default)]
     pub deadline: Option<Deadline>,
+    /// The start date, if any (T8).
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(with = "Option<String>", extend("format" = "date"))
+    )]
+    pub start_date: Option<Date>,
+    /// The estimated effort in hours; unestimated when left out (T1, T3).
+    #[serde(default)]
+    pub effort: Option<f64>,
 }
 
-/// Request of `PATCH /api/v1/tasks/{id}`: edits or moves a task (T17). Fields left out stay as
+/// Request of `PATCH /api/v1/tasks/{id}`: edits or moves a task (T16). Fields left out stay as
 /// they are.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct UpdateTask {
     /// New title.
@@ -86,6 +138,22 @@ pub struct UpdateTask {
     #[serde(default, skip_serializing_if = "Update::is_keep")]
     #[cfg_attr(feature = "schemars", schemars(with = "Option<Deadline>"))]
     pub deadline: Update<Deadline>,
+    /// New start date, or `null` to remove it.
+    #[serde(default, skip_serializing_if = "Update::is_keep")]
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(with = "Option<String>", extend("format" = "date"))
+    )]
+    pub start_date: Update<Date>,
+    /// New estimate in hours, or `null` to make the task unestimated. A first estimate is all
+    /// still to do; a changed one moves the remaining effort by the same amount, down to zero.
+    #[serde(default, skip_serializing_if = "Update::is_keep")]
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<f64>"))]
+    pub effort: Update<f64>,
+    /// The effort still left in hours, overriding what it was (T5). Time spent stays as it is.
+    /// Applied after `effort`; only for a task with an estimate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_effort: Option<f64>,
 }
 
 /// Query of `GET /api/v1/categories/{id}/tasks`.
@@ -102,10 +170,48 @@ pub struct TaskListQuery {
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum TaskStateFilter {
-    /// Open tasks.
+    /// Open tasks whose start date has come (T8).
     Open,
+    /// Open tasks whose start date is still to come.
+    Upcoming,
     /// Completed and rejected tasks.
     Closed,
     /// All tasks.
     All,
+}
+
+/// A "worked on it" check-in (T5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct CheckIn {
+    /// ID of the check-in.
+    pub id: i64,
+    /// The task worked on.
+    pub task_id: i64,
+    /// When it was logged.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
+    pub at: Timestamp,
+    /// How long was worked in hours; `null` when no duration was given.
+    pub duration: Option<f64>,
+}
+
+/// Request of `POST /api/v1/tasks/{id}/check-ins`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct NewCheckIn {
+    /// How long was worked in hours. It is added to the time spent and taken off the remaining
+    /// effort, down to zero. Left out, the check-in only logs that the task was worked on.
+    #[serde(default)]
+    pub duration: Option<f64>,
+}
+
+/// Request of `POST /api/v1/tasks/parse`: a line of quick-add text (A5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct QuickAdd {
+    /// The text, such as `read chapter 3 #course-x ~2h next week`.
+    pub text: String,
+    /// The category to use when the text has no `#category`; the Inbox when left out.
+    #[serde(default)]
+    pub category_id: Option<i64>,
 }

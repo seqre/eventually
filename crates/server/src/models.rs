@@ -8,6 +8,9 @@ use jiff::civil::Date;
 /// The longest IANA time zone name is 32 characters; this leaves room.
 pub(crate) const MAX_TIME_ZONE_LENGTH: u32 = 64;
 
+/// Room for the name of a soft deadline's window, such as `three_days`.
+pub(crate) const MAX_WINDOW_LENGTH: u32 = 16;
+
 /// Settings of a user that Cot's `DatabaseUser` doesn't hold (docs/STACK.md 2.6).
 #[derive(Debug, Clone)]
 #[model]
@@ -57,14 +60,38 @@ pub(crate) struct Task {
     pub(crate) id: Auto<i64>,
     pub(crate) category: ForeignKey<Category>,
     pub(crate) title: String,
-    /// A hard deadline (T10); soft deadlines come in M2.
+    /// The day that counts as the deadline: the hard date, or a soft window's last day (T9).
     pub(crate) deadline: Option<Date>,
+    /// The window of a soft deadline, by its `eventually_core` name; `None` for a hard one.
+    pub(crate) deadline_window: Option<LimitedString<MAX_WINDOW_LENGTH>>,
+    /// The earliest day the task can be worked on (T8).
+    pub(crate) start_date: Option<Date>,
+    /// The estimate in minutes; `None` for an unestimated task (T1, T3).
+    pub(crate) effort: Option<i64>,
+    /// The effort still left in minutes, set whenever `effort` is (T4).
+    pub(crate) remaining_effort: Option<i64>,
     /// Who the task is for. Set to the creator until assignees can be chosen (M8).
     #[model(foreign_key(on_delete = "set_none"))]
     pub(crate) assignee: Option<ForeignKey<DatabaseUser>>,
     pub(crate) created: Timestamp,
     pub(crate) completed: Option<Timestamp>,
     pub(crate) rejected: Option<Timestamp>,
+}
+
+/// A "worked on it" check-in (T5). The task's time spent is the sum of its check-ins.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct CheckIn {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) task: ForeignKey<Task>,
+    pub(crate) at: Timestamp,
+    /// How long was worked, in minutes; `None` for a check-in without a duration.
+    pub(crate) minutes: Option<i64>,
+    /// How much the check-in took off the remaining effort, so undoing it gives exactly that
+    /// back; `None` when the task was unestimated.
+    pub(crate) remaining_taken: Option<i64>,
 }
 
 /// A change, recorded in the same transaction as the change itself (H1, docs/STACK.md 2.3).

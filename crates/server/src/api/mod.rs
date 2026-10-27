@@ -1,6 +1,7 @@
 //! The public API under `/api` (A2). Request and response types come from `eventually-api`.
 
 pub(crate) mod categories;
+mod check_ins;
 pub(crate) mod error;
 mod responses;
 mod session;
@@ -57,6 +58,7 @@ impl App for ApiApp {
             ),
             Route::with_api_handler("/v1/categories/{id}/tasks", api_get(tasks::list)),
             Route::with_api_handler("/v1/tasks", api_post(tasks::create)),
+            Route::with_api_handler("/v1/tasks/parse", api_post(tasks::parse)),
             Route::with_api_handler(
                 "/v1/tasks/{id}",
                 api_get(tasks::get)
@@ -65,6 +67,14 @@ impl App for ApiApp {
             ),
             Route::with_api_handler("/v1/tasks/{id}/complete", api_post(tasks::complete)),
             Route::with_api_handler("/v1/tasks/{id}/reject", api_post(tasks::reject)),
+            Route::with_api_handler(
+                "/v1/tasks/{id}/check-ins",
+                api_get(check_ins::list).post(check_ins::create),
+            ),
+            Route::with_api_handler(
+                "/v1/tasks/{id}/check-ins/{check_in_id}",
+                api_delete(check_ins::delete),
+            ),
             Route::with_handler("/openapi.json", openapi),
         ])
     }

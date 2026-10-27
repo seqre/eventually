@@ -35,8 +35,40 @@ expression: spec
         ],
         "type": "object"
       },
+      "CheckIn": {
+        "description": "A \"worked on it\" check-in (T5).",
+        "properties": {
+          "at": {
+            "description": "When it was logged.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "duration": {
+            "description": "How long was worked in hours; `null` when no duration was given.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "description": "ID of the check-in.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "task_id": {
+            "description": "The task worked on.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "at"
+        ],
+        "type": "object"
+      },
       "Deadline": {
-        "description": "A deadline (T10).",
+        "description": "A deadline (T9).",
         "oneOf": [
           {
             "description": "A specific date, without a time of day.",
@@ -58,6 +90,69 @@ expression: spec
               "date"
             ],
             "type": "object"
+          },
+          {
+            "description": "A self-imposed window (T9).",
+            "properties": {
+              "start": {
+                "description": "The window's first day: a Monday for a week, the first of the month for a month.",
+                "format": "date",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "soft"
+                ],
+                "type": "string"
+              },
+              "window": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SoftWindow"
+                  }
+                ],
+                "description": "How long the window is."
+              }
+            },
+            "required": [
+              "type",
+              "window",
+              "start"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SoftWindow": {
+        "description": "How long a soft deadline's window is. Weeks run from Monday to Sunday, and months are calendar\nmonths.",
+        "oneOf": [
+          {
+            "description": "One day.",
+            "enum": [
+              "day"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Three days in a row.",
+            "enum": [
+              "three_days"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "A week, Monday to Sunday.",
+            "enum": [
+              "week"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "A calendar month.",
+            "enum": [
+              "month"
+            ],
+            "type": "string"
           }
         ]
       },
@@ -92,12 +187,36 @@ expression: spec
                 "nullable": true
               }
             ],
-            "description": "The deadline, if the task has one (T10)."
+            "description": "The deadline, if the task has one (T9)."
+          },
+          "due": {
+            "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "effort": {
+            "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3).",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
           },
           "id": {
             "description": "ID of the task.",
             "format": "int64",
             "type": "integer"
+          },
+          "remaining_effort": {
+            "description": "The effort still left in hours (T4); `null` for an unestimated task.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "start_date": {
+            "description": "The earliest day the task can be worked on (T8).",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
           },
           "state": {
             "allOf": [
@@ -106,6 +225,11 @@ expression: spec
               }
             ],
             "description": "Whether the task is open or how it was closed (K1)."
+          },
+          "time_spent": {
+            "description": "The time logged through check-ins so far, in hours (T5).",
+            "format": "double",
+            "type": "number"
           },
           "title": {
             "description": "The title.",
@@ -116,6 +240,7 @@ expression: spec
           "id",
           "title",
           "category_id",
+          "time_spent",
           "state",
           "created"
         ],
@@ -170,9 +295,16 @@ expression: spec
         "description": "Which tasks a list includes.",
         "oneOf": [
           {
-            "description": "Open tasks.",
+            "description": "Open tasks whose start date has come (T8).",
             "enum": [
               "open"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Open tasks whose start date is still to come.",
+            "enum": [
+              "upcoming"
             ],
             "type": "string"
           },
@@ -807,7 +939,7 @@ expression: spec
           "content": {
             "application/json": {
               "schema": {
-                "description": "Request of `POST /api/v1/tasks`.",
+                "description": "Request of `POST /api/v1/tasks`, and response of `POST /api/v1/tasks/parse`.",
                 "properties": {
                   "category_id": {
                     "default": null,
@@ -829,6 +961,24 @@ expression: spec
                     ],
                     "default": null,
                     "description": "The deadline, if any."
+                  },
+                  "effort": {
+                    "default": null,
+                    "description": "The estimated effort in hours; unestimated when left out (T1, T3).",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "start_date": {
+                    "default": null,
+                    "description": "The start date, if any (T8).",
+                    "format": "date",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "title": {
                     "description": "The title.",
@@ -878,16 +1028,53 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "The deadline, if the task has one (T10)."
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "id": {
                       "description": "ID of the task.",
                       "format": "int64",
                       "type": "integer"
                     },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "state": {
                       "$ref": "#/components/schemas/TaskState",
                       "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5).",
+                      "format": "double",
+                      "type": "number"
                     },
                     "title": {
                       "description": "The title.",
@@ -898,6 +1085,7 @@ expression: spec
                     "id",
                     "title",
                     "category_id",
+                    "time_spent",
                     "state",
                     "created"
                   ],
@@ -906,6 +1094,100 @@ expression: spec
               }
             },
             "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/parse": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/tasks/parse`: a line of quick-add text (A5).",
+                "properties": {
+                  "category_id": {
+                    "default": null,
+                    "description": "The category to use when the text has no `#category`; the Inbox when left out.",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "text": {
+                    "description": "The text, such as `read chapter 3 #course-x ~2h next week`.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Request of `POST /api/v1/tasks`, and response of `POST /api/v1/tasks/parse`.",
+                  "properties": {
+                    "category_id": {
+                      "default": null,
+                      "description": "The category; the user's Inbox when left out (C2).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The deadline, if any."
+                    },
+                    "effort": {
+                      "default": null,
+                      "description": "The estimated effort in hours; unestimated when left out (T1, T3).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "start_date": {
+                      "default": null,
+                      "description": "The start date, if any (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
           }
         }
       }
@@ -977,16 +1259,53 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "The deadline, if the task has one (T10)."
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "id": {
                       "description": "ID of the task.",
                       "format": "int64",
                       "type": "integer"
                     },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "state": {
                       "$ref": "#/components/schemas/TaskState",
                       "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5).",
+                      "format": "double",
+                      "type": "number"
                     },
                     "title": {
                       "description": "The title.",
@@ -997,6 +1316,7 @@ expression: spec
                     "id",
                     "title",
                     "category_id",
+                    "time_spent",
                     "state",
                     "created"
                   ],
@@ -1025,7 +1345,7 @@ expression: spec
           "content": {
             "application/json": {
               "schema": {
-                "description": "Request of `PATCH /api/v1/tasks/{id}`: edits or moves a task (T17). Fields left out stay as\nthey are.",
+                "description": "Request of `PATCH /api/v1/tasks/{id}`: edits or moves a task (T16). Fields left out stay as\nthey are.",
                 "properties": {
                   "category_id": {
                     "description": "The category to move the task to.",
@@ -1045,6 +1365,30 @@ expression: spec
                       }
                     ],
                     "description": "New deadline, or `null` to remove it."
+                  },
+                  "effort": {
+                    "description": "New estimate in hours, or `null` to make the task unestimated. A first estimate is all\nstill to do; a changed one moves the remaining effort by the same amount, down to zero.",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "remaining_effort": {
+                    "description": "The effort still left in hours, overriding what it was (T5). Time spent stays as it is.\nApplied after `effort`; only for a task with an estimate.",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "start_date": {
+                    "description": "New start date, or `null` to remove it.",
+                    "format": "date",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "title": {
                     "description": "New title.",
@@ -1094,16 +1438,53 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "The deadline, if the task has one (T10)."
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "id": {
                       "description": "ID of the task.",
                       "format": "int64",
                       "type": "integer"
                     },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "state": {
                       "$ref": "#/components/schemas/TaskState",
                       "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5).",
+                      "format": "double",
+                      "type": "number"
                     },
                     "title": {
                       "description": "The title.",
@@ -1114,6 +1495,7 @@ expression: spec
                     "id",
                     "title",
                     "category_id",
+                    "time_spent",
                     "state",
                     "created"
                   ],
@@ -1122,6 +1504,147 @@ expression: spec
               }
             },
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/check-ins": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CheckIn"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/tasks/{id}/check-ins`.",
+                "properties": {
+                  "duration": {
+                    "default": null,
+                    "description": "How long was worked in hours. It is added to the time spent and taken off the remaining\neffort, down to zero. Left out, the check-in only logs that the task was worked on.",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A \"worked on it\" check-in (T5).",
+                  "properties": {
+                    "at": {
+                      "description": "When it was logged.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "duration": {
+                      "description": "How long was worked in hours; `null` when no duration was given.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "ID of the check-in.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "task_id": {
+                      "description": "The task worked on.",
+                      "format": "int64",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "task_id",
+                    "at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/check-ins/{check_in_id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "path",
+            "name": "check_in_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -1174,16 +1697,53 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "The deadline, if the task has one (T10)."
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "id": {
                       "description": "ID of the task.",
                       "format": "int64",
                       "type": "integer"
                     },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "state": {
                       "$ref": "#/components/schemas/TaskState",
                       "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5).",
+                      "format": "double",
+                      "type": "number"
                     },
                     "title": {
                       "description": "The title.",
@@ -1194,6 +1754,7 @@ expression: spec
                     "id",
                     "title",
                     "category_id",
+                    "time_spent",
                     "state",
                     "created"
                   ],
@@ -1254,16 +1815,53 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "The deadline, if the task has one (T10)."
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "id": {
                       "description": "ID of the task.",
                       "format": "int64",
                       "type": "integer"
                     },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "state": {
                       "$ref": "#/components/schemas/TaskState",
                       "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5).",
+                      "format": "double",
+                      "type": "number"
                     },
                     "title": {
                       "description": "The title.",
@@ -1274,6 +1872,7 @@ expression: spec
                     "id",
                     "title",
                     "category_id",
+                    "time_spent",
                     "state",
                     "created"
                   ],

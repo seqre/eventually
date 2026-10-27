@@ -1,4 +1,4 @@
-//! Tasks: the Inbox, deadlines, editing, moving, closing and deleting (C2, T10, T17, K1, K4, K6).
+//! Tasks: the Inbox, deadlines, editing, moving, closing and deleting (C2, T9, T16, K1, K4, K6).
 
 mod common;
 
