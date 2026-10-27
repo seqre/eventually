@@ -1,5 +1,6 @@
-/* The page title and the line under it. */
+/* The page title, the line under it, and the controls row below. */
 @layer components {
-  .page-head-title { font-size: var(--text-xl); font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; line-height: 1; letter-spacing: .005em; }
+  .page-head-title { font-size: var(--text-xl); font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; line-height: 1; letter-spacing: .005em; overflow-wrap: anywhere; }
   .page-head-lede { color: var(--ink-2); margin-top: 6px; & b { color: var(--ink); font-weight: 650; } }
+  .page-head-controls { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-4); flex-wrap: wrap; margin-top: var(--gap-3); }
 }

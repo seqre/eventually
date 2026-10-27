@@ -16,5 +16,11 @@ gloo-net = { workspace = true, features = ["http", "json"] }
 jiff.workspace = true
 js-sys.workspace = true
 leptos = { workspace = true, features = ["csr"] }
+leptos_i18n = { workspace = true, features = ["csr", "icu_compiled_data", "plurals"] }
 leptos_router.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 wasm-bindgen.workspace = true
+
+[build-dependencies]
+leptos_i18n_build = { workspace = true, features = ["csr", "plurals"] }

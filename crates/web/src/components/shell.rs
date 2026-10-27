@@ -1,0 +1,203 @@
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use leptos_router::components::Outlet;
+use leptos_router::hooks::use_location;
+
+use crate::api;
+use crate::components::{Icon, IconName, PageHead, QuickAdd, ServerError};
+use crate::i18n::{t, t_string, use_i18n};
+use crate::state::{AppState, category_name, category_url, use_app};
+use crate::tree;
+
+/// The frame of the logged-in app: the sidebar on a desktop, the top bar and tab bar on a phone,
+/// and the page in between. Styles: `style/components/{shell,sidebar,topbar,tabbar}.css`.
+#[component]
+pub(crate) fn Shell() -> impl IntoView {
+    let app = AppState::new();
+    provide_context(app);
+
+    // a 401 sends the browser to the login page, so an error here is anything else
+    let failed = RwSignal::new(false);
+    spawn_local(async move {
+        match api::me().await {
+            Ok(user) => app.user.set(Some(user)),
+            Err(_) => failed.set(true),
+        }
+    });
+
+    view! {
+        <Show
+            when=move || app.user.with(Option::is_some)
+            fallback=move || {
+                failed.get().then(|| view! {
+                    <main class="shell-main">
+                        <PageHead title=Signal::stored(String::new())>
+                            <ServerError />
+                        </PageHead>
+                    </main>
+                })
+            }
+        >
+            <div class="shell">
+                <Sidebar />
+                <div class="shell-column">
+                    <TopBar />
+                    <main class="shell-main">
+                        <Outlet />
+                    </main>
+                </div>
+            </div>
+            <TabBar />
+        </Show>
+    }
+}
+
+/// Whether the page at `path` is the one `href` leads to, or one under it.
+fn is_current(path: &str, href: &str) -> bool {
+    if href == "/" {
+        return path == "/";
+    }
+    path == href
+        || path
+            .strip_prefix(href)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// `aria-current` for a link: `page` while its page is shown, or with `nested` also a page under
+/// it.
+fn current(href: &str, nested: bool) -> impl Fn() -> Option<&'static str> + use<> {
+    let location = use_location();
+    let href = href.to_owned();
+    move || {
+        let path = location.pathname.get();
+        let shown = if nested {
+            is_current(&path, &href)
+        } else {
+            path == href
+        };
+        shown.then_some("page")
+    }
+}
+
+#[component]
+fn Sidebar() -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+
+    let items = move || {
+        tree::tree(&app.category_list())
+            .into_iter()
+            .map(|node| {
+                let href = category_url(&node.category);
+                let name = category_name(&node.category);
+                let indent = format!("--depth: {}", node.depth);
+                let aria_current = current(&href, !node.category.is_inbox);
+                let is_sub = node.depth > 0;
+                view! {
+                    <a
+                        class="sidebar-item"
+                        class:is-sub=is_sub
+                        style=indent
+                        href=href
+                        aria-current=aria_current
+                    >
+                        {name}
+                    </a>
+                }
+            })
+            .collect_view()
+    };
+
+    view! {
+        <nav class="sidebar" aria-label=move || t_string!(i18n, nav.label)>
+            <a class="sidebar-mark" href="/">"eventually"</a>
+            <QuickAdd
+                category=Signal::stored(None)
+                label=Signal::derive(move || t_string!(i18n, nav.quick_add).to_owned())
+            />
+            <section>
+                <h2 class="sidebar-heading">{t!(i18n, nav.categories)}</h2>
+                {items}
+                <a
+                    class="sidebar-item sidebar-manage"
+                    href="/categories"
+                    aria-current=current("/categories", false)
+                >
+                    {t!(i18n, nav.manage_categories)}
+                </a>
+            </section>
+            <a
+                class="sidebar-item sidebar-foot"
+                href="/settings"
+                aria-current=current("/settings", false)
+            >
+                {t!(i18n, nav.settings)}
+            </a>
+        </nav>
+    }
+}
+
+#[component]
+fn TopBar() -> impl IntoView {
+    let i18n = use_i18n();
+    view! {
+        <header class="topbar">
+            <a class="topbar-mark" href="/">"eventually"</a>
+            <a
+                class="topbar-button"
+                href="/settings"
+                aria-label=move || t_string!(i18n, nav.settings)
+                aria-current=current("/settings", false)
+            >
+                <Icon name=IconName::Settings />
+            </a>
+        </header>
+    }
+}
+
+#[component]
+fn TabBar() -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+
+    // a task added from a category's page goes into that category
+    let add_href = move || match app.current_category.get() {
+        Some(id) => format!("/tasks/new?category={id}"),
+        None => "/tasks/new".to_owned(),
+    };
+
+    view! {
+        <nav class="tabbar" aria-label=move || t_string!(i18n, nav.label)>
+            <a class="tabbar-item" href="/" aria-current=current("/", false)>
+                <Icon name=IconName::Inbox />
+                {t!(i18n, category.inbox)}
+            </a>
+            <a
+                class="tabbar-item is-add"
+                href=add_href
+                aria-current=current("/tasks/new", false)
+            >
+                <Icon name=IconName::Plus />
+                {t!(i18n, nav.add)}
+            </a>
+            <a class="tabbar-item" href="/categories" aria-current=current("/categories", true)>
+                <Icon name=IconName::Categories />
+                {t!(i18n, nav.categories)}
+            </a>
+        </nav>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_current;
+
+    #[test]
+    fn current_page_matches_whole_segments() {
+        assert!(is_current("/", "/"));
+        assert!(!is_current("/categories", "/"));
+        assert!(is_current("/categories/4", "/categories/4"));
+        assert!(is_current("/categories/4/edit", "/categories/4"));
+        assert!(!is_current("/categories/45", "/categories/4"));
+    }
+}

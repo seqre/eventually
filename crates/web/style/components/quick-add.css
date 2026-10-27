@@ -1,0 +1,11 @@
+/* A one-line field that adds a task on Enter. */
+@layer components {
+  .quick-add-form { display: grid; gap: var(--gap-2); }
+  .quick-add {
+    display: flex; align-items: center; gap: var(--gap-2); height: 40px; padding: 0 10px; border: 1px solid var(--rule); background: var(--paper-raised);
+    color: var(--ink-2);
+    & input { border: 0; background: none; width: 100%; font-size: 14px; outline: none; color: var(--ink); }
+    & input::placeholder { color: var(--ink-2); }
+    &:focus-within { border-color: var(--ink); }
+  }
+}

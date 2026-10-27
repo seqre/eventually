@@ -1,0 +1,15 @@
+/* The frame of the logged-in app: sidebar and main column on a desktop; top bar, main column and tab bar under 1100px. */
+@layer layout {
+  .shell { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100dvh; }
+  .shell-column { min-width: 0; }
+  .shell-main { padding: var(--gap-5) var(--gutter) var(--gap-6); min-width: 0; max-width: 1040px; }
+  .topbar, .tabbar { display: none; }
+  @media (max-width: 1100px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { display: none; }
+    .topbar { display: flex; }
+    .tabbar { display: grid; }
+    /* room for the fixed tab bar */
+    .shell-main { padding-bottom: calc(58px + env(safe-area-inset-bottom) + var(--gap-6)); }
+  }
+}

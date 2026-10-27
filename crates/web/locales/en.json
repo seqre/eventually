@@ -1,0 +1,129 @@
+{
+  "document_title": "{{ page }} · eventually",
+  "date_locale": "en-GB",
+  "nav": {
+    "label": "Main",
+    "quick_add": "Add to the Inbox…",
+    "categories": "Categories",
+    "manage_categories": "Manage categories",
+    "settings": "Settings",
+    "add": "Add"
+  },
+  "category": {
+    "inbox": "Inbox"
+  },
+  "errors": {
+    "unreachable": "<b>The server didn’t answer.</b> Try again in a moment.",
+    "refused": "<b>That didn’t work.</b> The server said: {{ detail }}.",
+    "failed": "<b>That didn’t work.</b> Try again in a moment."
+  },
+  "tasks": {
+    "label": "Tasks",
+    "column_task": "Task",
+    "column_due": "Due",
+    "column_closed": "Closed",
+    "due": "due",
+    "completed_on": "completed {{ on }}",
+    "rejected_on": "rejected {{ on }}",
+    "added_on": "Added {{ on }}.",
+    "select": "Select {{ title }}",
+    "complete": "Complete",
+    "reject": "Reject",
+    "edit": "Edit",
+    "edit_named": "Edit {{ title }}",
+    "completed_status": "Completed <b>{{ title }}</b>.",
+    "rejected_status": "Rejected <b>{{ title }}</b>. It stays in the closed list."
+  },
+  "category_page": {
+    "inside": "In <b>{{ parent }}</b>.",
+    "open_count_one": "{{ count }} open task.",
+    "open_count_other": "{{ count }} open tasks.",
+    "closed_count_one": "{{ count }} closed task.",
+    "closed_count_other": "{{ count }} closed tasks.",
+    "empty": "<b>Nothing here yet.</b> Add the first task below.",
+    "inbox_empty": "<b>Inbox zero.</b> Rare. Enjoy it.",
+    "none_closed": "Nothing closed yet.",
+    "filter": "Show",
+    "open": "Open",
+    "closed": "Closed",
+    "add_to": "Add a task to {{ name }}…",
+    "edit": "Edit category"
+  },
+  "task_page": {
+    "new_title": "Add a task",
+    "new_lede": "It goes to the Inbox unless you pick a category.",
+    "edit_title": "Task",
+    "in_category": "In <b>{{ name }}</b>.",
+    "added_on": "Added {{ on }}.",
+    "completed_on": "Completed {{ on }}.",
+    "rejected_on": "Rejected {{ on }}.",
+    "title_label": "Title",
+    "category_label": "Category",
+    "deadline_label": "Hard deadline",
+    "deadline_hint": "Optional. Leave it empty if it can happen whenever.",
+    "no_deadline": "No deadline",
+    "add": "Add task",
+    "save": "Save",
+    "close_heading": "Close or delete",
+    "delete_heading": "Delete",
+    "complete": "Complete",
+    "reject": "Reject",
+    "delete": "Delete task",
+    "delete_question": "<b>Delete it for good?</b> Completed and rejected tasks stay in the closed list; deleted ones don’t.",
+    "delete_confirm": "Delete it",
+    "keep": "Keep it"
+  },
+  "categories_page": {
+    "title": "Categories",
+    "lede": "Nest them as deep as you like. The Inbox stays where it is.",
+    "name_label": "Name",
+    "parent_label": "Inside",
+    "top_level": "Top level",
+    "add": "Add category",
+    "added": "Added <b>{{ name }}</b>.",
+    "edit": "Edit",
+    "edit_named": "Edit {{ name }}"
+  },
+  "category_edit": {
+    "title": "Edit category",
+    "lede": "<b>{{ name }}</b>: rename it, move it, or let it go.",
+    "save": "Save",
+    "add_sub": "Add a sub-category",
+    "delete_heading": "Delete",
+    "delete_alone": "Deleting a category can’t be undone.",
+    "delete_subs_one": "Deleting a category can’t be undone. Its {{ count }} sub-category goes with it.",
+    "delete_subs_other": "Deleting a category can’t be undone. Its {{ count }} sub-categories go with it.",
+    "delete": "Delete category…",
+    "no_tasks": "It has no tasks, so nothing else goes with it.",
+    "tasks_question_one": "<b>{{ name }}</b> has {{ count }} task, counting closed ones and those in sub-categories. What happens to it?",
+    "tasks_question_other": "<b>{{ name }}</b> has {{ count }} tasks, counting closed ones and those in sub-categories. What happens to them?",
+    "move_tasks": "Move them to",
+    "move_to_label": "Category to move the tasks to",
+    "delete_tasks": "Delete them too",
+    "delete_confirm": "Delete {{ name }}",
+    "keep": "Keep it"
+  },
+  "settings": {
+    "title": "Settings",
+    "lede": "Logged in as <b>{{ name }}</b>.",
+    "time_zone_label": "Time zone",
+    "time_zone_hint": "Your days start and end in this time zone, deadlines included.",
+    "save": "Save",
+    "saved": "Saved. Your days now follow <b>{{ zone }}</b>.",
+    "use_device": "Use this device’s ({{ zone }})",
+    "account_heading": "Account",
+    "log_out": "Log out"
+  },
+  "login": {
+    "title": "Log in",
+    "lede": "Accounts are made by whoever runs this server.",
+    "username": "Username",
+    "password": "Password",
+    "wrong": "<b>Wrong username or password.</b> Try again, or ask whoever runs this server.",
+    "submit": "Log in"
+  },
+  "not_found": {
+    "title": "Not found",
+    "lede": "<b>Nothing lives here.</b> <a>Back to the start</a>."
+  }
+}

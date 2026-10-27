@@ -1,0 +1,9 @@
+/* The top bar under 1100px: wordmark and settings. */
+@layer components {
+  .topbar {
+    align-items: center; justify-content: space-between; height: 56px; padding: 0 var(--gutter); border-bottom: 1px solid var(--rule);
+    position: sticky; top: 0; background: var(--paper); z-index: 2;
+  }
+  .topbar-mark { font-weight: 750; font-size: var(--text-l); font-stretch: 80%; letter-spacing: 0; line-height: 1; text-decoration: none; }
+  .topbar-button { width: var(--tap); height: var(--tap); display: grid; place-items: center; margin-right: -10px; color: var(--ink-2); &[aria-current="page"] { color: var(--ink); } }
+}

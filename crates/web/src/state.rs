@@ -1,0 +1,112 @@
+//! State shared by the pages of the logged-in app.
+
+use eventually_api::{Category, User};
+use jiff::civil::Date;
+use leptos::prelude::*;
+
+use crate::api::{self, ApiResult};
+use crate::format;
+use crate::i18n::{Locale, td_string, use_i18n};
+
+/// The logged-in user and their categories, provided by the shell to every page.
+#[derive(Clone, Copy)]
+pub(crate) struct AppState {
+    /// `None` until `GET /me` answers.
+    pub(crate) user: RwSignal<Option<User>>,
+    /// Every category of the user; refetched by [`Self::categories_changed`].
+    pub(crate) categories: LocalResource<ApiResult<Vec<Category>>>,
+    categories_version: RwSignal<u64>,
+    tasks_version: RwSignal<u64>,
+    /// The category the current page shows, where the tab bar's Add puts a new task.
+    pub(crate) current_category: RwSignal<Option<i64>>,
+}
+
+impl AppState {
+    pub(crate) fn new() -> Self {
+        let categories_version = RwSignal::new(0);
+        Self {
+            user: RwSignal::new(None),
+            categories: LocalResource::new(move || {
+                categories_version.track();
+                api::categories()
+            }),
+            categories_version,
+            tasks_version: RwSignal::new(0),
+            current_category: RwSignal::new(None),
+        }
+    }
+
+    /// Reloads the categories after one was created, changed or deleted.
+    pub(crate) fn categories_changed(&self) {
+        self.categories_version.update(|version| *version += 1);
+    }
+
+    /// Reloads every task list after a task was created, changed or deleted.
+    pub(crate) fn tasks_changed(&self) {
+        self.tasks_version.update(|version| *version += 1);
+    }
+
+    /// Subscribes to [`Self::tasks_changed`].
+    pub(crate) fn track_tasks(&self) {
+        self.tasks_version.track();
+    }
+
+    /// The categories, or none while they load.
+    pub(crate) fn category_list(&self) -> Vec<Category> {
+        self.categories
+            .get()
+            .and_then(Result::ok)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn category(&self, id: i64) -> Option<Category> {
+        self.category_list().into_iter().find(|c| c.id == id)
+    }
+
+    pub(crate) fn inbox_id(&self) -> Option<i64> {
+        self.category_list()
+            .into_iter()
+            .find(|c| c.is_inbox)
+            .map(|c| c.id)
+    }
+
+    /// The user's time zone, `UTC` until the user is loaded.
+    pub(crate) fn time_zone(&self) -> String {
+        self.user
+            .with(|user| user.as_ref().map(|user| user.time_zone.clone()))
+            .unwrap_or_else(|| "UTC".to_owned())
+    }
+
+    /// Today in the user's time zone.
+    pub(crate) fn today(&self) -> Date {
+        format::today(&self.time_zone())
+    }
+}
+
+pub(crate) fn use_app() -> AppState {
+    expect_context()
+}
+
+/// The name a category is shown with: the Inbox under its name in the current language.
+pub(crate) fn category_name(category: &Category) -> String {
+    if category.is_inbox {
+        let i18n = use_i18n();
+        td_string!(i18n.get_locale(), category.inbox).to_owned()
+    } else {
+        category.name.clone()
+    }
+}
+
+/// The locale dates are formatted in, such as `en-GB`.
+pub(crate) fn date_locale(locale: Locale) -> &'static str {
+    td_string!(locale, date_locale)
+}
+
+/// The URL of a category's list: the Inbox lives at `/`.
+pub(crate) fn category_url(category: &Category) -> String {
+    if category.is_inbox {
+        "/".to_owned()
+    } else {
+        format!("/categories/{}", category.id)
+    }
+}

@@ -1,31 +1,192 @@
-//! Calls to the eventually API.
+//! Calls to the eventually API (`/api/v1`).
+//!
+//! A request that comes back 401 sends the browser to the login page, since the session has
+//! ended; logging in itself is the exception.
 
-use eventually_api::{HelloQuery, HelloResponse};
-use gloo_net::http::Request;
-use wasm_bindgen::JsValue;
+use eventually_api::{
+    Category, DeleteCategoryQuery, LoginRequest, NewCategory, NewTask, Problem, Task,
+    TaskStateFilter, UpdateCategory, UpdateProfile, UpdateTask, User,
+};
+use gloo_net::http::{Request, Response};
+use leptos::prelude::window;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
-/// Fetches the greeting and today's date in the browser's time zone.
-pub(crate) async fn hello() -> Result<HelloResponse, String> {
-    let query = HelloQuery {
-        tz: browser_time_zone(),
-    };
-    let response = Request::get("/api/v1/hello")
-        .query([("tz", query.tz.as_str())])
-        .send()
-        .await
-        .map_err(|error| error.to_string())?;
-    if !response.ok() {
-        return Err(format!("the server answered {}", response.status()));
-    }
-    response.json().await.map_err(|error| error.to_string())
+/// A failed call: the status code and the problem's detail, or status 0 when the server couldn't
+/// be reached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ApiError {
+    pub(crate) status: u16,
+    pub(crate) detail: Option<String>,
 }
 
-/// The IANA time zone the browser is set to, such as `Europe/Warsaw`.
-fn browser_time_zone() -> String {
-    let options = js_sys::Intl::DateTimeFormat::new(&js_sys::Array::new(), &js_sys::Object::new())
-        .resolved_options();
-    js_sys::Reflect::get(&options, &JsValue::from_str("timeZone"))
+impl ApiError {
+    fn unreachable(_error: gloo_net::Error) -> Self {
+        Self {
+            status: 0,
+            detail: None,
+        }
+    }
+}
+
+pub(crate) type ApiResult<T> = Result<T, ApiError>;
+
+/// Logs in and starts a session.
+pub(crate) async fn log_in(request: &LoginRequest) -> ApiResult<User> {
+    let response = send(Request::post("/api/v1/session").json(request), false).await?;
+    json(response).await
+}
+
+/// Ends the session.
+pub(crate) async fn log_out() -> ApiResult<()> {
+    send(Request::delete("/api/v1/session").build(), true).await?;
+    Ok(())
+}
+
+/// The logged-in user.
+pub(crate) async fn me() -> ApiResult<User> {
+    get("/api/v1/me").await
+}
+
+/// Changes the logged-in user's settings.
+pub(crate) async fn update_me(update: &UpdateProfile) -> ApiResult<User> {
+    let response = send(Request::patch("/api/v1/me").json(update), true).await?;
+    json(response).await
+}
+
+/// All categories: the Inbox first, then the others in the order they were created.
+pub(crate) async fn categories() -> ApiResult<Vec<Category>> {
+    get("/api/v1/categories").await
+}
+
+pub(crate) async fn create_category(category: &NewCategory) -> ApiResult<Category> {
+    let response = send(Request::post("/api/v1/categories").json(category), true).await?;
+    json(response).await
+}
+
+pub(crate) async fn update_category(id: i64, update: &UpdateCategory) -> ApiResult<Category> {
+    let url = format!("/api/v1/categories/{id}");
+    json(send(Request::patch(&url).json(update), true).await?).await
+}
+
+/// Deletes a category with its sub-categories; `query` says what happens to their tasks (K7).
+pub(crate) async fn delete_category(id: i64, query: &DeleteCategoryQuery) -> ApiResult<()> {
+    let mut pairs = Vec::new();
+    if let Some(tasks) = query.tasks {
+        pairs.push(("tasks", query_value(&tasks)));
+    }
+    if let Some(move_to) = query.move_to {
+        pairs.push(("move_to", move_to.to_string()));
+    }
+    let url = format!("/api/v1/categories/{id}");
+    send(Request::delete(&url).query(pairs).build(), true).await?;
+    Ok(())
+}
+
+/// The tasks of one category, without its sub-categories.
+pub(crate) async fn category_tasks(id: i64, state: TaskStateFilter) -> ApiResult<Vec<Task>> {
+    let url = format!("/api/v1/categories/{id}/tasks");
+    let query = [("state", query_value(&state))];
+    json(send(Request::get(&url).query(query).build(), true).await?).await
+}
+
+pub(crate) async fn task(id: i64) -> ApiResult<Task> {
+    get(&format!("/api/v1/tasks/{id}")).await
+}
+
+pub(crate) async fn create_task(task: &NewTask) -> ApiResult<Task> {
+    json(send(Request::post("/api/v1/tasks").json(task), true).await?).await
+}
+
+pub(crate) async fn update_task(id: i64, update: &UpdateTask) -> ApiResult<Task> {
+    let url = format!("/api/v1/tasks/{id}");
+    json(send(Request::patch(&url).json(update), true).await?).await
+}
+
+pub(crate) async fn delete_task(id: i64) -> ApiResult<()> {
+    let url = format!("/api/v1/tasks/{id}");
+    send(Request::delete(&url).build(), true).await?;
+    Ok(())
+}
+
+pub(crate) async fn complete_task(id: i64) -> ApiResult<Task> {
+    let url = format!("/api/v1/tasks/{id}/complete");
+    json(send(Request::post(&url).build(), true).await?).await
+}
+
+pub(crate) async fn reject_task(id: i64) -> ApiResult<Task> {
+    let url = format!("/api/v1/tasks/{id}/reject");
+    json(send(Request::post(&url).build(), true).await?).await
+}
+
+async fn get<T: DeserializeOwned>(url: &str) -> ApiResult<T> {
+    json(send(Request::get(url).build(), true).await?).await
+}
+
+async fn json<T: DeserializeOwned>(response: Response) -> ApiResult<T> {
+    response.json().await.map_err(ApiError::unreachable)
+}
+
+/// Sends a request and turns an error response into an [`ApiError`]. With `log_in_on_401`, a 401
+/// sends the browser to the login page.
+async fn send(
+    request: Result<Request, gloo_net::Error>,
+    log_in_on_401: bool,
+) -> ApiResult<Response> {
+    let response = request
+        .map_err(ApiError::unreachable)?
+        .send()
+        .await
+        .map_err(ApiError::unreachable)?;
+    if response.ok() {
+        return Ok(response);
+    }
+
+    let status = response.status();
+    if status == 401 && log_in_on_401 {
+        log_in_again();
+    }
+    let detail = response
+        .json::<Problem>()
+        .await
         .ok()
-        .and_then(|tz| tz.as_string())
-        .unwrap_or_else(|| "UTC".to_owned())
+        .and_then(|problem| problem.detail);
+    Err(ApiError { status, detail })
+}
+
+/// Sends the browser to the login page, which comes back here after logging in.
+fn log_in_again() {
+    let location = window().location();
+    let here = format!(
+        "{}{}",
+        location.pathname().unwrap_or_default(),
+        location.search().unwrap_or_default()
+    );
+    let next = js_sys::encode_uri_component(&here);
+    // nothing else to do if the browser refuses to navigate
+    let _ = location.set_href(&format!("/login?next={next}"));
+}
+
+/// Serializes a query value the way the API expects it, such as `"closed"`.
+fn query_value(value: &impl Serialize) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use eventually_api::TaskDisposal;
+
+    use super::*;
+
+    /// The hand-written query values match the API's serde names.
+    #[test]
+    fn query_values_match_the_api() {
+        assert_eq!(query_value(&TaskStateFilter::Closed), "closed");
+        assert_eq!(query_value(&TaskStateFilter::All), "all");
+        assert_eq!(query_value(&TaskDisposal::Move), "move");
+        assert_eq!(query_value(&TaskDisposal::Delete), "delete");
+    }
 }

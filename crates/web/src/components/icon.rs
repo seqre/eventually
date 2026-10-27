@@ -1,0 +1,41 @@
+use leptos::prelude::*;
+
+/// The icons: 18px stroked lines in the current text colour (DESIGN.md, Icons).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IconName {
+    Plus,
+    Check,
+    Reject,
+    Inbox,
+    Categories,
+    Settings,
+}
+
+/// An inline SVG icon, hidden from screen readers: the text next to it names the action.
+#[component]
+pub(crate) fn Icon(name: IconName) -> impl IntoView {
+    let paths = match name {
+        IconName::Plus => view! { <path d="M12 5v14M5 12h14" /> }.into_any(),
+        IconName::Check => view! { <path d="M5 12.5 10 17l9-10" /> }.into_any(),
+        IconName::Reject => view! { <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /> }.into_any(),
+        IconName::Inbox => view! {
+            <path d="M4 13.5 6.5 5h11l2.5 8.5V19H4z" />
+            <path d="M4 13.5h4.5l1 2h5l1-2H20" />
+        }
+        .into_any(),
+        IconName::Categories => view! {
+            <path d="M3.5 7.5V18a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-8l-2-2.5h-5a1 1 0 0 0-1 1z" />
+        }
+        .into_any(),
+        IconName::Settings => view! {
+            <circle cx="12" cy="8" r="3.75" />
+            <path d="M4.5 20c.9-3.9 3.9-6 7.5-6s6.6 2.1 7.5 6" />
+        }
+        .into_any(),
+    };
+    view! {
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            {paths}
+        </svg>
+    }
+}

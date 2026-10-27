@@ -1,0 +1,4 @@
+/* A category's page: the field for adding a task above the list. */
+@layer components {
+  .category-add { margin-top: var(--gap-4); max-width: 30rem; }
+}

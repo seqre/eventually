@@ -1,0 +1,9 @@
+/* Links and buttons that act: underlined words, never filled buttons. */
+@layer components {
+  .action {
+    display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap);
+    font-weight: 650; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px;
+    &:hover { text-decoration-color: var(--pink); }
+    &:disabled { color: var(--ink-2); text-decoration-style: dotted; cursor: default; }
+  }
+}

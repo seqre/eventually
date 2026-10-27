@@ -1,0 +1,10 @@
+/* Every category, nested, on the categories page. */
+@layer components {
+  .category-tree { margin-top: var(--gap-6); border-top: 2px solid var(--rule-strong); max-width: 40rem; }
+  .category-tree-row {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--gap-4); min-height: var(--tap);
+    padding: 0 var(--gap-3) 0 calc(var(--gap-3) + var(--depth, 0) * 20px); border-bottom: 1px solid var(--rule);
+    & .action { min-height: 28px; }
+  }
+  .category-tree-name { font-weight: 600; text-decoration: none; overflow-wrap: anywhere; &:hover { text-decoration: underline; text-underline-offset: 4px; } }
+}

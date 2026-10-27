@@ -1,0 +1,18 @@
+/* The desktop sidebar: wordmark, quick add, the category tree and settings. */
+@layer components {
+  .sidebar {
+    border-right: 1px solid var(--rule); padding: var(--gap-5) 20px; display: flex; flex-direction: column; gap: var(--gap-5);
+    position: sticky; top: 0; height: 100dvh; overflow-y: auto;
+  }
+  .sidebar-mark { font-weight: 750; font-size: var(--text-l); font-stretch: 80%; letter-spacing: 0; line-height: 1; text-decoration: none; }
+  .sidebar-heading { font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 6px; }
+  .sidebar-item {
+    display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14.5px; text-decoration: none;
+    padding-left: calc(var(--depth, 0) * 20px);
+    &[aria-current="page"] { font-weight: 700; }
+    &:hover { text-decoration: underline; text-underline-offset: 4px; }
+    &.is-sub { font-size: 14px; min-height: 30px; }
+  }
+  .sidebar-manage { font-size: var(--text-s); color: var(--ink-2); margin-top: var(--gap-1); }
+  .sidebar-foot { margin-top: auto; font-size: var(--text-s); color: var(--ink-2); &[aria-current="page"] { color: var(--ink); } }
+}

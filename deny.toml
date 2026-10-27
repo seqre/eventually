@@ -5,6 +5,14 @@ all-features = true
 ignore = [
     # `paste` is unmaintained (not vulnerable); Leptos depends on it.
     { id = "RUSTSEC-2024-0436", reason = "unmaintained proc macro used by Leptos" },
+    # Build-time only, through leptos_i18n_build, which parses the locale files in crates/web.
+    # `unsafe-libyaml` comes with its YAML support (our locales are JSON), and `zip` with ICU's data
+    # generator, which our build script never runs. zip 9 needs icu 2.4, which leptos_i18n 0.6.2
+    # doesn't allow yet.
+    { id = "RUSTSEC-2024-0449", reason = "unmaintained, build-time YAML parser of leptos_i18n" },
+    { id = "RUSTSEC-2026-0367", reason = "zip extraction in ICU's data generator, never run" },
+    { id = "RUSTSEC-2026-0368", reason = "zip extraction in ICU's data generator, never run" },
+    { id = "RUSTSEC-2026-0369", reason = "zip extraction in ICU's data generator, never run" },
 ]
 
 [licenses]
@@ -13,11 +21,14 @@ allow = [
     "BSD-3-Clause",
     "BSL-1.0",
     "CC0-1.0",
+    "ISC",
     "MIT",
     "Unicode-3.0",
     "Zlib",
 ]
 confidence-threshold = 0.9
+# the Mozilla CA list, in the HTTP client of ICU's data generator (build-time, through leptos_i18n_build)
+exceptions = [{ allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" }]
 
 [licenses.private]
 # the workspace crates themselves are not published

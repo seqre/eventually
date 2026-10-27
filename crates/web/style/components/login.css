@@ -1,0 +1,5 @@
+/* The login page: the wordmark, then a narrow form on the paper. */
+@layer components {
+  .login { padding: var(--gap-6) var(--gutter); max-width: calc(30rem + 2 * var(--gutter)); }
+  .login-mark { display: block; margin-bottom: var(--gap-6); font-weight: 750; font-size: var(--text-l); font-stretch: 80%; line-height: 1; }
+}
