@@ -65,7 +65,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Start the container
-        run: docker run --detach --name eventually --publish 8000:8000 --env EVENTUALLY_SECRET_KEY=ci-secret eventually:ci
+        run: docker run --detach --name eventually --publish 8000:8000 --env EVENTUALLY_SECRET_KEY=ci-secret --env EVENTUALLY_ADMIN_USERNAME=admin --env EVENTUALLY_ADMIN_PASSWORD=admin eventually:ci
       - name: Smoke test
         run: |
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/api/v1/health
