@@ -97,6 +97,7 @@ These apply from the first milestone on, because adding them later means reworki
 - One-click "worked on it" check-in with an optional duration, editing remaining effort, and showing time spent (T5).
 - Soft deadline picker ("this week", "next month", …) and a start date field (T8, T9).
 - Quick-add box that shows what it understood before saving (A5).
+- Tasks that haven't started yet kept under a "Not started yet (n)" link below a category's list (T8).
 
 **Done when:** the same scenario as in M2a works in the browser, with the task typed into the quick-add box.
 

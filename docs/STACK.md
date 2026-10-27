@@ -98,7 +98,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 ### 2.9 Domain rules: `eventually-core`
 
 - Covers effort and progress (T1–T6), recurrence (T12–T15), relative ordering (O1–O4), ranking with explanations (P1–P13), free time and pacing (F1–F7), and the safety margin (M1–M8).
-- The quick-add parser uses winnow 1.0, with jiff's friendly duration format for effort such as `~30min` (A5). `POST /api/v1/tasks/parse` only reads a line and returns the task it understood, with relative dates counted in the user's time zone; the client then creates it with `POST /api/v1/tasks`, so the UI can show what it understood before saving.
+- The quick-add parser uses winnow 1.0, with jiff's friendly duration format for effort such as `~30min` (A5). `POST /api/v1/tasks/parse` only reads a line and returns the task it understood, with relative dates counted in the user's time zone; the client then creates it with `POST /api/v1/tasks`, so the UI can show what it understood before saving. The web app asks for the preview once typing pauses for 250 ms and drops answers to older text; Enter parses the line again before creating the task, so what is saved is what the server reads at that moment.
 - Effort is kept in whole minutes and converted to the hours of the API at the edge, so sums of check-ins don't drift (T1). A check-in remembers how much it took off the remaining effort, so undoing the latest one gives exactly that back (T5).
 - A soft deadline is stored as its last day, the day urgency and pacing use, together with its window; the window's first day is derived from them (T9).
 - The manual order uses fractional index keys; tied tasks share a key (O1, O2).

@@ -83,6 +83,12 @@ components:
     rounded: "{rounded.none}"
     height: "40px"
     padding: "0 10px"
+  quick-add-preview:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.body-small}"
+  quick-add-part-label:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
   view-tab:
     textColor: "{colors.ink-2}"
     height: "36px"
@@ -109,6 +115,54 @@ components:
     textColor: "{colors.ink-2}"
     rounded: "{rounded.none}"
     padding: "0 6px"
+  task-list-row:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    typography: "{typography.title}"
+    padding: "10px 12px"
+  task-list-row-selected:
+    backgroundColor: "{colors.pink-wash}"
+    textColor: "{colors.ink}"
+  task-list-row-closed:
+    textColor: "{colors.ink-2}"
+  task-list-left:
+    textColor: "{colors.ink}"
+    typography: "{typography.title}"
+    width: "72px"
+  action-quiet:
+    textColor: "{colors.ink-2}"
+    height: "{spacing.tap}"
+  hours-field:
+    backgroundColor: "{colors.paper-raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+    height: "36px"
+    padding: "0 8px"
+  effort-figure:
+    textColor: "{colors.ink}"
+    typography: "{typography.headline}"
+  effort-figure-unit:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+  check-in-log-item:
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    height: "{spacing.tap}"
+  form-input:
+    backgroundColor: "{colors.paper-raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+    height: "40px"
+    padding: "0 10px"
+  form-option:
+    textColor: "{colors.ink-2}"
+    height: "36px"
+    padding: "0 10px"
+  form-option-active:
+    textColor: "{colors.ink}"
+  form-resolved:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.body-small}"
   swatch:
     rounded: "{rounded.none}"
     size: "10px"
@@ -155,9 +209,9 @@ A near-monochrome paper-and-ink palette with one saturated pink and four muted c
 ### Neutral
 
 - **Off-White Paper** (paper): the page, the sticky top bar and the phone tab bar. Also the hairline stroke between profile bands and the halo behind chart labels.
-- **White Raised Paper** (paper-raised): fields only (quick add). Not a card surface.
+- **White Raised Paper** (paper-raised): fields only (quick add, form inputs, the hours boxes). Not a card surface.
 - **Near-Black Ink** (ink): all primary text, the 2px section-opening rules (as `--rule-strong`), the dashed free-time line, deadline markers, the over-capacity hatch, and the active-tab bars.
-- **Graphite** (ink-2): secondary text: metadata, counts, column heads, inactive tabs, blocked tasks, the unestimated tag.
+- **Graphite** (ink-2): secondary text: metadata, counts, column heads, inactive tabs and form options, blocked and closed tasks, the unestimated tag, the quiet Cancel, hints and the quick-add preview.
 - **Hairline Grey** (rule): 1px dividers between rows, the sidebar and rail edges, the bottom of the profile, field borders at rest.
 - **Load Grey** (load): every task's share of the profile that is not selected. Also the scrollbar thumb.
 
@@ -185,18 +239,18 @@ A near-monochrome paper-and-ink palette with one saturated pink and four muted c
 ### Hierarchy
 
 - **Display** (800, 40px, 32px under 760px, line-height 1, 75% width, uppercase): the page title only ("NEXT UP").
-- **Headline** (750, 24px, 20px under 760px, line-height 1.1, 80% width): the headline figures beside the title (37 h planned, 40 h free, 1 day over), and the lowercase wordmark "eventually" in the sidebar and phone top bar (set at line-height 1).
-- **Title** (600, 15px): task titles in the sheet and the rail. Ranks are the same size at 800 weight and 75% width; the slack figure is 700 at 85% width.
+- **Headline** (750, 24px, 20px under 760px, line-height 1.1, 80% width): the headline figures beside the title (37 h planned, 40 h free, 1 day over), the task page's effort figures (8 h left, 2 h spent, 10 h estimated), and the lowercase wordmark "eventually" in the sidebar and phone top bar (set at line-height 1).
+- **Title** (600, 15px): task titles in the sheet, the category list and the rail. Ranks are the same size at 800 weight and 75% width; the slack figure is 700 at 85% width; the category list's Left figure and a check-in's duration are 600 at 85% width.
 - **Body** (400, 15px, line-height 1.45): the date line, the voice line in a selected row's note, everything else read as prose. Inline emphasis inside body is 650 weight.
-- **Body small** (400, 13.5px): metadata under a title (category, effort, who added it), legend text, rail counts, sidebar counts.
-- **Label** (700, 12px, 80% width, uppercase, 0.05em tracking, graphite): sheet column heads, rail list headings, sidebar group headings, and the units under the headline figures. A label is the heading of the list or column it sits on; it never sits above another heading.
+- **Body small** (400, 13.5px): metadata under a title (category, effort, who added it), legend text, rail counts, sidebar counts, form hints, the resolved soft-window line, and the quick-add preview.
+- **Label** (700, 12px, 80% width, uppercase, 0.05em tracking, graphite): sheet and category-list column heads, rail list headings, sidebar group headings, form section and check-in log headings, the units under the headline and effort figures (LEFT, SPENT, ESTIMATED), and the inline names of the quick-add preview's parts (IN, EFFORT, SOFT, DUE, STARTS). A label is the heading of the list or column it sits on, or names the value right beside it; it never sits above another heading.
 - **Chart label** (600, 12px, 80 to 85% width): day names, hours, and deadline marker labels inside the profile; weekend day names in ink, weekdays in graphite; an over-capacity day's hours in ink at 700.
 
 ### Named Rules
 
 **The Narrow Voice Rule.** Condensed width (75 to 85%) is for figures, ranks and labels you scan; text you read is set at full width. Never set a sentence condensed.
 
-**The Soft Italic Rule.** Soft deadlines ("this week", "in November") are set in italic so they read as approximate next to hard dates. Encode Sans ships no italic, so this is the browser's synthesized slant; keep it to these short date phrases.
+**The Soft Italic Rule.** Soft deadlines ("this week", "in November") are set in italic so they read as approximate next to hard dates, wherever they appear: in lists, in the quick-add preview, as the deadline field's Soft option and phrases, and at the head of the resolved soft-window line. Encode Sans ships no italic, so this is the browser's synthesized slant; keep it to these short date phrases.
 
 ## Layout
 
@@ -206,9 +260,11 @@ Spacing follows a 4px-based scale (4, 8, 12, 16, 24, 32px), with 24px between ma
 
 The main column stacks in a fixed order: title block with figures and controls, the profile, the profile key, then the results sheet. The sheet is a six-column grid on desktop (rank 32px, title fluid, due 176px, left 64px, per day 76px, slack 76px) with numbers right-aligned.
 
+A category page stacks the title block, the view tabs and controls, quick add with its preview, then the category list: a three-column grid (title fluid, due or starts 176px, left 72px) with the figure right-aligned; at 760px and below the head hides and each row stacks into title and figure, then the date in body small, then the note. The task page is a single column: the effort figures, the "Worked on it" line, then the form and the check-in log, both at most 34rem wide.
+
 ## Elevation & Depth
 
-The system is flat. There are no drop shadows and no cards; depth is never used to group or to signal state. Structure comes from rules: 1px hairlines between rows and along the sidebar and rail edges, and a 2px ink rule that opens each section (the top of the profile, the sheet's column head, each rail heading). The only `box-shadow` values in the build are inset ink bars (2px under an active view tab or pressed filter, 3px above the active phone tab); they behave as rules, not elevation. Sticky bars sit on paper with a hairline border, not a shadow.
+The system is flat. There are no drop shadows and no cards; depth is never used to group or to signal state. Structure comes from rules: 1px hairlines between rows and along the sidebar and rail edges, and a 2px ink rule that opens each section (the top of the profile, the sheet's column head, each rail heading). The only `box-shadow` values in the build are inset ink bars (2px under an active view tab, a pressed filter or a chosen form option, 3px above the active phone tab); they behave as rules, not elevation. Sticky bars sit on paper with a hairline border, not a shadow.
 
 ### Named Rules
 
@@ -216,22 +272,27 @@ The system is flat. There are no drop shadows and no cards; depth is never used 
 
 ## Shapes
 
-Every rectangle is square-cornered (0 radius): fields, swatches, tags, rows, the profile's stepped areas, and the key chips. The only round forms are the numbered deadline pins on the compact profile (8px radius circles). Lines carry meaning through their pattern: a solid ink marker is a hard deadline, a 3/3 dashed marker a soft deadline, a dash-dot marker (7 3 1.5 3) the viewer's own effective deadline, a 5/4 dashed line free time, a dashed 1px box an unestimated task, and a 6px cross-hatch more hours than are free.
+Every rectangle is square-cornered (0 radius): fields, swatches, tags, rows, the profile's stepped areas, and the key chips. The only round forms are the numbered deadline pins on the compact profile (8px radius circles). Lines carry meaning through their pattern: a solid ink marker is a hard deadline, a 3/3 dashed marker a soft deadline, a dash-dot marker (7 3 1.5 3) the viewer's own effective deadline, a 5/4 dashed line free time, a dashed 1px box an unestimated task, a dashed 1px ink field border a line or value the app can't read, a dotted underline the quiet way out of a choice (Cancel), and a 6px cross-hatch more hours than are free.
 
 ### Named Rules
 
-**The Form-Not-Colour Rule.** Hard vs soft deadline, real vs effective deadline, unestimated, blocked and over capacity are told apart by line form, weight or slant, never by colour alone. Colour may be added on top (pink on the selected task) but never carries a state by itself.
+**The Form-Not-Colour Rule.** Hard vs soft deadline, real vs effective deadline, unestimated, blocked, closed, rejected, over capacity and a problem with what was typed are told apart by line form, weight or slant, never by colour alone. Colour may be added on top (pink on the selected task) but never carries a state by itself.
 
 ## Components
 
 ### Actions
 
-Underlined words, not buttons. An action is a 650-weight link-style control with a 1.5px underline offset 4px, at least 44px tall (28px inside a rail row), optionally led by an 18px stroked icon. On hover the underline turns pink. Used for "Worked on it", "Why first?", "Claim", "Show all 12". There are no filled or outlined buttons in the system.
+Underlined words, not buttons. An action is a 650-weight link-style control with a 1.5px underline offset 4px, at least 44px tall (28px inside a rail row), optionally led by an 18px stroked icon. On hover the underline turns pink. Used for "Worked on it", "Why first?", "Claim", "Show all 12", "Not started yet (1)", "Undo". There are no filled or outlined buttons in the system.
+
+- **Quiet:** the way out of a choice (Cancel) is 400 weight in graphite with a dotted underline, so it sits back from the choices beside it.
+- **Disabled:** while a check-in is being sent, its duration actions are disabled rather than restyled.
 
 ### Quick add
 
 - **Style:** 40px tall field on raised white paper, 1px hairline border, square corners, a stroked plus icon and graphite placeholder.
 - **Focus:** the border turns ink; the inner input draws no outline of its own.
+- **Preview:** a line in body small under the field, 8px below, wrapping as needed. Empty and focused, it shows the syntax hint, with each token (`#category`, `~2h`, `next week`, `due fri`, `from mon`) in ink at 600. Once something is typed, it shows what was understood: the title in ink at 600, then each part as a label-style name (IN, EFFORT, SOFT or DUE, STARTS) beside its value in ink; soft deadlines keep their italic, and a missing estimate shows the unestimated tag instead of a part. "Enter adds it" sits apart at the right edge in graphite. In the sidebar the parts stack in one column and the hint drops under them.
+- **Problem:** when the server can't read the line, the field border turns to a dashed ink line, and the preview says why in ink with a bold lead-in ("Can't add it yet: ..."). Never red.
 
 ### View tabs and filters
 
@@ -257,7 +318,37 @@ Underlined words, not buttons. An action is a 650-weight link-style control with
 
 ### Unestimated tag
 
-A small inline box: 1px dashed graphite border, 12px graphite text at 500 weight, 6px side padding, square corners. Reads "no estimate".
+A small inline box: 1px dashed graphite border, 12px graphite text at 500 weight, 18px line height, 6px side padding, square corners. Reads "no estimate". It follows the title of an open unestimated task, stands in for the effort part of the quick-add preview, and stands in for the value among the task page's effort figures. In the category list's Left column the same task shows an em dash.
+
+### Category list
+
+- **Head:** label-style column heads (TASK, DUE or STARTS, LEFT or SPENT) over a 2px ink rule; the figure column is right-aligned.
+- **Row:** like the results sheet row: hairline below, 10px block padding, the whole row is a visually hidden radio, hover is the half wash, selected is Pink Wash, focus is a 2px pink outline inset 2px. Titles are 600 weight; the unestimated tag follows the title.
+- **Left column:** what is left of the estimate, rounded the way it was entered: under 45 minutes to the nearest of 5, 15 or 30 min, otherwise whole hours ("3 h", "15 min"). A task without an estimate shows an em dash. In the Closed view the column is Spent and shows time logged exactly ("1 h 30 min").
+- **Selected note:** opens under the row: the facts in graphite with the lead figure bold in ink ("**8 h** left of 10 h, 2 h spent."), and the row's actions on the right. "Worked on it" replaces the actions with the check-in chooser in place.
+- **States:** closed tasks are graphite at 500 weight; rejected ones are also struck through with a 1px line; tasks that haven't started yet are 500 weight.
+- **Not started yet:** when tasks wait for a start date, an action under the list reads "Not started yet (n)". It opens a view of its own, shown as a view tab between Open and Closed, where the date column becomes STARTS and an action under the list leads back to the open tasks.
+
+### Check-in
+
+"Worked on it" (an action led by the clock icon) opens a one-tap chooser in its place, on the selected row's note or on the task page.
+
+- **Chooser:** the question "How long?" in graphite, then the durations as underlined-word actions (15 min, 30 min, 1 h, 2 h), "Other…", "Didn't time it", and a quiet dotted Cancel. The first duration takes the focus; Escape cancels. Items wrap with 16px between them.
+- **Other:** "Other…" turns into an hours box (36px, raised paper, hairline border, figures right-aligned at 600, ink border on focus) with an "h" suffix and a "Log it" action. Text it can't read gives the box a dashed ink border and a line in ink under the chooser saying how to write it.
+- **After:** a line in ink says what the check-in did, with a bold lead-in ("**Logged 30 min.** 7 h 30 min left."), then Undo, which takes the focus. When the check-in uses the estimate up, a "Set what's left" action comes before Undo.
+
+### Task effort and check-in log
+
+- **Figures:** the task page opens with up to three figures in the headline style (24px, 750, 80% width), each over a label-style unit: LEFT, SPENT, ESTIMATED, 32px apart and with no rules between them. Left and estimated are rounded like the category list's column; spent is exact. An unestimated task shows SPENT, then the unestimated tag with no unit. The "Worked on it" action sits under them.
+- **Log:** a section opened by a 2px ink rule, headed "WORKED ON IT" in label style with a graphite count and total on the right ("2 times, 2 h"). Each check-in is a 44px row with a hairline above: when in graphite, the duration right-aligned at 600 and 85% width (or "not timed" in graphite at normal weight and width), and Undo on the latest one only. Empty, it reads "Nothing logged yet." in graphite.
+
+### Forms
+
+- **Fields:** a 13.5px label at 600 over a 40px input styled like quick add (raised paper, hairline border, square corners, ink border on focus), with an optional hint in body small graphite. A field with a problem (a start date after the deadline) gets a dashed ink border and a sentence with a bold lead-in.
+- **One of a few:** estimate, left, deadline kind and soft phrases are text tabs like the view tabs: 36px tall, 14px, graphite, 10px side padding; hover is ink; the chosen one is ink at 700 with a 2px inset ink bar along the bottom; focus is a 2px pink outline inset 2px. The radio itself is invisible and covers the tab.
+- **Estimate and Left:** None (estimate only), 5 min, 15 min, 30 min, then a whole-hours box (36px, raised paper, right-aligned figures at 600) with an "h" suffix; when hours are the choice, the box takes an ink border and the suffix turns ink at 700.
+- **Deadline:** None, Date, Soft. Date reveals a date input; Soft reveals the phrases (today, tomorrow, on a day…, next 3 days, this week, next week, this month, next month) as a wrapping row of tabs in italic, the Soft option itself in italic too.
+- **Resolved soft window:** under the phrases, a body-small graphite line names the window the phrase covers, the phrase in italic ink at 600 ("*next week*: Mon 2 Nov – Sun 8 Nov. Counts as due Sun 8 Nov.").
 
 ### Navigation
 
@@ -282,6 +373,8 @@ An SVG drawn at full column width between a 2px ink rule above and a hairline be
 - **Do** keep tabular figures on and right-align numeric columns.
 - **Do** distinguish deadline kinds and task states by line form: solid, dashed, dash-dot, hatch, italic, weight.
 - **Do** make actions underlined words at least 44px tall.
+- **Do** offer one of a few short choices (presets, kinds, phrases) as text tabs with the 2px inset ink bar under the chosen one.
+- **Do** show a problem with what was typed as a dashed ink border and a sentence in ink saying why.
 - **Do** show category only as a 10px square swatch beside its name.
 - **Do** use the tokens on `:root` and component-prefixed class names, so the CSS moves into Leptos components unchanged.
 
