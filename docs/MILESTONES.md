@@ -53,9 +53,9 @@ These apply from the first milestone on, because adding them later means reworki
 - A first admin account is set up on install, and the admin creates further users through an API endpoint. No invitations or admin UI yet (S1, S2).
 - Login with a session for the browser and personal API tokens for other clients; user time zone setting (A2, S8).
 - Nested categories of any depth, and a personal Inbox (C1–C3).
-- Tasks with a title and an optional hard deadline (T10, hard only).
+- Tasks with a title and an optional hard deadline (T9, hard only).
 - Complete, reject and delete tasks; closed tasks are left out of active lists but can still be fetched (K1, K4, K6 without the dependency question).
-- Moving a task to another category (T17, without sub-tasks and assignees).
+- Moving a task to another category (T16, without sub-tasks and assignees).
 - Deleting a category with tasks deletes them or moves them to another category, as the caller chooses (K7).
 - Events recorded for every change (H1, storage only).
 
@@ -83,19 +83,19 @@ These apply from the first milestone on, because adding them later means reworki
 ### M2a — Backend
 
 - Effort stored in hours with fractions (T1); unestimated tasks flagged (T3).
-- Remaining effort tracked separately from the estimate; check-ins with an optional duration, and direct updates of remaining effort; % done derived from both (T4–T6).
+- Remaining effort tracked separately from the estimate; check-ins with an optional duration, and direct updates of remaining effort (T4, T5).
 - Time spent per task, summed from check-ins, also on unestimated tasks (T3, T5).
-- Soft deadlines as a window of a day, 3 days, a week or a month (T10).
-- Start dates; tasks before their start date are left out of active lists (T9).
-- Quick-add parser for `#category` and effort syntax, e.g. "read chapter 3 #course-x ~2h", as an API endpoint (A5, without recurrence).
+- Soft deadlines as a window of a day, 3 days, a week or a month (T9).
+- Start dates; tasks before their start date are left out of active lists (T8).
+- Quick-add parser for `#category`, effort and date syntax, e.g. "read chapter 3 #course-x ~2h next week", as an API endpoint that returns the task it understood without creating it (A5, without recurrence).
 
-**Done when:** through the API, a 10 h task with a soft deadline "next week" is quick-added, two check-ins of 1 h leave 8 h remaining, 2 h spent and 20% done, and a task with a future start date stays out of active lists until the faked clock reaches that date.
+**Done when:** through the API, a 10 h task with a soft deadline "next week" is quick-added, two check-ins of 1 h leave 8 h remaining and 2 h spent, and a task with a future start date stays out of active lists until the faked clock reaches that date.
 
 ### M2b — Frontend
 
 - Effort entered and shown as 5/15/30 min or whole hours (T2), with a clear marker on unestimated tasks (T3).
-- One-click "worked on it" check-in with an optional duration, editing remaining effort, and showing % done and time spent (T5, T6).
-- Soft deadline picker ("this week", "next month", …) and a start date field (T9, T10).
+- One-click "worked on it" check-in with an optional duration, editing remaining effort, and showing time spent (T5).
+- Soft deadline picker ("this week", "next month", …) and a start date field (T8, T9).
 - Quick-add box that shows what it understood before saving (A5).
 
 **Done when:** the same scenario as in M2a works in the browser, with the task typed into the quick-add box.
@@ -162,20 +162,20 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M5a — Backend
 
-- Sub-tasks of any depth, always in the parent's category and moved with it (T8, T17).
-- A parent's estimate is its own or its sub-tasks' total, whichever is greater; its remaining effort is its open sub-tasks' remaining plus the part of its estimate no sub-task covers yet; its time spent includes theirs. Check-ins and direct updates only on tasks without sub-tasks (T5, T7).
+- Sub-tasks of any depth, always in the parent's category and moved with it (T7, T16).
+- A parent's estimate is its own or its sub-tasks' total, whichever is greater; its remaining effort is its open sub-tasks' remaining plus the part of its estimate no sub-task covers yet; its time spent includes theirs. Check-ins and direct updates only on tasks without sub-tasks (T5, T6).
 - A task can be completed only when its sub-tasks are closed; closing it can close all open sub-tasks the same way (K2, K3).
-- "Blocked by" dependencies across categories; circular dependencies rejected; blocked tasks marked as such (T11).
+- "Blocked by" dependencies across categories; circular dependencies rejected; blocked tasks marked as such (T10).
 - Rejecting or deleting a blocking task unblocks the tasks it blocks or keeps them blocked, as the caller chooses (K5, K6).
 - Dependencies feed the "tasks unblocked" part of category lists, Next up and Whenever (P3, P7, P8).
 
-**Done when:** through the API, "Thesis" is estimated at 20 h and gets two chapters of 6 h and 4 h, the parent still has 20 h remaining and 0% done, chapter 2 is blocked by chapter 1, an attempt to make chapter 1 depend on chapter 2 is rejected, and chapter 1's ranking explanation mentions that it unblocks chapter 2.
+**Done when:** through the API, "Thesis" is estimated at 20 h and gets two chapters of 6 h and 4 h, the parent still has 20 h remaining, chapter 2 is blocked by chapter 1, an attempt to make chapter 1 depend on chapter 2 is rejected, and chapter 1's ranking explanation mentions that it unblocks chapter 2.
 
 ### M5b — Frontend
 
-- Sub-tasks shown nested under their parent, with the parent's estimate, remaining effort and time spent (T7).
+- Sub-tasks shown nested under their parent, with the parent's estimate, remaining effort and time spent (T6).
 - Closing a parent with open sub-tasks offers to close them all the same way (K3).
-- Adding and removing dependencies, with search for the blocking task; blocked tasks dimmed (T11).
+- Adding and removing dependencies, with search for the blocking task; blocked tasks dimmed (T10).
 - The unblock-or-keep-blocked question when rejecting or deleting a blocking task (K5, K6).
 
 **Done when:** the same scenario as in M5a works in the browser.
@@ -239,8 +239,8 @@ These apply from the first milestone on, because adding them later means reworki
 - One shared order per category, editable by any editor (O3).
 - Assignees: at most one per task (S6). Next up and Whenever show tasks assigned to the user, plus everything in their private categories (P9). Each member's Next up and category lists use their own settings, so a shared category can rank its tasks with a deadline differently for each member (P3, P10).
 - **Up for grabs** with claiming (P11).
-- Blocking tasks in categories the viewer can't see are returned only as "blocked by a private task of <owner>" (T12).
-- Moving a task into a private category clears its assignee unless it is the owner (T17).
+- Blocking tasks in categories the viewer can't see are returned only as "blocked by a private task of <owner>" (T11).
+- Moving a task into a private category clears its assignee unless it is the owner (T16).
 - Pacing warnings for unassigned shared tasks go to all members until someone claims it (F7).
 
 **Done when:** through the API, two users share "House", reorder it and get the same order, one claims a task from Up for grabs and it moves into their Next up, and a shared task blocked by the other user's private task returns only the opaque label.
@@ -251,7 +251,7 @@ These apply from the first milestone on, because adding them later means reworki
 - Accepting an invitation and setting up an account (S2).
 - Sharing settings for a category: members, roles, ownership handover and leaving (S4, S5, S7).
 - Assignee picker, and an Up for grabs page with one-click claiming (S6, P11).
-- The opaque "blocked by a private task of <owner>" label (T12).
+- The opaque "blocked by a private task of <owner>" label (T11).
 
 **Done when:** the admin invites a second user from the admin page, that user sets up their account, and the same scenario as in M8a works in the browser.
 
@@ -263,11 +263,11 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M9a — Backend
 
-- Fixed schedules ("every Monday") and schedules relative to the last completion ("5 days after"), and skipping a single occurrence (T13).
-- Each occurrence gets fresh sub-tasks and a deadline with the same offset as the original (T14).
-- The next occurrence appears only after the current one is closed; on a fixed schedule it lands on the first scheduled date after both the occurrence's date and the day it was closed (T15).
+- Fixed schedules ("every Monday") and schedules relative to the last completion ("5 days after"), and skipping a single occurrence (T12).
+- Each occurrence gets fresh sub-tasks and a deadline with the same offset as the original (T13).
+- The next occurrence appears only after the current one is closed; on a fixed schedule it lands on the first scheduled date after both the occurrence's date and the day it was closed (T14).
 - Pacing warnings for recurring tasks only at or above an effort threshold, default 4 h (F6).
-- In shared categories, a completed recurring task comes back unassigned unless "keep assignee" is set (T16).
+- In shared categories, a completed recurring task comes back unassigned unless "keep assignee" is set (T15).
 - The safety margin switch for recurring tasks (M6).
 - The quick-add parser understands recurrence, e.g. "vacuum every mon #house ~30min" (A5).
 
@@ -275,10 +275,10 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M9b — Frontend
 
-- Recurrence editor for both kinds of schedules, showing when the next occurrence will appear (T13).
-- Skipping the current occurrence with one click (T13).
+- Recurrence editor for both kinds of schedules, showing when the next occurrence will appear (T12).
+- Skipping the current occurrence with one click (T12).
 - The quick-add box shows the recurrence it understood (A5).
-- The "keep assignee" switch on recurring tasks in shared categories (T16).
+- The "keep assignee" switch on recurring tasks in shared categories (T15).
 - The safety margin switch for recurring tasks in the margin settings (M6).
 
 **Done when:** a user quick-adds "vacuum every mon #house ~30min", sees its schedule, skips one occurrence and sees the next one land a week later.
@@ -358,7 +358,7 @@ These apply from the first milestone on, because adding them later means reworki
 | Area | Milestones |
 |---|---|
 | Categories C1–C5 | C1–C3: M1 · C4: M3, M4 · C5: M4 |
-| Tasks T1–T17 | T1–T6, T9, T10: M2 (hard deadlines M1) · T7, T8, T11: M5 · T12: M8 · T13–T16: M9 · T17: M1, M5, M8 |
+| Tasks T1–T16 | T1–T5, T8, T9: M2 (hard deadlines M1) · T6, T7, T10: M5 · T11: M8 · T12–T15: M9 · T16: M1, M5, M8 |
 | Closing K1–K7 | K1, K4, K7: M1 · K2, K3, K5: M5 · K6: M1, M5 |
 | Ordering O1–O4 | O1, O2, O4: M3 · O3: M8 |
 | Views V1–V3 | V1: M1, M7 · V2: M4, M7 · V3: M7 |

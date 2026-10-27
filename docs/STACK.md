@@ -49,7 +49,7 @@ When eventually needs something Cot doesn't have, it is added to the Cot fork as
 
 - One SQLite file in the data volume, with SQLite bundled into the binary (FTS5 included). WAL mode, `synchronous = NORMAL`, the busy timeout and `BEGIN IMMEDIATE` transactions are set in Cot's database config (6). Immediate transactions take the write lock when they begin, so a transaction that reads and then writes waits for a concurrent one instead of failing with "database is locked".
 - Models are Cot `#[model]` structs. Migrations are generated with `cot migration make` and applied by Cot at startup, which is the upgrade path for self-hosters (A1).
-- Queries the ORM can't express go through `raw_with` / `raw_as_with`: recursive CTEs over the category and sub-task trees (C3, C5, T7), visibility joins for shared categories (S4, T12), and full-text search (H3). They live in one module, and each one has a test against a real SQLite database, because raw SQL is checked only at runtime.
+- Queries the ORM can't express go through `raw_with` / `raw_as_with`: recursive CTEs over the category and sub-task trees (C3, C5, T6), time spent summed from check-ins for a whole list (T5), visibility joins for shared categories (S4, T11), and full-text search (H3). They live in one module, and each one has a test against a real SQLite database, because raw SQL is checked only at runtime.
 - Every write is one transaction (`Database::begin()`) that contains the change, its event (2.3) and any jobs it queues (2.4).
 - Full-text search is an FTS5 table updated in the same transaction as the tasks it indexes, so it never needs a separate rebuild and can be joined against visibility (H3).
 - Backups: a nightly job writes a consistent copy with `VACUUM INTO` and keeps the last few; `eventually backup` does the same on demand; and a hook that runs before Cot applies migrations (6) writes one more copy, so a failed upgrade can be rolled back (A1).
@@ -70,7 +70,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 ### 2.5 Time and the clock
 
-- [jiff](https://docs.rs/jiff) 0.2 throughout `eventually-core`: `civil::Date` for deadlines and start dates (T10, T9), `TimeZone` per user (S8), and spans for soft-deadline windows. The `tzdb-bundle-always` feature puts the time zone database into the binary.
+- [jiff](https://docs.rs/jiff) 0.2 throughout `eventually-core`: `civil::Date` for deadlines and start dates (T9, T8), `TimeZone` per user (S8), and spans for soft-deadline windows. The `tzdb-bundle-always` feature puts the time zone database into the binary.
 - Models use jiff types directly as fields, through Cot's jiff support (6). In SQLite they are stored as text in the same format Cot uses for chrono values.
 - A `Clock` trait in `eventually-core` has two implementations: `SystemClock` in production and `FakeClock` in tests. The server crate gives the same clock to Cot, which checks job due times against it, and to handlers through Cot's typed app state (6).
 
@@ -97,10 +97,12 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 ### 2.9 Domain rules: `eventually-core`
 
-- Covers effort and progress (T1–T7), recurrence (T13–T16), relative ordering (O1–O4), ranking with explanations (P1–P13), free time and pacing (F1–F7), and the safety margin (M1–M8).
-- The quick-add parser uses winnow 1.0, with jiff's friendly duration format for effort such as `~30min` (A5).
+- Covers effort and progress (T1–T6), recurrence (T12–T15), relative ordering (O1–O4), ranking with explanations (P1–P13), free time and pacing (F1–F7), and the safety margin (M1–M8).
+- The quick-add parser uses winnow 1.0, with jiff's friendly duration format for effort such as `~30min` (A5). `POST /api/v1/tasks/parse` only reads a line and returns the task it understood, with relative dates counted in the user's time zone; the client then creates it with `POST /api/v1/tasks`, so the UI can show what it understood before saving.
+- Effort is kept in whole minutes and converted to the hours of the API at the edge, so sums of check-ins don't drift (T1). A check-in remembers how much it took off the remaining effort, so undoing the latest one gives exactly that back (T5).
+- A soft deadline is stored as its last day, the day urgency and pacing use, together with its window; the window's first day is derived from them (T9).
 - The manual order uses fractional index keys; tied tasks share a key (O1, O2).
-- Everything is pure functions over plain data and the clock. Tests use proptest for invariants (e.g. % done stays within 0–100, a parent's remaining effort is never less than its open sub-tasks' sum) and insta snapshots for ranking explanations (P6).
+- Everything is pure functions over plain data and the clock. Tests use proptest for invariants (e.g. remaining effort never goes below zero, a parent's remaining effort is never less than its open sub-tasks' sum) and insta snapshots for ranking explanations (P6).
 
 ---
 

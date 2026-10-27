@@ -60,19 +60,18 @@ Existing task managers each cover part of this list, but none covers all of it. 
   - updating remaining effort directly, which overrides whatever it was before and doesn't change time spent.
 
   Every task shows its time spent so far. On a task with sub-tasks, that includes the time spent on all of them.
-- **T6.** % done is shown, calculated from remaining effort and the estimate. It cannot be set directly.
-- **T7.** A task with sub-tasks can have its own estimate. If the estimates of its sub-tasks that aren't rejected add up to more, that sum is shown and used as its estimate instead. Its remaining effort is the sum of its open sub-tasks' remaining effort, plus the part of its estimate that its sub-tasks don't cover yet. The inputs in T5 apply only to tasks without sub-tasks.
+- **T6.** A task with sub-tasks can have its own estimate. If the estimates of its sub-tasks that aren't rejected add up to more, that sum is shown and used as its estimate instead. Its remaining effort is the sum of its open sub-tasks' remaining effort, plus the part of its estimate that its sub-tasks don't cover yet. The inputs in T5 apply only to tasks without sub-tasks.
   *Example: "Thesis" is estimated at 20 h and has two sub-tasks of 6 h and 4 h. Its remaining effort is 6 + 4 + 10 = 20 h, and the 10 h stay counted until they are split into more sub-tasks or the estimate is lowered.*
-- **T8.** A sub-task is always in the same category as its parent. Otherwise it has no special limitations: it can have its own effort, start date, deadline, dependencies, recurrence and sub-tasks.
-- **T9.** A task can have a start date. Before that date, it doesn't appear in Next up, Whenever, Up for grabs, Quick wins or due-task reminders, and pacing counts only the days from the start date to the deadline.
-- **T10.** Deadlines are optional. A **hard** deadline is a specific date, without a time of day. A **soft** deadline is a window of a day, 3 days, a week or a month (e.g. "sometime next week"), and its last day counts as the deadline for urgency and pacing.
-- **T11.** A task can depend on other tasks ("B is blocked by A"), including tasks in other categories. Blocked tasks are hidden or dimmed in Next up and Whenever. Circular dependencies are rejected.
-- **T12.** If a task in a shared category is blocked by a task in a category the viewer can't see, the viewer sees only "blocked by a private task of <owner>", with no title or details. The app offers no way to ask the owner to unblock it.
-- **T13.** Tasks can recur on a fixed schedule ("vacuum every Monday") or relative to the last completion ("water the plants 5 days after the last time"). Skipping a single occurrence is easy.
-- **T14.** Each occurrence of a recurring task gets fresh copies of its sub-tasks. Its deadline keeps the same offset from the occurrence date as on the original task (e.g. due 2 days after it appears).
-- **T15.** The next occurrence of a recurring task appears only after the current one is closed, so missed occurrences never pile up. On a fixed schedule, it lands on the first scheduled date after both the current occurrence's date and the day it was closed, so closing an occurrence early never brings the next one forward.
-- **T16.** When a recurring task is completed, its next occurrence is unassigned, unless the task has the "keep assignee" flag set.
-- **T17.** A task can be moved to another category, and its sub-tasks always move with it. Moving a task into a private category clears its assignee unless that is the category's owner. Dependencies stay as they are and are shown as opaque where needed (T12).
+- **T7.** A sub-task is always in the same category as its parent. Otherwise it has no special limitations: it can have its own effort, start date, deadline, dependencies, recurrence and sub-tasks.
+- **T8.** A task can have a start date. Before that date, it doesn't appear in its category's list, Next up, Whenever, Up for grabs, Quick wins or due-task reminders, but it can still be viewed, and pacing counts only the days from the start date to the deadline.
+- **T9.** Deadlines are optional. A **hard** deadline is a specific date, without a time of day. A **soft** deadline is a window of a day, 3 days, a week or a month (e.g. "sometime next week"), and its last day counts as the deadline for urgency and pacing. Weeks run from Monday to Sunday, and months are calendar months.
+- **T10.** A task can depend on other tasks ("B is blocked by A"), including tasks in other categories. Blocked tasks are hidden or dimmed in Next up and Whenever. Circular dependencies are rejected.
+- **T11.** If a task in a shared category is blocked by a task in a category the viewer can't see, the viewer sees only "blocked by a private task of <owner>", with no title or details. The app offers no way to ask the owner to unblock it.
+- **T12.** Tasks can recur on a fixed schedule ("vacuum every Monday") or relative to the last completion ("water the plants 5 days after the last time"). Skipping a single occurrence is easy.
+- **T13.** Each occurrence of a recurring task gets fresh copies of its sub-tasks. Its deadline keeps the same offset from the occurrence date as on the original task (e.g. due 2 days after it appears).
+- **T14.** The next occurrence of a recurring task appears only after the current one is closed, so missed occurrences never pile up. On a fixed schedule, it lands on the first scheduled date after both the current occurrence's date and the day it was closed, so closing an occurrence early never brings the next one forward.
+- **T15.** When a recurring task is completed, its next occurrence is unassigned, unless the task has the "keep assignee" flag set.
+- **T16.** A task can be moved to another category, and its sub-tasks always move with it. Moving a task into a private category clears its assignee unless that is the category's owner. Dependencies stay as they are and are shown as opaque where needed (T11).
 
 ### 3.3 Closing tasks
 
@@ -191,6 +190,7 @@ Not accepted or rejected yet, and in no particular order.
 - CalDAV/iCal feed of deadlines so they show up in a calendar.
 - History and stats: estimated vs. actual effort, to calibrate estimates over time.
 - Notes and attachments on tasks.
+- % done for each task, derived from its remaining effort and estimate.
 - More notification channels: email, ntfy/Gotify, Telegram/Matrix.
 - Keyboard-first desktop UI; CLI client built on the API.
 
