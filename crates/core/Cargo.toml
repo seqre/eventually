@@ -11,3 +11,8 @@ workspace = true
 
 [dependencies]
 jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+thiserror.workspace = true
+winnow.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

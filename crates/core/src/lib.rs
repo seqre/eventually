@@ -4,5 +4,8 @@
 //! knows about Cot, Leptos or the database.
 
 mod clock;
+pub mod deadline;
+pub mod effort;
+pub mod quick_add;
 
 pub use clock::{Clock, FakeClock, SystemClock, today};
