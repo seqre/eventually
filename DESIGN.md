@@ -129,6 +129,31 @@ components:
     textColor: "{colors.ink}"
     typography: "{typography.title}"
     width: "72px"
+  task-list-head:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+  task-list-grip:
+    textColor: "{colors.ink-2}"
+    width: "32px"
+    height: "{spacing.tap}"
+  task-list-grip-hover:
+    textColor: "{colors.ink}"
+  task-list-ghost:
+    backgroundColor: "{colors.pink-wash}"
+    textColor: "{colors.ink}"
+    padding: "8px 12px 10px"
+  task-list-ghost-hint:
+    textColor: "{colors.ink}"
+    typography: "{typography.body-small}"
+  task-list-empty:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.body-small}"
+    padding: "12px 12px 12px 56px"
+  task-list-empty-target:
+    textColor: "{colors.ink}"
+  task-list-order-label:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
   action-quiet:
     textColor: "{colors.ink-2}"
     height: "{spacing.tap}"
@@ -204,14 +229,14 @@ A near-monochrome paper-and-ink palette with one saturated pink and four muted c
 - **Selection Pink** (pink): the selected task's share of the profile, its selected-row deadline marker, the key swatch that names it, the focus ring (2px outline, 2px offset), the text caret, and the underline colour of a hovered action. Nothing else.
 - **Deep Raspberry** (pink-ink): pink as text on light ground: the selected row's effective deadline ("yours Tue 3") and the selected marker's chart label. Use it wherever pink must carry text, since Selection Pink is too light for small type.
 - **Preview Pink** (pink-soft): the profile share of a row under the pointer, previewing what selecting it would show.
-- **Pink Wash** (pink-wash): the selected row's background and the text selection colour. Row hover is this wash mixed 50/50 into paper.
+- **Pink Wash** (pink-wash): the selected row's background, the strip of a task being dragged, and the text selection colour. Row hover is this wash mixed 50/50 into paper; the same half wash marks where a dragged task would land (the task it would tie with, an empty section).
 
 ### Neutral
 
 - **Off-White Paper** (paper): the page, the sticky top bar and the phone tab bar. Also the hairline stroke between profile bands and the halo behind chart labels.
 - **White Raised Paper** (paper-raised): fields only (quick add, form inputs, the hours boxes). Not a card surface.
-- **Near-Black Ink** (ink): all primary text, the 2px section-opening rules (as `--rule-strong`), the dashed free-time line, deadline markers, the over-capacity hatch, and the active-tab bars.
-- **Graphite** (ink-2): secondary text: metadata, counts, column heads, inactive tabs and form options, blocked and closed tasks, the unestimated tag, the quiet Cancel, hints and the quick-add preview.
+- **Near-Black Ink** (ink): all primary text, the 2px section-opening rules (as `--rule-strong`), the dashed free-time line, deadline markers, the over-capacity hatch, the active-tab bars, the tie bracket, the insertion rule and the two rules around a dragged task.
+- **Graphite** (ink-2): secondary text: metadata, counts, column heads, inactive tabs and form options, blocked and closed tasks, the unestimated tag, the quiet Cancel, hints, the quick-add preview, the drag grip at rest, and the dashed outline of a dragged task's empty slot and of an empty section.
 - **Hairline Grey** (rule): 1px dividers between rows, the sidebar and rail edges, the bottom of the profile, field borders at rest.
 - **Load Grey** (load): every task's share of the profile that is not selected. Also the scrollbar thumb.
 
@@ -221,7 +246,7 @@ A near-monochrome paper-and-ink palette with one saturated pink and four muted c
 
 ### Named Rules
 
-**The One Pink Rule.** Pink marks the task you have selected (its row, its share of the profile, its effective deadline) and the focus of interaction (focus ring, caret, hovered action underline). It never marks a category, a status, a priority or urgency, and it is never decoration.
+**The One Pink Rule.** Pink marks the task you have selected (its row, its share of the profile, its effective deadline) and the focus of interaction (focus ring, caret, hovered action underline, the task being dragged and where it would land). It never marks a category, a status, a priority or urgency, and it is never decoration.
 
 **The Swatch-Only Rule.** Category colour appears only as a small square swatch next to the category's name. It never tints text, rows, chart areas or backgrounds.
 
@@ -242,8 +267,8 @@ A near-monochrome paper-and-ink palette with one saturated pink and four muted c
 - **Headline** (750, 24px, 20px under 760px, line-height 1.1, 80% width): the headline figures beside the title (37 h planned, 40 h free, 1 day over), the task page's effort figures (8 h left, 2 h spent, 10 h estimated), and the lowercase wordmark "eventually" in the sidebar and phone top bar (set at line-height 1).
 - **Title** (600, 15px): task titles in the sheet, the category list and the rail. Ranks are the same size at 800 weight and 75% width; the slack figure is 700 at 85% width; the category list's Left figure and a check-in's duration are 600 at 85% width.
 - **Body** (400, 15px, line-height 1.45): the date line, the voice line in a selected row's note, everything else read as prose. Inline emphasis inside body is 650 weight.
-- **Body small** (400, 13.5px): metadata under a title (category, effort, who added it), legend text, rail counts, sidebar counts, form hints, the resolved soft-window line, and the quick-add preview.
-- **Label** (700, 12px, 80% width, uppercase, 0.05em tracking, graphite): sheet and category-list column heads, rail list headings, sidebar group headings, form section and check-in log headings, the units under the headline and effort figures (LEFT, SPENT, ESTIMATED), and the inline names of the quick-add preview's parts (IN, EFFORT, SOFT, DUE, STARTS). A label is the heading of the list or column it sits on, or names the value right beside it; it never sits above another heading.
+- **Body small** (400, 13.5px): metadata under a title (category, effort, who added it), legend text, rail counts, sidebar counts, form hints, the resolved soft-window line, the quick-add preview, the sentence under a dragged task, and an empty section's line.
+- **Label** (700, 12px, 80% width, uppercase, 0.05em tracking, graphite): sheet and category-list column heads (including the category list's section names), rail list headings, sidebar group headings, form section and check-in log headings, the units under the headline and effort figures (LEFT, SPENT, ESTIMATED), and the inline names of the quick-add preview's parts (IN, EFFORT, SOFT, DUE, STARTS), and the ORDER name at the head of a selected task's moves. A label is the heading of the list or column it sits on, or names the value right beside it; it never sits above another heading.
 - **Chart label** (600, 12px, 80 to 85% width): day names, hours, and deadline marker labels inside the profile; weekend day names in ink, weekdays in graphite; an over-capacity day's hours in ink at 700.
 
 ### Named Rules
@@ -260,11 +285,11 @@ Spacing follows a 4px-based scale (4, 8, 12, 16, 24, 32px), with 24px between ma
 
 The main column stacks in a fixed order: title block with figures and controls, the profile, the profile key, then the results sheet. The sheet is a six-column grid on desktop (rank 32px, title fluid, due 176px, left 64px, per day 76px, slack 76px) with numbers right-aligned.
 
-A category page stacks the title block, the view tabs and controls, quick add with its preview, then the category list: a three-column grid (title fluid, due or starts 176px, left 72px) with the figure right-aligned; at 760px and below the head hides and each row stacks into title and figure, then the date in body small, then the note. The task page is a single column: the effort figures, the "Worked on it" line, then the form and the check-in log, both at most 34rem wide.
+A category page stacks the title block, the view tabs and controls, quick add with its preview, then the category list: a four-column grid (grip 32px, title fluid, due or starts 176px, left 72px) with the figure right-aligned. Open tasks come in up to three sections, 32px apart (24px at 760px and below), each with its own head; the grip column is kept in every section and view, empty where a row has no grip, so titles align down the page. At 760px and below a plain list's head hides and a section's head shows only the section name; each row becomes a 28px grip column, centred over the first two lines, beside the title and figure, then the date in body small, then the note. The task page is a single column: the effort figures, the "Worked on it" line, then the form and the check-in log, both at most 34rem wide.
 
 ## Elevation & Depth
 
-The system is flat. There are no drop shadows and no cards; depth is never used to group or to signal state. Structure comes from rules: 1px hairlines between rows and along the sidebar and rail edges, and a 2px ink rule that opens each section (the top of the profile, the sheet's column head, each rail heading). The only `box-shadow` values in the build are inset ink bars (2px under an active view tab, a pressed filter or a chosen form option, 3px above the active phone tab); they behave as rules, not elevation. Sticky bars sit on paper with a hairline border, not a shadow.
+The system is flat. There are no drop shadows and no cards; depth is never used to group or to signal state. Structure comes from rules: 1px hairlines between rows and along the sidebar and rail edges, and a 2px ink rule that opens each section (the top of the profile, the sheet's column head, each rail heading). The only `box-shadow` values in the build are inset ink bars (2px under an active view tab, a pressed filter or a chosen form option, 3px above the active phone tab); they behave as rules, not elevation. Sticky bars sit on paper with a hairline border, not a shadow. A task being dragged leaves the sheet as a strip between two 2px ink rules on Pink Wash, again with no shadow.
 
 ### Named Rules
 
@@ -272,20 +297,20 @@ The system is flat. There are no drop shadows and no cards; depth is never used 
 
 ## Shapes
 
-Every rectangle is square-cornered (0 radius): fields, swatches, tags, rows, the profile's stepped areas, and the key chips. The only round forms are the numbered deadline pins on the compact profile (8px radius circles). Lines carry meaning through their pattern: a solid ink marker is a hard deadline, a 3/3 dashed marker a soft deadline, a dash-dot marker (7 3 1.5 3) the viewer's own effective deadline, a 5/4 dashed line free time, a dashed 1px box an unestimated task, a dashed 1px ink field border a line or value the app can't read, a dotted underline the quiet way out of a choice (Cancel), and a 6px cross-hatch more hours than are free.
+Every rectangle is square-cornered (0 radius): fields, swatches, tags, rows, the profile's stepped areas, and the key chips. The only round forms are the numbered deadline pins on the compact profile (8px radius circles). Lines carry meaning through their pattern: a solid ink marker is a hard deadline, a 3/3 dashed marker a soft deadline, a dash-dot marker (7 3 1.5 3) the viewer's own effective deadline, a 5/4 dashed line free time, a dashed 1px box an unestimated task, a dashed 1px ink field border a line or value the app can't read, a dotted underline the quiet way out of a choice (Cancel), a 6px cross-hatch more hours than are free, a 2px ink bracket ("[", 5px wide) down the left edge of tied tasks a tie, the same bracket dashed the tie a drop would make, a 2px ink rule across the list with 10px end ticks where a dropped task would go between others, a dashed 1px graphite outline the empty slot a dragged task left, and a dashed 1px box under a section head an empty section to drop into.
 
 ### Named Rules
 
-**The Form-Not-Colour Rule.** Hard vs soft deadline, real vs effective deadline, unestimated, blocked, closed, rejected, over capacity and a problem with what was typed are told apart by line form, weight or slant, never by colour alone. Colour may be added on top (pink on the selected task) but never carries a state by itself.
+**The Form-Not-Colour Rule.** Hard vs soft deadline, real vs effective deadline, unestimated, blocked, closed, rejected, tied, over capacity and a problem with what was typed are told apart by line form, weight or slant, never by colour alone. Colour may be added on top (pink on the selected task) but never carries a state by itself.
 
 ## Components
 
 ### Actions
 
-Underlined words, not buttons. An action is a 650-weight link-style control with a 1.5px underline offset 4px, at least 44px tall (28px inside a rail row), optionally led by an 18px stroked icon. On hover the underline turns pink. Used for "Worked on it", "Why first?", "Claim", "Show all 12", "Not started yet (1)", "Undo". There are no filled or outlined buttons in the system.
+Underlined words, not buttons. An action is a 650-weight link-style control with a 1.5px underline offset 4px, at least 44px tall (28px inside a rail row), optionally led by an 18px stroked icon. On hover the underline turns pink. Used for "Worked on it", "Why first?", "Claim", "Show all 12", "Not started yet (1)", "Undo", "Move up". There are no filled or outlined buttons in the system.
 
 - **Quiet:** the way out of a choice (Cancel) is 400 weight in graphite with a dotted underline, so it sits back from the choices beside it.
-- **Disabled:** while a check-in is being sent, its duration actions are disabled rather than restyled.
+- **Disabled:** graphite with a dotted underline: a check-in's duration actions while it is being sent, and a move in a selected task's ORDER line that would go nowhere.
 
 ### Quick add
 
@@ -323,9 +348,14 @@ A small inline box: 1px dashed graphite border, 12px graphite text at 500 weight
 ### Category list
 
 - **Head:** label-style column heads (TASK, DUE or STARTS, LEFT or SPENT) over a 2px ink rule; the figure column is right-aligned.
+- **Sections:** the open tasks come in three sections, each with its own head over a 2px ink rule, the section name standing where TASK would: WITH A DEADLINE (with a DUE column, shown only when it has tasks), IN ORDER, and UNRANKED, each with LEFT. The order is the row order; there are no rank numbers.
+- **Grip:** rows in In order and Unranked lead with a grip, six small stroked dots in graphite (ink on hover) on a 32px by 44px target, with the grab cursor. A drag starts there and nowhere else, so the rest of the row still selects and the page still scrolls; a tap or Enter on it selects the task and moves the focus to its ORDER line.
+- **Ties:** tasks tied at one place in the order are held by one 2px ink bracket down their left edge, with no hairline between them and one hairline under the group.
+- **Dragging:** nothing changes size while a task is in hand. Its own slot becomes an empty dashed outline one line tall; the task follows the pointer as a strip between two 2px ink rules on Pink Wash (grip, title, figure), below a mouse pointer and above a finger, with a sentence under the title in ink saying what dropping would do ("Put it after **Essay**"). Between tasks, an ink insertion rule with end ticks shows where it would go, sliding over 150ms ease-out; over a task, a dashed bracket and the half wash preview the tie. An empty section is a dashed graphite box under its head with a line in body small ("Drop it here to take it out of the order."), and turns ink with the half wash when it is the target; Unranked shows while a task is in hand even when empty. Escape puts the task back.
+- **ORDER line:** a selected task in In order or Unranked has a line of moves across the bottom of its note: the label ORDER, then underlined-word actions 16px apart: Move up, Move down, Tie with the one above, Back to Unranked; for an Unranked task, Put first and Put last.
 - **Row:** like the results sheet row: hairline below, 10px block padding, the whole row is a visually hidden radio, hover is the half wash, selected is Pink Wash, focus is a 2px pink outline inset 2px. Titles are 600 weight; the unestimated tag follows the title.
 - **Left column:** what is left of the estimate, rounded the way it was entered: under 45 minutes to the nearest of 5, 15 or 30 min, otherwise whole hours ("3 h", "15 min"). A task without an estimate shows an em dash. In the Closed view the column is Spent and shows time logged exactly ("1 h 30 min").
-- **Selected note:** opens under the row: the facts in graphite with the lead figure bold in ink ("**8 h** left of 10 h, 2 h spent."), and the row's actions on the right. "Worked on it" replaces the actions with the check-in chooser in place.
+- **Selected note:** opens under the row: the facts in graphite with the lead figure bold in ink ("**8 h** left of 10 h, 2 h spent."), and the row's actions on the right. "Worked on it" replaces the actions with the check-in chooser in place. After a move, the note says where the task went in ink, in place of its facts ("**Essay** is right after **Problem set 5**.").
 - **States:** closed tasks are graphite at 500 weight; rejected ones are also struck through with a 1px line; tasks that haven't started yet are 500 weight.
 - **Not started yet:** when tasks wait for a start date, an action under the list reads "Not started yet (n)". It opens a view of its own, shown as a view tab between Open and Closed, where the date column becomes STARTS and an action under the list leads back to the open tasks.
 
@@ -361,7 +391,7 @@ An SVG drawn at full column width between a 2px ink rule above and a hairline be
 
 ### Icons
 
-18px stroked line icons (1.75 stroke, round caps and joins, `currentColor`, no fill), inline SVG. Never glyphs.
+18px stroked line icons (1.75 stroke, round caps and joins, `currentColor`, no fill), inline SVG. Never glyphs. The drag grip is six small stroked circles in two columns.
 
 ## Do's and Don'ts
 
@@ -376,6 +406,8 @@ An SVG drawn at full column width between a 2px ink rule above and a hairline be
 - **Do** offer one of a few short choices (presets, kinds, phrases) as text tabs with the 2px inset ink bar under the chosen one.
 - **Do** show a problem with what was typed as a dashed ink border and a sentence in ink saying why.
 - **Do** show category only as a 10px square swatch beside its name.
+- **Do** start a drag only from a row's grip, and offer every move it makes as underlined words in the selected task's note.
+- **Do** show a tie as the ink bracket around the tied rows, never as repeated rank numbers.
 - **Do** use the tokens on `:root` and component-prefixed class names, so the CSS moves into Leptos components unchanged.
 
 ### Don't:
