@@ -78,6 +78,10 @@
           meta.mainProgram = "trunk";
         });
 
+      # The nightly Cot's CI pins (`_RUST_NIGHTLY` in its .github/workflows/rust.yml), for rustfmt
+      # and the macro UI tests.
+      cotNightlyFor = pkgs: pkgs.rust-bin.nightly."2026-10-17";
+
       cotCliFor =
         pkgs:
         let
@@ -127,6 +131,34 @@
 
           PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+        };
+
+        # For working on the Cot fork (docs/STACK.md 6), whichever branch is checked out there:
+        # `nix develop ../eventually#cot` in the fork. Cot's rustfmt.toml uses unstable options, so
+        # `cargo fmt` runs Cot's pinned nightly rustfmt; everything else runs on stable.
+        cot = pkgs.mkShell {
+          packages = [
+            (pkgs.rust-bin.stable.latest.default.override { extensions = [ "rust-src" ]; })
+            pkgs.cargo-nextest
+            # for the TLS of Cot's email and redis features
+            pkgs.pkg-config
+            pkgs.openssl
+          ];
+          RUSTFMT = "${(cotNightlyFor pkgs).minimal.override { extensions = [ "rustfmt" ]; }}/bin/rustfmt";
+          # Cot's snapshot tests expect temporary files under /tmp; `nix develop` sets its own TMPDIR
+          # after the shell's variables, so this has to be a hook
+          shellHook = "export TMPDIR=/tmp";
+        };
+
+        # Cot's macro UI tests (`cargo test -p cot_macros --test tests`, and
+        # `cargo test -p cot --all-features --test compile_tests`) compare nightly diagnostics.
+        cot-nightly = pkgs.mkShell {
+          packages = [
+            (cotNightlyFor pkgs).default
+            pkgs.pkg-config
+            pkgs.openssl
+          ];
+          shellHook = "export TMPDIR=/tmp";
         };
       });
 
