@@ -123,6 +123,32 @@ expression: spec
           }
         ]
       },
+      "Section": {
+        "description": "The sections of a category's list (C4). A list returns them in this order.",
+        "oneOf": [
+          {
+            "description": "Tasks with a deadline, sorted by the day that counts as the deadline.",
+            "enum": [
+              "deadline"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Tasks without a deadline, in their manual order with ties (O1).",
+            "enum": [
+              "ordered"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Tasks without a deadline that haven't been placed yet, longest waiting first (O4).",
+            "enum": [
+              "unranked"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "SoftWindow": {
         "description": "How long a soft deadline's window is. Weeks run from Monday to Sunday, and months are calendar\nmonths.",
         "oneOf": [
@@ -206,11 +232,32 @@ expression: spec
             "format": "int64",
             "type": "integer"
           },
+          "rank": {
+            "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+            "format": "uint32",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
           "remaining_effort": {
             "description": "The effort still left in hours (T4); `null` for an unestimated task.",
             "format": "double",
             "nullable": true,
             "type": "number"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Section"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "The section of its category's list the task is in (C4); `null` for a closed task."
           },
           "start_date": {
             "description": "The earliest day the task can be worked on (T8).",
@@ -1051,6 +1098,15 @@ expression: spec
                       "format": "int64",
                       "type": "integer"
                     },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task.",
                       "format": "double",
@@ -1058,6 +1114,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4); `null` for a closed task."
                     },
                     "start_date": {
                       "description": "The earliest day the task can be worked on (T8).",
@@ -1282,6 +1349,15 @@ expression: spec
                       "format": "int64",
                       "type": "integer"
                     },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task.",
                       "format": "double",
@@ -1289,6 +1365,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4); `null` for a closed task."
                     },
                     "start_date": {
                       "description": "The earliest day the task can be worked on (T8).",
@@ -1461,6 +1548,15 @@ expression: spec
                       "format": "int64",
                       "type": "integer"
                     },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task.",
                       "format": "double",
@@ -1468,6 +1564,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4); `null` for a closed task."
                     },
                     "start_date": {
                       "description": "The earliest day the task can be worked on (T8).",
@@ -1720,6 +1827,15 @@ expression: spec
                       "format": "int64",
                       "type": "integer"
                     },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task.",
                       "format": "double",
@@ -1727,6 +1843,250 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4); `null` for a closed task."
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "time_spent",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/place": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/tasks/{id}/place`: where to put an open task without a deadline in\nits category's order (O2), or back in Unranked (O4). Another task named here must be in the\nsame order.",
+                "oneOf": [
+                  {
+                    "description": "First in the order, which also places a task in an empty order.",
+                    "properties": {
+                      "type": {
+                        "const": "first",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "Just before another task, and the tasks tied with it.",
+                    "properties": {
+                      "task_id": {
+                        "description": "The other task.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "type": {
+                        "const": "before",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "task_id"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "Just after another task, and the tasks tied with it.",
+                    "properties": {
+                      "task_id": {
+                        "description": "The other task.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "type": {
+                        "const": "after",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "task_id"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "Tied with another task: about as important, at the same place.",
+                    "properties": {
+                      "task_id": {
+                        "description": "The other task.",
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "type": {
+                        "const": "tie_with",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "task_id"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "Out of the order, back in Unranked.",
+                    "properties": {
+                      "type": {
+                        "const": "unranked",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4); `null` for a closed task."
                     },
                     "start_date": {
                       "description": "The earliest day the task can be worked on (T8).",
@@ -1838,6 +2198,15 @@ expression: spec
                       "format": "int64",
                       "type": "integer"
                     },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task.",
                       "format": "double",
@@ -1845,6 +2214,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4); `null` for a closed task."
                     },
                     "start_date": {
                       "description": "The earliest day the task can be worked on (T8).",

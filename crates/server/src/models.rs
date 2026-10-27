@@ -70,6 +70,11 @@ pub(crate) struct Task {
     pub(crate) effort: Option<i64>,
     /// The effort still left in minutes, set whenever `effort` is (T4).
     pub(crate) remaining_effort: Option<i64>,
+    /// The task's key in its category's order (O1, `eventually_core::order`); `None` for a task
+    /// with a deadline or one in Unranked. Tied tasks share a key.
+    pub(crate) position: Option<String>,
+    /// When the task last went into Unranked (O4); `None` when that was when it was created.
+    pub(crate) unranked_since: Option<Timestamp>,
     /// Who the task is for. Set to the creator until assignees can be chosen (M8).
     #[model(foreign_key(on_delete = "set_none"))]
     pub(crate) assignee: Option<ForeignKey<DatabaseUser>>,

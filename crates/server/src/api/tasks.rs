@@ -1,5 +1,6 @@
 //! Tasks: creating, editing, moving, closing and deleting them, with their effort, deadlines and
-//! start dates (T1–T5, T8, T9, T16, K1, K4, K6), and quick-add (A5).
+//! start dates (T1–T5, T8, T9, T16, K1, K4, K6), their place in the category's order (C4,
+//! O1, O2, O4), and quick-add (A5).
 
 use cot::auth::Auth;
 use cot::auth::db::DatabaseUser;
@@ -9,6 +10,7 @@ use cot::request::extractors::{Path, State, UrlQuery};
 use eventually_api as api;
 use eventually_core::deadline::{Deadline, SoftWindow};
 use eventually_core::effort::{Effort, hours_from_minutes, minutes_from_hours};
+use eventually_core::order::{Order, Placement};
 use eventually_core::quick_add;
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -22,8 +24,8 @@ use crate::events::{self, Change};
 use crate::models::{Category, CheckIn, Task};
 use crate::queries;
 
-/// The API representation of a task, with its time spent in minutes.
-pub(crate) fn view(task: &Task, time_spent: i64) -> api::Task {
+/// The API representation of a task, with its time spent in minutes and its category's order.
+pub(crate) fn view(task: &Task, time_spent: i64, order: &Order) -> api::Task {
     let state = match (task.completed, task.rejected) {
         (Some(_), _) => api::TaskState::Completed,
         (None, Some(_)) => api::TaskState::Rejected,
@@ -31,6 +33,14 @@ pub(crate) fn view(task: &Task, time_spent: i64) -> api::Task {
     };
     let deadline = deadline(task);
     let effort = effort(task);
+    let (section, rank) = match (state, deadline, &task.position) {
+        (api::TaskState::Open, Some(_), _) => (Some(api::Section::Deadline), None),
+        (api::TaskState::Open, None, Some(key)) => {
+            (Some(api::Section::Ordered), Some(order.rank(key)))
+        }
+        (api::TaskState::Open, None, None) => (Some(api::Section::Unranked), None),
+        _ => (None, None),
+    };
     api::Task {
         id: task.id.expect("stored tasks have an ID"),
         title: task.title.clone(),
@@ -42,14 +52,43 @@ pub(crate) fn view(task: &Task, time_spent: i64) -> api::Task {
         remaining_effort: effort.remaining().map(hours_from_minutes),
         time_spent: hours_from_minutes(time_spent),
         state,
+        section,
+        rank,
         created: task.created,
         closed: task.completed.or(task.rejected),
     }
 }
 
-/// The API representation of a task, with its time spent read from its check-ins.
-pub(crate) async fn load_view<DB: DatabaseBackend>(db: DB, task: &Task) -> cot::Result<api::Task> {
-    Ok(view(task, time_spent(db, task).await?))
+/// The API representation of a task, with its time spent read from its check-ins and its rank
+/// from its category's order.
+pub(crate) async fn load_view<DB: DatabaseBackend>(
+    mut db: DB,
+    task: &Task,
+) -> cot::Result<api::Task> {
+    let time_spent = time_spent(&mut db, task).await?;
+    let order = order(&mut db, task).await?;
+    Ok(view(task, time_spent, &order))
+}
+
+/// The order of the task's category (O1).
+pub(crate) async fn order<DB: DatabaseBackend>(db: DB, task: &Task) -> cot::Result<Order> {
+    let key = task.category.clone();
+    let tasks = query!(Task, $category == key).all(db).await?;
+    Ok(order_of(&tasks))
+}
+
+/// The order of these tasks: the keys of the open ones without a deadline that have been placed.
+fn order_of(tasks: &[Task]) -> Order {
+    Order::new(
+        tasks
+            .iter()
+            .filter(|task| is_open(task) && task.deadline.is_none())
+            .filter_map(|task| task.position.clone()),
+    )
+}
+
+fn is_open(task: &Task) -> bool {
+    task.completed.is_none() && task.rejected.is_none()
 }
 
 /// The time spent on a task in minutes: the sum of its check-ins (T5).
@@ -74,7 +113,9 @@ pub(crate) fn set_effort(task: &mut Task, effort: Effort) {
 }
 
 /// Lists the tasks of a category: the open ones whose start date has come, unless asked
-/// otherwise (T8, K4).
+/// otherwise (T8, K4). Open tasks come in the list's sections (C4): those with a deadline by the
+/// day that counts as it, then the ordered ones by rank, then Unranked ones, longest waiting
+/// first. Closed tasks follow in the order they were created.
 pub(super) async fn list(
     auth: Auth,
     db: Database,
@@ -89,15 +130,18 @@ pub(super) async fn list(
     let time_spent = queries::time_spent_in_category(&db, category_id).await?;
 
     let key = ForeignKey::from(&category);
-    let mut tasks: Vec<api::Task> = query!(Task, $category == key)
-        .all(&db)
-        .await?
+    let tasks = query!(Task, $category == key).all(&db).await?;
+    let order = order_of(&tasks);
+    let mut tasks: Vec<(&Task, api::Task)> = tasks
         .iter()
         .map(|task| {
             let id = task.id.expect("stored tasks have an ID");
-            view(task, time_spent.get(&id).copied().unwrap_or(0))
+            (
+                task,
+                view(task, time_spent.get(&id).copied().unwrap_or(0), &order),
+            )
         })
-        .filter(|task| {
+        .filter(|(_, task)| {
             let open = task.state == api::TaskState::Open;
             let started = task.start_date.is_none_or(|start| start <= today);
             match query.state.unwrap_or(api::TaskStateFilter::Open) {
@@ -108,8 +152,29 @@ pub(super) async fn list(
             }
         })
         .collect();
-    tasks.sort_by_key(|task| task.id);
-    Ok(Json(tasks))
+    tasks.sort_by_key(|(task, view)| list_position(task, view));
+    Ok(Json(tasks.into_iter().map(|(_, view)| view).collect()))
+}
+
+/// Where a task goes in a category's list, before its ID breaks ties.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum ListPosition {
+    Deadline(Date),
+    Ordered(u32),
+    Unranked(Timestamp),
+    Closed,
+}
+
+fn list_position(task: &Task, view: &api::Task) -> (ListPosition, i64) {
+    let position = match (view.section, view.due, view.rank) {
+        (Some(api::Section::Deadline), Some(due), _) => ListPosition::Deadline(due),
+        (Some(api::Section::Ordered), _, Some(rank)) => ListPosition::Ordered(rank),
+        (Some(api::Section::Unranked), ..) => {
+            ListPosition::Unranked(task.unranked_since.unwrap_or(task.created))
+        }
+        _ => ListPosition::Closed,
+    };
+    (position, view.id)
 }
 
 /// Returns a task, open or closed.
@@ -151,6 +216,8 @@ pub(super) async fn create(
         start_date: request.start_date,
         effort: None,
         remaining_effort: None,
+        position: None,
+        unranked_since: None,
         assignee: Some(ForeignKey::<DatabaseUser>::PrimaryKey(Auto::fixed(user_id))),
         created: now,
         completed: None,
@@ -160,7 +227,7 @@ pub(super) async fn create(
     set_effort(&mut task, effort);
     check_dates(&task)?;
     task.insert(&mut transaction).await?;
-    let view = view(&task, 0);
+    let view = view(&task, 0, &Order::default());
     events::record(
         &mut transaction,
         Some(user_id),
@@ -187,7 +254,7 @@ pub(super) async fn update(
     let mut transaction = db.begin().await?;
     let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
     let time_spent = time_spent(&mut transaction, &task).await?;
-    let before = view(&task, time_spent);
+    let before = view(&task, time_spent, &order(&mut transaction, &task).await?);
 
     if let Some(new_title) = &request.title {
         task.title = title(new_title)?;
@@ -219,9 +286,11 @@ pub(super) async fn update(
         let category = access::category(&mut transaction, user_id, category_id).await?;
         task.category = ForeignKey::from(&category);
     }
+    let moved = foreign_key_id(&task.category) != before.category_id;
+    settle_order(&mut task, before.deadline.is_some(), moved, now);
     task.update(&mut transaction).await?;
 
-    let after = view(&task, time_spent);
+    let after = view(&task, time_spent, &order(&mut transaction, &task).await?);
     if after != before {
         let action = if after.category_id == before.category_id {
             "task.updated"
@@ -391,7 +460,8 @@ async fn close(
     let mut transaction = db.begin().await?;
     let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
     let time_spent = time_spent(&mut transaction, &task).await?;
-    let before = view(&task, time_spent);
+    let order = order(&mut transaction, &task).await?;
+    let before = view(&task, time_spent, &order);
     if before.state != api::TaskState::Open {
         return Err(ApiError::conflict("the task is already closed").into());
     }
@@ -407,7 +477,7 @@ async fn close(
         }
     };
     task.update(&mut transaction).await?;
-    let after = view(&task, time_spent);
+    let after = view(&task, time_spent, &order);
     events::record(
         &mut transaction,
         Some(user_id),
@@ -447,23 +517,132 @@ pub(super) async fn move_task<DB: DatabaseBackend>(
     mut task: Task,
     target: &Category,
 ) -> cot::Result<()> {
-    let time_spent = time_spent(&mut db, &task).await?;
-    let before = view(&task, time_spent);
+    let before = load_view(&mut db, &task).await?;
     task.category = ForeignKey::from(target);
+    settle_order(&mut task, before.deadline.is_some(), true, now);
     task.update(&mut db).await?;
+    let after = load_view(&mut db, &task).await?;
     events::record(
         &mut db,
         Some(user_id),
         now,
-        Change::updated(
-            "task.moved",
-            "task",
-            before.id,
-            &before,
-            &view(&task, time_spent),
-        ),
+        Change::updated("task.moved", "task", before.id, &before, &after),
     )
     .await
+}
+
+/// Places an open task without a deadline in its category's order: first, before or after another
+/// task, tied with one, or back in Unranked (O1, O2, O4).
+pub(super) async fn place(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Path(task_id): Path<i64>,
+    Json(request): Json<api::Place>,
+) -> cot::Result<Json<api::Task>> {
+    let user_id = user_id(&auth)?;
+    let now = clock.now();
+
+    let mut transaction = db.begin().await?;
+    let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
+    if !is_open(&task) {
+        return Err(ApiError::conflict("the task is closed").into());
+    }
+    if task.deadline.is_some() {
+        return Err(ApiError::conflict(
+            "a task with a deadline is ranked by its deadline; remove the deadline to place it",
+        )
+        .into());
+    }
+    let time_spent = time_spent(&mut transaction, &task).await?;
+    let key = task.category.clone();
+    let tasks = query!(Task, $category == key).all(&mut transaction).await?;
+    let before = view(&task, time_spent, &order_of(&tasks));
+    let others: Vec<Task> = tasks
+        .into_iter()
+        .filter(|other| other.id != task.id)
+        .collect();
+    // the order the task is placed into, without the task itself
+    let rest = order_of(&others);
+
+    let other_id = match request {
+        api::Place::Before { task_id: other }
+        | api::Place::After { task_id: other }
+        | api::Place::TieWith { task_id: other } => Some(other),
+        api::Place::First | api::Place::Unranked => None,
+    };
+    let other = match other_id {
+        Some(other_id) => {
+            Some(placed_key(&mut transaction, user_id, &task, &others, other_id).await?)
+        }
+        None => None,
+    };
+    let current = task.position.as_deref();
+    let position = match (request, other.as_deref()) {
+        (api::Place::Unranked, _) => None,
+        (api::Place::Before { .. }, Some(key)) => Some(rest.place(current, Placement::Before(key))),
+        (api::Place::After { .. }, Some(key)) => Some(rest.place(current, Placement::After(key))),
+        (api::Place::TieWith { .. }, Some(key)) => {
+            Some(rest.place(current, Placement::TieWith(key)))
+        }
+        _ => Some(rest.place(current, Placement::First)),
+    };
+    if position == task.position {
+        return Ok(Json(before));
+    }
+
+    task.position = position;
+    if task.position.is_none() {
+        task.unranked_since = Some(now);
+    }
+    task.update(&mut transaction).await?;
+    let after = view(&task, time_spent, &order(&mut transaction, &task).await?);
+    events::record(
+        &mut transaction,
+        Some(user_id),
+        now,
+        Change::updated("task.placed", "task", task_id, &before, &after),
+    )
+    .await?;
+    transaction.commit().await?;
+
+    Ok(Json(after))
+}
+
+/// The key of the task a placement is relative to, which must be another task in the same order.
+async fn placed_key<DB: DatabaseBackend>(
+    db: DB,
+    user_id: i64,
+    task: &Task,
+    others: &[Task],
+    other_id: i64,
+) -> cot::Result<String> {
+    if task.id == Auto::fixed(other_id) {
+        return Err(ApiError::invalid("a task can't be placed relative to itself").into());
+    }
+    let key = others
+        .iter()
+        .find(|other| other.id == Auto::fixed(other_id) && is_open(other))
+        .filter(|other| other.deadline.is_none())
+        .and_then(|other| other.position.clone());
+    if let Some(key) = key {
+        return Ok(key);
+    }
+    // a task the user can't see is missing, not out of the order
+    access::task(db, user_id, other_id).await?;
+    Err(ApiError::invalid(format!("task {other_id} isn't in this category's order")).into())
+}
+
+/// Keeps the task's place in the order right after its deadline or category changed (O4): a
+/// task with a deadline leaves the order, one that loses its deadline goes into Unranked, and one
+/// moved to another category starts in that category's Unranked.
+fn settle_order(task: &mut Task, had_deadline: bool, moved: bool, now: Timestamp) {
+    if task.deadline.is_some() || moved {
+        task.position = None;
+    }
+    if task.deadline.is_none() && (had_deadline || moved) {
+        task.unranked_since = Some(now);
+    }
 }
 
 fn title(title: &str) -> Result<String, ApiError> {

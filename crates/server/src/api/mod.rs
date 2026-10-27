@@ -67,6 +67,7 @@ impl App for ApiApp {
             ),
             Route::with_api_handler("/v1/tasks/{id}/complete", api_post(tasks::complete)),
             Route::with_api_handler("/v1/tasks/{id}/reject", api_post(tasks::reject)),
+            Route::with_api_handler("/v1/tasks/{id}/place", api_post(tasks::place)),
             Route::with_api_handler(
                 "/v1/tasks/{id}/check-ins",
                 api_get(check_ins::list).post(check_ins::create),

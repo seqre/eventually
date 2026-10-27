@@ -38,6 +38,12 @@ pub struct Task {
     pub time_spent: f64,
     /// Whether the task is open or how it was closed (K1).
     pub state: TaskState,
+    /// The section of its category's list the task is in (C4); `null` for a closed task.
+    pub section: Option<Section>,
+    /// The task's place in the ordered section (O1): 1 for the first, and the same for tied
+    /// tasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,
+    /// so the ranks in a list can skip a number (T8).
+    pub rank: Option<u32>,
     /// When the task was created.
     #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
     pub created: Timestamp,
@@ -97,6 +103,47 @@ pub enum TaskState {
     Completed,
     /// Won't be done. Unlike a deleted task, a rejected one keeps its history.
     Rejected,
+}
+
+/// The sections of a category's list (C4). A list returns them in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Section {
+    /// Tasks with a deadline, sorted by the day that counts as the deadline.
+    Deadline,
+    /// Tasks without a deadline, in their manual order with ties (O1).
+    Ordered,
+    /// Tasks without a deadline that haven't been placed yet, longest waiting first (O4).
+    Unranked,
+}
+
+/// Request of `POST /api/v1/tasks/{id}/place`: where to put an open task without a deadline in
+/// its category's order (O2), or back in Unranked (O4). Another task named here must be in the
+/// same order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Place {
+    /// First in the order, which also places a task in an empty order.
+    First,
+    /// Just before another task, and the tasks tied with it.
+    Before {
+        /// The other task.
+        task_id: i64,
+    },
+    /// Just after another task, and the tasks tied with it.
+    After {
+        /// The other task.
+        task_id: i64,
+    },
+    /// Tied with another task: about as important, at the same place.
+    TieWith {
+        /// The other task.
+        task_id: i64,
+    },
+    /// Out of the order, back in Unranked.
+    Unranked,
 }
 
 /// Request of `POST /api/v1/tasks`, and response of `POST /api/v1/tasks/parse`.
