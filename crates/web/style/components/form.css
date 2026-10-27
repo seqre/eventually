@@ -1,6 +1,6 @@
 /* Forms: labelled fields on raised paper like quick add, actions as underlined words, sections opened by a 2px rule. */
 @layer components {
-  .form { display: grid; gap: var(--gap-4); max-width: 30rem; margin-top: var(--gap-5); }
+  .form { display: grid; gap: var(--gap-4); max-width: 34rem; margin-top: var(--gap-5); }
   .form-field { display: grid; gap: 6px; }
   .form-label { font-size: var(--text-s); font-weight: 600; }
   .form-input {
@@ -12,7 +12,7 @@
   .form-actions { display: flex; align-items: center; gap: 0 var(--gap-5); flex-wrap: wrap; }
   .form-message { & b { font-weight: 650; } &:empty { display: none; } }
   .form-section {
-    margin-top: var(--gap-6); max-width: 30rem; border-top: 2px solid var(--rule-strong); padding-top: var(--gap-2);
+    margin-top: var(--gap-6); max-width: 34rem; border-top: 2px solid var(--rule-strong); padding-top: var(--gap-2);
     & > p:not(.form-actions) { margin-top: var(--gap-2); color: var(--ink-2); }
   }
   .form-section-heading { font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
@@ -23,4 +23,25 @@
     & input { accent-color: var(--ink); width: 18px; height: 18px; margin: 0; flex: none; }
   }
   .form-choice-detail { padding-left: 26px; }
+  .form-field.is-problem .form-input { border-color: var(--ink); border-style: dashed; }
+  /* one of a few, as text tabs like the filters: effort presets, deadline kinds and soft phrases */
+  .form-options { border: 0; min-width: 0; & legend { float: left; width: 100%; margin-bottom: 6px; } }
+  .form-options-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-1); clear: both; }
+  .form-option {
+    position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; font-size: 14px; color: var(--ink-2); cursor: pointer; white-space: nowrap;
+    & input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+    &:hover { color: var(--ink); }
+    &:has(input:checked) { color: var(--ink); font-weight: 700; box-shadow: inset 0 -2px 0 var(--ink); }
+    &:has(input:focus-visible) { outline: 2px solid var(--pink); outline-offset: -2px; }
+    &.is-soft { font-style: italic; }
+  }
+  /* whole hours, typed in beside the minute presets */
+  .form-hours {
+    display: inline-flex; align-items: center; gap: 6px; margin-left: var(--gap-2); font-size: 14px; color: var(--ink-2);
+    & input { width: 4.5em; height: 36px; padding: 0 8px; border: 1px solid var(--rule); background: var(--paper-raised); text-align: right; font-weight: 600; color: var(--ink); }
+    & input:focus { border-color: var(--ink); outline: none; }
+    &.is-set { color: var(--ink); font-weight: 700; & input { border-color: var(--ink); } }
+  }
+  .form-reveal { display: grid; gap: 6px; padding-top: 2px; &[hidden] { display: none; } }
+  .form-resolved { font-size: var(--text-s); color: var(--ink-2); & i { font-weight: 600; color: var(--ink); } }
 }

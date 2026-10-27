@@ -9,6 +9,7 @@ pub(crate) enum IconName {
     Inbox,
     Categories,
     Settings,
+    Clock,
 }
 
 /// An inline SVG icon, hidden from screen readers: the text next to it names the action.
@@ -25,6 +26,11 @@ pub(crate) fn Icon(name: IconName) -> impl IntoView {
         .into_any(),
         IconName::Categories => view! {
             <path d="M3.5 7.5V18a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-8l-2-2.5h-5a1 1 0 0 0-1 1z" />
+        }
+        .into_any(),
+        IconName::Clock => view! {
+            <circle cx="12" cy="12" r="8.25" />
+            <path d="M12 7.5V12l3 2" />
         }
         .into_any(),
         IconName::Settings => view! {

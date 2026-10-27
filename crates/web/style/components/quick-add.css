@@ -1,4 +1,4 @@
-/* A one-line field that adds a task on Enter. */
+/* A one-line field that adds a task on Enter, and under it what it understood as you type (A5). */
 @layer components {
   .quick-add-form { display: grid; gap: var(--gap-2); }
   .quick-add {
@@ -7,5 +7,21 @@
     & input { border: 0; background: none; width: 100%; font-size: 14px; outline: none; color: var(--ink); }
     & input::placeholder { color: var(--ink-2); }
     &:focus-within { border-color: var(--ink); }
+    /* a line the server can't read: the border turns dashed, not red */
+    &.is-problem { border-color: var(--ink); border-style: dashed; }
   }
+  .quick-add-preview {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--gap-3); font-size: var(--text-s); color: var(--ink-2);
+    &:empty { display: none; }
+  }
+  .quick-add-title { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+  .quick-add-part { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  .quick-add-part-label { font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; }
+  .quick-add-part-value { color: var(--ink); }
+  /* apart from what was understood, at the right edge */
+  .quick-add-hint { margin-left: auto; white-space: nowrap; }
+  .quick-add-syntax code { font: inherit; color: var(--ink); font-weight: 600; }
+  .quick-add-problem { color: var(--ink); & b { font-weight: 650; } }
+  /* in the sidebar there is no room for a row: the parts stack */
+  .sidebar .quick-add-preview { flex-direction: column; gap: 2px; & .quick-add-hint { margin-left: 0; } }
 }

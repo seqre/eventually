@@ -114,6 +114,7 @@ fn Sidebar() -> impl IntoView {
             <QuickAdd
                 category=Signal::stored(None)
                 label=Signal::derive(move || t_string!(i18n, nav.quick_add).to_owned())
+                syntax=false
             />
             <section>
                 <h2 class="sidebar-heading">{t!(i18n, nav.categories)}</h2>

@@ -1,17 +1,72 @@
-use eventually_api::{Deadline, NewTask, Task, TaskState, Update, UpdateTask};
+use eventually_api::{CheckIn, Deadline, NewTask, Task, TaskState, Update, UpdateTask};
 use jiff::civil::Date;
 use leptos::ev::SubmitEvent;
+use leptos::html::Button;
+use leptos::prelude::Update as _;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 
 use crate::api::{self, ApiError};
-use crate::components::{CategorySelect, ErrorLine, Icon, IconName, PageHead, ServerError};
+use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
+use crate::components::{
+    CategorySelect, DeadlineField, EffortField, ErrorLine, Icon, IconName, PageHead, ServerError,
+};
+use crate::effort;
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
 use crate::state::{category_name, category_url, date_locale, use_app};
+use crate::words;
+
+/// The fields of the add and edit forms, as signals.
+#[derive(Clone, Copy)]
+struct Fields {
+    title: RwSignal<String>,
+    category: RwSignal<Option<i64>>,
+    /// The estimate in minutes.
+    estimate: RwSignal<Option<i64>>,
+    estimate_touched: RwSignal<bool>,
+    deadline: RwSignal<Option<Deadline>>,
+    /// `YYYY-MM-DD`, or empty for none.
+    start: RwSignal<String>,
+}
+
+impl Fields {
+    fn new(task: Option<&Task>) -> Self {
+        Self {
+            title: RwSignal::new(task.map(|t| t.title.clone()).unwrap_or_default()),
+            category: RwSignal::new(task.map(|t| t.category_id)),
+            estimate: RwSignal::new(task.and_then(|t| t.effort).map(effort::minutes)),
+            estimate_touched: RwSignal::new(false),
+            deadline: RwSignal::new(task.and_then(|t| t.deadline)),
+            start: RwSignal::new(
+                task.and_then(|t| t.start_date)
+                    .map(|date| date.to_string())
+                    .unwrap_or_default(),
+            ),
+        }
+    }
+
+    fn start_date(&self) -> Option<Date> {
+        self.start.get_untracked().parse().ok()
+    }
+
+    /// The day the deadline counts as due, when the start date comes after it.
+    fn start_after_deadline(&self) -> Option<Date> {
+        let start = self.start.get().parse::<Date>().ok()?;
+        let due = due(self.deadline.get()?);
+        (start > due).then_some(due)
+    }
+}
+
+fn due(deadline: Deadline) -> Date {
+    match deadline {
+        Deadline::Hard { date } => date,
+        Deadline::Soft { window, start } => crate::deadline::end(window, start),
+    }
+}
 
 /// Adding a task with all its fields, at `/tasks/new?category={id}`.
 #[component]
@@ -21,31 +76,33 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
     let query = use_query_map();
     let navigate = use_navigate();
 
-    let title = RwSignal::new(String::new());
-    let category = RwSignal::new(
+    let fields = Fields::new(None);
+    fields.category.set(
         query
             .read_untracked()
             .get("category")
             .and_then(|id| id.parse().ok()),
     );
-    let deadline = RwSignal::new(String::new());
     let error = RwSignal::new(None::<ApiError>);
 
     // the Inbox, once the categories are loaded, unless a category was given
     Effect::new(move || {
-        if category.get_untracked().is_none() {
-            category.set(app.inbox_id());
+        if fields.category.get_untracked().is_none() {
+            fields.category.set(app.inbox_id());
         }
     });
 
     let add = move |event: SubmitEvent| {
         event.prevent_default();
+        if fields.start_after_deadline().is_some() {
+            return;
+        }
         let task = NewTask {
-            title: title.get_untracked().trim().to_owned(),
-            category_id: category.get_untracked(),
-            deadline: parse_deadline(&deadline.get_untracked()),
-            start_date: None,
-            effort: None,
+            title: fields.title.get_untracked().trim().to_owned(),
+            category_id: fields.category.get_untracked(),
+            deadline: fields.deadline.get_untracked(),
+            start_date: fields.start_date(),
+            effort: fields.estimate.get_untracked().map(effort::hours),
         };
         let navigate = navigate.clone();
         spawn_local(async move {
@@ -62,12 +119,19 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
         });
     };
 
+    let estimate_hint = Signal::derive(move || {
+        Some(match fields.estimate.get() {
+            None => t_string!(i18n, task_page.estimate_hint_none).to_owned(),
+            Some(_) => t_string!(i18n, task_page.estimate_hint_first).to_owned(),
+        })
+    });
+
     view! {
         <PageHead title=Signal::derive(move || t_string!(i18n, task_page.new_title).to_owned())>
             {t!(i18n, task_page.new_lede)}
         </PageHead>
         <form class="form" on:submit=add>
-            <TaskFields title category deadline />
+            <TaskFields fields estimate_hint left=None />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">
@@ -79,7 +143,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
     }
 }
 
-/// Editing, moving, closing and deleting a task, at `/tasks/{id}`.
+/// Editing, moving, closing and deleting a task, and logging work on it, at `/tasks/{id}`.
 #[component]
 pub(crate) fn TaskPage() -> impl IntoView {
     let params = use_params_map();
@@ -124,10 +188,11 @@ fn TaskEditor(task: Task) -> impl IntoView {
 
     let id = task.id;
     let original = task.clone();
-    let title = RwSignal::new(task.title.clone());
-    let category = RwSignal::new(Some(task.category_id));
-    let original_deadline = task.due.map(|date| date.to_string()).unwrap_or_default();
-    let deadline = RwSignal::new(original_deadline.clone());
+    // the task as check-ins leave it; the form keeps what was loaded
+    let live = RwSignal::new(task.clone());
+    let fields = Fields::new(Some(&task));
+    let left = RwSignal::new(task.remaining_effort.map(effort::minutes));
+    let left_touched = RwSignal::new(false);
     let error = RwSignal::new(None::<ApiError>);
     let confirm_delete = RwSignal::new(false);
 
@@ -142,23 +207,51 @@ fn TaskEditor(task: Task) -> impl IntoView {
         }
     };
 
+    // after a check-in or its undo: the figures, the log, and an untouched Left field follow
+    let check_ins_version = RwSignal::new(0_u64);
+    let refreshed = move |task: Task| {
+        if !left_touched.get_untracked() {
+            left.set(task.remaining_effort.map(effort::minutes));
+        }
+        live.set(task);
+        check_ins_version.update(|version| *version += 1);
+        app.tasks_changed();
+    };
+
     let save = {
         let back = back.clone();
         move |event: SubmitEvent| {
             event.prevent_default();
-            let new_title = title.get_untracked().trim().to_owned();
-            let new_category = category.get_untracked();
-            let deadline_field = deadline.get_untracked();
+            if fields.start_after_deadline().is_some() {
+                return;
+            }
+            let new_title = fields.title.get_untracked().trim().to_owned();
+            let estimate = fields.estimate.get_untracked();
+            let original_estimate = original.effort.map(effort::minutes);
+            let deadline = fields.deadline.get_untracked();
+            let start = fields.start_date();
             let update = UpdateTask {
                 title: (new_title != original.title).then_some(new_title),
-                category_id: new_category.filter(|c| *c != original.category_id),
-                // an untouched field keeps the deadline, soft ones included
-                deadline: match parse_deadline(&deadline_field) {
-                    _ if deadline_field == original_deadline => Update::Keep,
-                    Some(deadline) => Update::Set(deadline),
-                    None => Update::Clear,
+                category_id: fields
+                    .category
+                    .get_untracked()
+                    .filter(|c| *c != original.category_id),
+                deadline: changed(deadline, original.deadline),
+                start_date: changed(start, original.start_date),
+                effort: if fields.estimate_touched.get_untracked() {
+                    match changed(estimate, original_estimate) {
+                        Update::Set(minutes) => Update::Set(effort::hours(minutes)),
+                        Update::Clear => Update::Clear,
+                        Update::Keep => Update::Keep,
+                    }
+                } else {
+                    Update::Keep
                 },
-                ..UpdateTask::default()
+                remaining_effort: left_touched
+                    .get_untracked()
+                    .then(|| estimate.and(left.get_untracked()))
+                    .flatten()
+                    .map(effort::hours),
             };
             let back = back.clone();
             spawn_local(async move {
@@ -237,18 +330,43 @@ fn TaskEditor(task: Task) -> impl IntoView {
     };
     let is_open = task.state == TaskState::Open;
 
+    let estimate_hint = Signal::derive(move || {
+        let task = live.get();
+        match (fields.estimate.get(), task.effort, task.remaining_effort) {
+            (None, _, _) => Some(t_string!(i18n, task_page.estimate_hint_none).to_owned()),
+            (Some(_), None, _) => Some(t_string!(i18n, task_page.estimate_hint_first).to_owned()),
+            (Some(new), Some(old), Some(remaining)) if new != effort::minutes(old) => {
+                // as the server does it: what's left moves by as much as the estimate
+                let moved = (effort::minutes(remaining) + new - effort::minutes(old)).max(0);
+                let left = words::amount(i18n, effort::rounded(moved));
+                Some(t_string!(i18n, task_page.estimate_hint_moves, left).to_string())
+            }
+            _ => None,
+        }
+    });
+    // remaining effort only exists on an estimated task (T3)
+    let left_field = Signal::derive(move || {
+        (live.get().effort.is_some() && fields.estimate.get().is_some()).then_some(LeftField {
+            value: left,
+            touched: left_touched,
+        })
+    });
+
     view! {
         <PageHead title=Signal::derive(move || t_string!(i18n, task_page.edit_title).to_owned())>
             {category_line}
             {state_line}
         </PageHead>
+        <EffortFigures task=live />
+        {is_open.then(|| view! { <WorkedOnIt live refreshed=Callback::new(refreshed) /> })}
         <form class="form" on:submit=save>
-            <TaskFields title category deadline />
+            <TaskFields fields estimate_hint left=Some(left_field) />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">{t!(i18n, task_page.save)}</button>
             </p>
         </form>
+        <CheckIns task_id=id version=check_ins_version refreshed=Callback::new(refreshed) />
         <section class="form-section">
             <h2 class="form-section-heading">
                 {if is_open {
@@ -301,50 +419,347 @@ fn TaskEditor(task: Task) -> impl IntoView {
     }
 }
 
+/// `Keep` when `new` is what the task already has.
+fn changed<T: PartialEq + Copy>(new: Option<T>, old: Option<T>) -> Update<T> {
+    match new {
+        _ if new == old => Update::Keep,
+        Some(value) => Update::Set(value),
+        None => Update::Clear,
+    }
+}
+
+/// The remaining effort field, offered only on an estimated task.
+#[derive(Clone, Copy)]
+struct LeftField {
+    value: RwSignal<Option<i64>>,
+    touched: RwSignal<bool>,
+}
+
+/// The task's effort at a glance: left, spent and estimated (T4, T5). Styles:
+/// `style/components/effort.css`.
+#[component]
+fn EffortFigures(task: RwSignal<Task>) -> impl IntoView {
+    let i18n = use_i18n();
+    let figure = |value: String, unit: String| {
+        view! {
+            <div class="effort-figure">
+                <span class="effort-figure-value">{value}</span>
+                <span class="effort-figure-unit">{unit}</span>
+            </div>
+        }
+    };
+    move || {
+        let task = task.get();
+        let spent = figure(
+            words::exact(i18n, task.time_spent),
+            t_string!(i18n, task_page.figure_spent).to_owned(),
+        );
+        let figures = match (task.effort, task.remaining_effort) {
+            (Some(estimate), Some(left)) => view! {
+                {figure(words::rounded(i18n, left), t_string!(i18n, task_page.figure_left).to_owned())}
+                {spent}
+                {figure(words::rounded(i18n, estimate), t_string!(i18n, task_page.figure_estimated).to_owned())}
+            }
+            .into_any(),
+            _ => view! {
+                {spent}
+                <div class="effort-figure is-unestimated">
+                    <span class="effort-figure-value">
+                        <span class="tag">{t!(i18n, effort.no_estimate)}</span>
+                    </span>
+                </div>
+            }
+            .into_any(),
+        };
+        view! { <div class="effort-figures">{figures}</div> }
+    }
+}
+
+/// "Worked on it" on the task page, then how long, then what it did with Undo (T5).
+#[component]
+fn WorkedOnIt(live: RwSignal<Task>, refreshed: Callback<Task>) -> impl IntoView {
+    let i18n = use_i18n();
+    let choosing = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    let logged = RwSignal::new(None::<Logged>);
+    let error = RwSignal::new(None::<ApiError>);
+    let id = live.get_untracked().id;
+
+    let worked = NodeRef::<Button>::new();
+    let refocus = StoredValue::new(false);
+    Effect::new(move || {
+        if let Some(button) = worked.get()
+            && refocus.get_value()
+        {
+            refocus.set_value(false);
+            let _ = button.focus();
+        }
+    });
+
+    let log = Callback::new(move |minutes: Option<i64>| {
+        busy.set(true);
+        spawn_local(async move {
+            match log_work(id, minutes).await {
+                Ok(new) => {
+                    error.set(None);
+                    choosing.set(false);
+                    refreshed.run(new.task.clone());
+                    logged.set(Some(new));
+                }
+                Err(failure) => error.set(Some(failure)),
+            }
+            busy.set(false);
+        });
+    });
+    let cancel = Callback::new(move |()| {
+        refocus.set_value(true);
+        choosing.set(false);
+    });
+    let undo = Callback::new(move |()| {
+        let Some(last) = logged.get_untracked() else {
+            return;
+        };
+        spawn_local(async move {
+            let result = match api::undo_check_in(id, last.check_in.id).await {
+                Ok(()) => api::task(id).await,
+                Err(failure) => Err(failure),
+            };
+            match result {
+                Ok(task) => {
+                    error.set(None);
+                    refocus.set_value(true);
+                    logged.set(None);
+                    refreshed.run(task);
+                }
+                Err(failure) => error.set(Some(failure)),
+            }
+        });
+    });
+    // an undo from the log below makes this line out of date
+    Effect::new(move || {
+        let spent = live.with(|task| effort::minutes(task.time_spent));
+        let stale = |l: &Logged| effort::minutes(l.task.time_spent) != spent;
+        if logged.with_untracked(|l| l.as_ref().is_some_and(stale)) {
+            logged.set(None);
+        }
+    });
+
+    view! {
+        <div class="effort-act">
+            <Show
+                when=move || choosing.get()
+                fallback=move || {
+                    view! {
+                        <button
+                            type="button"
+                            class="action"
+                            node_ref=worked
+                            on:click=move |_| choosing.set(true)
+                        >
+                            <Icon name=IconName::Clock />
+                            {t!(i18n, check_in.worked_on_it)}
+                        </button>
+                    }
+                }
+            >
+                <CheckInChooser on_log=log on_cancel=cancel busy />
+            </Show>
+            {move || logged.get().map(|logged| view! { <CheckInLogged logged on_undo=undo /> })}
+            <ErrorLine error />
+        </div>
+    }
+}
+
+/// The task's check-ins, newest first; only the latest can be undone (T5). Styles:
+/// `style/components/check-ins.css`.
+#[component]
+fn CheckIns(task_id: i64, version: RwSignal<u64>, refreshed: Callback<Task>) -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let today = app.today();
+    let time_zone = app.time_zone();
+    let locale = date_locale(i18n.get_locale_untracked());
+    let error = RwSignal::new(None::<ApiError>);
+
+    let check_ins = LocalResource::new(move || {
+        version.track();
+        api::check_ins(task_id)
+    });
+    let list = move || check_ins.get().and_then(Result::ok).unwrap_or_default();
+    let undo = move |check_in: &CheckIn| {
+        let id = check_in.id;
+        move |_| {
+            spawn_local(async move {
+                let result = match api::undo_check_in(task_id, id).await {
+                    Ok(()) => api::task(task_id).await,
+                    Err(failure) => Err(failure),
+                };
+                match result {
+                    Ok(task) => {
+                        error.set(None);
+                        refreshed.run(task);
+                    }
+                    Err(failure) => error.set(Some(failure)),
+                }
+            });
+        }
+    };
+
+    let count = move || {
+        let list = list();
+        if list.is_empty() {
+            return None;
+        }
+        let minutes: i64 = list
+            .iter()
+            .filter_map(|check_in| check_in.duration)
+            .map(effort::minutes)
+            .sum();
+        let spent = words::amount(i18n, effort::exact(minutes));
+        let count = list.len();
+        Some(t!(
+            i18n,
+            task_page.check_ins_count,
+            count = move || count,
+            spent
+        ))
+    };
+    let items = move || {
+        let list = list();
+        if list.is_empty() {
+            return view! { <li class="check-ins-empty">{t!(i18n, task_page.check_ins_empty)}</li> }
+                .into_any();
+        }
+        list.iter()
+            .enumerate()
+            .map(|(i, check_in)| {
+                let when = format!(
+                    "{}, {}",
+                    format::date(format::date_in(check_in.at, &time_zone), today, locale),
+                    format::time(check_in.at, &time_zone, locale)
+                );
+                let how_long = match check_in.duration {
+                    Some(hours) => view! { <span class="how-long">{words::exact(i18n, hours)}</span> }
+                        .into_any(),
+                    None => view! {
+                        <span class="how-long is-untimed">{t!(i18n, task_page.untimed)}</span>
+                    }
+                    .into_any(),
+                };
+                let undo_label = {
+                    let when = when.clone();
+                    t_string!(i18n, task_page.undo_label, when).to_string()
+                };
+                let latest = (i == 0).then(|| {
+                    view! {
+                        <button type="button" class="action" aria-label=undo_label on:click=undo(check_in)>
+                            {t!(i18n, task_page.undo)}
+                        </button>
+                    }
+                });
+                view! {
+                    <li class="check-ins-item">
+                        <span class="when">{when}</span>
+                        {how_long}
+                        <span class="undo-slot">{latest}</span>
+                    </li>
+                }
+            })
+            .collect_view()
+            .into_any()
+    };
+
+    view! {
+        <section class="check-ins" aria-labelledby="check-ins-heading">
+            <h2 class="check-ins-head">
+                <span id="check-ins-heading">{t!(i18n, task_page.check_ins_heading)}</span>
+                <span class="count">{count}</span>
+            </h2>
+            <ol>{items}</ol>
+            <ErrorLine error />
+        </section>
+    }
+}
+
 /// The fields shared by adding and editing a task.
 #[component]
 fn TaskFields(
-    title: RwSignal<String>,
-    category: RwSignal<Option<i64>>,
-    /// `YYYY-MM-DD`, or empty for no deadline.
-    deadline: RwSignal<String>,
+    fields: Fields,
+    estimate_hint: Signal<Option<String>>,
+    /// The remaining effort, on the edit form.
+    left: Option<Signal<Option<LeftField>>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
+    let today = app.today();
+    let locale = date_locale(i18n.get_locale_untracked());
     let categories = Signal::derive(move || app.category_list());
+
+    let left_field = left.map(|left| {
+        move || {
+            left.get().map(|field| {
+                view! {
+                    <div id="left">
+                        <EffortField
+                            name="left"
+                            label=Signal::derive(move || t_string!(i18n, task_page.left_label).to_owned())
+                            hours_label=Signal::derive(move || t_string!(i18n, task_page.left_hours_label).to_owned())
+                            value=field.value
+                            touched=field.touched
+                            hint=Signal::derive(move || Some(t_string!(i18n, task_page.left_hint).to_owned()))
+                        />
+                    </div>
+                }
+            })
+        }
+    });
+    let start_problem = move || {
+        fields.start_after_deadline().map(|due| {
+            let due = format::date(due, today, locale);
+            view! {
+                <p class="form-message" role="alert">
+                    {t!(i18n, task_page.start_after_deadline, <b> = <b />, due)}
+                </p>
+            }
+        })
+    };
 
     view! {
         <label class="form-field">
             <span class="form-label">{t!(i18n, task_page.title_label)}</span>
-            <input class="form-input" type="text" required bind:value=title />
+            <input class="form-input" type="text" required bind:value=fields.title />
         </label>
         <div class="form-field">
             <label class="form-label" for="task-category">
                 {t!(i18n, task_page.category_label)}
             </label>
-            <CategorySelect id="task-category" value=category categories />
+            <CategorySelect id="task-category" value=fields.category categories />
         </div>
-        <div class="form-field">
-            <label class="form-label" for="task-deadline">
-                {t!(i18n, task_page.deadline_label)}
+        <EffortField
+            name="estimate"
+            label=Signal::derive(move || t_string!(i18n, task_page.estimate_label).to_owned())
+            hours_label=Signal::derive(move || t_string!(i18n, task_page.estimate_hours_label).to_owned())
+            value=fields.estimate
+            touched=fields.estimate_touched
+            allow_none=true
+            hint=estimate_hint
+        />
+        {left_field}
+        <DeadlineField deadline=fields.deadline today />
+        <div class="form-field" class:is-problem=move || fields.start_after_deadline().is_some()>
+            <label class="form-label" for="task-start">
+                {t!(i18n, task_page.start_label)}
             </label>
             <div class="form-row">
-                <input class="form-input" id="task-deadline" type="date" bind:value=deadline />
-                <Show when=move || !deadline.get().is_empty()>
-                    <button type="button" class="action" on:click=move |_| deadline.set(String::new())>
-                        {t!(i18n, task_page.no_deadline)}
+                <input class="form-input" id="task-start" type="date" bind:value=fields.start />
+                <Show when=move || !fields.start.get().is_empty()>
+                    <button type="button" class="action" on:click=move |_| fields.start.set(String::new())>
+                        {t!(i18n, task_page.no_start)}
                     </button>
                 </Show>
             </div>
-            <span class="form-hint">{t!(i18n, task_page.deadline_hint)}</span>
+            <span class="form-hint">{t!(i18n, task_page.start_hint)}</span>
+            {start_problem}
         </div>
     }
-}
-
-/// A date input's value as a hard deadline.
-fn parse_deadline(value: &str) -> Option<Deadline> {
-    value
-        .parse::<Date>()
-        .ok()
-        .map(|date| Deadline::Hard { date })
 }

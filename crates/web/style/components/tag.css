@@ -1,0 +1,7 @@
+/* The unestimated marker (T3): a dashed box, never a colour. */
+@layer components {
+  .tag {
+    display: inline-block; padding: 0 6px; border: 1px dashed var(--ink-2); font-size: var(--text-xs); font-weight: 500; line-height: 18px;
+    color: var(--ink-2); vertical-align: 1px; white-space: nowrap; font-style: normal;
+  }
+}

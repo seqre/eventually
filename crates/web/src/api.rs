@@ -4,8 +4,8 @@
 //! ended; logging in itself is the exception.
 
 use eventually_api::{
-    Category, DeleteCategoryQuery, LoginRequest, NewCategory, NewTask, Problem, Task,
-    TaskStateFilter, UpdateCategory, UpdateProfile, UpdateTask, User,
+    Category, CheckIn, DeleteCategoryQuery, LoginRequest, NewCategory, NewCheckIn, NewTask,
+    Problem, QuickAdd, Task, TaskStateFilter, UpdateCategory, UpdateProfile, UpdateTask, User,
 };
 use gloo_net::http::{Request, Response};
 use leptos::prelude::window;
@@ -98,6 +98,11 @@ pub(crate) async fn create_task(task: &NewTask) -> ApiResult<Task> {
     json(send(Request::post("/api/v1/tasks").json(task), true).await?).await
 }
 
+/// What a line of quick-add text means, without creating anything (A5).
+pub(crate) async fn parse_task(text: &QuickAdd) -> ApiResult<NewTask> {
+    json(send(Request::post("/api/v1/tasks/parse").json(text), true).await?).await
+}
+
 pub(crate) async fn update_task(id: i64, update: &UpdateTask) -> ApiResult<Task> {
     let url = format!("/api/v1/tasks/{id}");
     json(send(Request::patch(&url).json(update), true).await?).await
@@ -117,6 +122,24 @@ pub(crate) async fn complete_task(id: i64) -> ApiResult<Task> {
 pub(crate) async fn reject_task(id: i64) -> ApiResult<Task> {
     let url = format!("/api/v1/tasks/{id}/reject");
     json(send(Request::post(&url).build(), true).await?).await
+}
+
+/// A task's check-ins, newest first.
+pub(crate) async fn check_ins(task_id: i64) -> ApiResult<Vec<CheckIn>> {
+    get(&format!("/api/v1/tasks/{task_id}/check-ins")).await
+}
+
+/// Logs work on a task (T5).
+pub(crate) async fn check_in(task_id: i64, check_in: &NewCheckIn) -> ApiResult<CheckIn> {
+    let url = format!("/api/v1/tasks/{task_id}/check-ins");
+    json(send(Request::post(&url).json(check_in), true).await?).await
+}
+
+/// Undoes a task's latest check-in.
+pub(crate) async fn undo_check_in(task_id: i64, id: i64) -> ApiResult<()> {
+    let url = format!("/api/v1/tasks/{task_id}/check-ins/{id}");
+    send(Request::delete(&url).build(), true).await?;
+    Ok(())
 }
 
 async fn get<T: DeserializeOwned>(url: &str) -> ApiResult<T> {
@@ -186,6 +209,7 @@ mod tests {
     fn query_values_match_the_api() {
         assert_eq!(query_value(&TaskStateFilter::Closed), "closed");
         assert_eq!(query_value(&TaskStateFilter::All), "all");
+        assert_eq!(query_value(&TaskStateFilter::Upcoming), "upcoming");
         assert_eq!(query_value(&TaskDisposal::Move), "move");
         assert_eq!(query_value(&TaskDisposal::Delete), "delete");
     }

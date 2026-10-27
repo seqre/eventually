@@ -1,14 +1,15 @@
-use eventually_api::TaskStateFilter;
+use eventually_api::{Task, TaskStateFilter};
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
 
 use crate::api;
-use crate::components::{PageHead, QuickAdd, ServerError, TaskList};
+use crate::components::{ListView, PageHead, QuickAdd, ServerError, TaskList};
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
 use crate::state::{category_name, use_app};
 use crate::tree;
+use crate::words;
 
 /// The Inbox, at `/`.
 #[component]
@@ -25,8 +26,8 @@ pub(crate) fn CategoryPage() -> impl IntoView {
     view! { <CategoryView id /> }
 }
 
-/// The open or closed tasks of one category, with a field to add more. `?show=closed` shows the
-/// closed ones.
+/// The tasks of one category, with a field to add more. `?show=closed` shows the closed ones and
+/// `?show=upcoming` the ones that haven't started yet (T8).
 #[component]
 fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     let i18n = use_i18n();
@@ -35,26 +36,34 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     let navigate = use_navigate();
     let location = use_location();
 
-    let closed = Signal::derive(move || query.read().get("show").as_deref() == Some("closed"));
+    let view_kind = Signal::derive(move || match query.read().get("show").as_deref() {
+        Some("closed") => ListView::Closed,
+        Some("upcoming") => ListView::Upcoming,
+        _ => ListView::Open,
+    });
     let category = Memo::new(move |_| id.get().and_then(|id| app.category(id)));
     Effect::new(move || app.current_category.set(id.get()));
     on_cleanup(move || app.current_category.set(None));
 
-    let tasks = LocalResource::new(move || {
+    let fetch = move |state: TaskStateFilter| {
         app.track_tasks();
         let id = id.get();
-        let state = if closed.get() {
-            TaskStateFilter::Closed
-        } else {
-            TaskStateFilter::Open
-        };
         async move {
             match id {
                 Some(id) => api::category_tasks(id, state).await.map(Some),
                 None => Ok(None),
             }
         }
+    };
+    let tasks = LocalResource::new(move || {
+        fetch(match view_kind.get() {
+            ListView::Open => TaskStateFilter::Open,
+            ListView::Upcoming => TaskStateFilter::Upcoming,
+            ListView::Closed => TaskStateFilter::Closed,
+        })
     });
+    // only counted, for the link under the open tasks
+    let upcoming = LocalResource::new(move || fetch(TaskStateFilter::Upcoming));
     let task_list = Signal::derive(move || {
         tasks
             .get()
@@ -62,6 +71,13 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             .flatten()
             .unwrap_or_default()
     });
+    let upcoming_count = move || {
+        upcoming
+            .get()
+            .and_then(Result::ok)
+            .flatten()
+            .map_or(0, |tasks| tasks.len())
+    };
 
     let name = Signal::derive(move || {
         category
@@ -76,29 +92,44 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
         Some(t!(i18n, category_page.inside, <b> = <b />, parent = path))
     };
     let count = move || {
-        let count = tasks.get().and_then(Result::ok).flatten()?.len();
+        let tasks = tasks.get().and_then(Result::ok).flatten()?;
+        let count = tasks.len();
         let is_inbox = category.get().is_some_and(|c| c.is_inbox);
-        Some(match (closed.get(), count) {
-            (true, 0) => t!(i18n, category_page.none_closed).into_any(),
-            (true, _) => t!(i18n, category_page.closed_count, count = move || count).into_any(),
-            (false, 0) if is_inbox => t!(i18n, category_page.inbox_empty, <b> = <b />).into_any(),
-            (false, 0) => t!(i18n, category_page.empty, <b> = <b />).into_any(),
-            (false, _) => t!(i18n, category_page.open_count, count = move || count).into_any(),
+        Some(match (view_kind.get(), count) {
+            (ListView::Closed, 0) => t!(i18n, category_page.none_closed).into_any(),
+            (ListView::Closed, _) => {
+                t!(i18n, category_page.closed_count, count = move || count).into_any()
+            }
+            (ListView::Upcoming, 0) => t!(i18n, category_page.none_upcoming).into_any(),
+            (ListView::Upcoming, _) => {
+                t!(i18n, category_page.upcoming_count, count = move || count).into_any()
+            }
+            (ListView::Open, 0) if is_inbox => {
+                t!(i18n, category_page.inbox_empty, <b> = <b />).into_any()
+            }
+            (ListView::Open, 0) => t!(i18n, category_page.empty, <b> = <b />).into_any(),
+            (ListView::Open, _) => view! {
+                {t!(i18n, category_page.open_count, count = move || count)}
+                <WorkLeft tasks />
+            }
+            .into_any(),
         })
     };
     let unreachable = move || matches!(tasks.get(), Some(Err(error)) if error.status == 0);
 
-    let show = move |show_closed: bool| {
+    let url = move |show: ListView| {
+        let path = location.pathname.get();
+        match show {
+            ListView::Open => path,
+            ListView::Upcoming => format!("{path}?show=upcoming"),
+            ListView::Closed => format!("{path}?show=closed"),
+        }
+    };
+    let show = move |show: ListView| {
         let navigate = navigate.clone();
         move |_| {
-            let path = location.pathname.get_untracked();
-            let url = if show_closed {
-                format!("{path}?show=closed")
-            } else {
-                path
-            };
             navigate(
-                &url,
+                &url(show),
                 NavigateOptions {
                     replace: true,
                     scroll: false,
@@ -119,6 +150,33 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             </a>
         })
     };
+    // under the list: the way to the tasks that haven't started, and back
+    let more = move || match view_kind.get() {
+        ListView::Open => {
+            let count = upcoming_count();
+            (count > 0).then(|| {
+                view! {
+                    <p class="task-list-more">
+                        <a class="action" href=url(ListView::Upcoming)>
+                            {t!(i18n, category_page.upcoming_link, count)}
+                        </a>
+                    </p>
+                }
+                .into_any()
+            })
+        }
+        ListView::Upcoming => Some(
+            view! {
+                <p class="task-list-more">
+                    <a class="action" href=url(ListView::Open)>
+                        {t!(i18n, category_page.back_to_open)}
+                    </a>
+                </p>
+            }
+            .into_any(),
+        ),
+        ListView::Closed => None,
+    };
 
     // a category that doesn't exist, once the categories are loaded
     let missing = move || {
@@ -138,28 +196,52 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
                     <button
                         type="button"
                         class="filters-button"
-                        aria-pressed=move || (!closed.get()).to_string()
-                        on:click=show(false)
+                        aria-pressed=move || (view_kind.get() == ListView::Open).to_string()
+                        on:click=show(ListView::Open)
                     >
                         {t!(i18n, category_page.open)}
                     </button>
+                    // only while it's on screen; the way in is the link under the open tasks
+                    <Show when=move || view_kind.get() == ListView::Upcoming>
+                        <button type="button" class="filters-button" aria-pressed="true">
+                            {t!(i18n, category_page.upcoming)}
+                        </button>
+                    </Show>
                     <button
                         type="button"
                         class="filters-button"
-                        aria-pressed=move || closed.get().to_string()
-                        on:click=show(true)
+                        aria-pressed=move || (view_kind.get() == ListView::Closed).to_string()
+                        on:click=show(ListView::Closed)
                     >
                         {t!(i18n, category_page.closed)}
                     </button>
                 </div>
                 {edit_link}
             </div>
-            <Show when=move || !closed.get()>
+            <Show when=move || view_kind.get() != ListView::Closed>
                 <div class="category-add">
                     <QuickAdd category=id label=add_label />
                 </div>
             </Show>
-            <TaskList tasks=task_list closed />
+            <TaskList tasks=task_list view=view_kind />
+            {more}
         </Show>
     }
+}
+
+/// How much work the open tasks add up to, and how many have no estimate to add (T3).
+#[component]
+fn WorkLeft(tasks: Vec<Task>) -> impl IntoView {
+    let i18n = use_i18n();
+    let left: f64 = tasks.iter().filter_map(|task| task.remaining_effort).sum();
+    let estimated = tasks.iter().any(|task| task.effort.is_some());
+    let unestimated = tasks.iter().filter(|task| task.effort.is_none()).count();
+    let left = estimated.then(|| {
+        let left = words::rounded(i18n, left);
+        view! { " " {t!(i18n, category_page.left_sum, left)} }
+    });
+    let unestimated = (unestimated > 0).then(|| {
+        view! { " " {t!(i18n, category_page.unestimated, count = move || unestimated)} }
+    });
+    view! { {left} {unestimated} }
 }

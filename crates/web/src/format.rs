@@ -11,17 +11,84 @@ pub(crate) fn date(date: Date, today: Date, locale: &str) -> String {
     if date.year() != today.year() {
         options.push(("year", "numeric"));
     }
-    // noon, so the date is the same in every time zone the browser could be in
-    let noon = js_sys::Date::new_with_year_month_day_hr_min(
+    noon(date)
+        .to_locale_date_string(locale, &object(&options))
+        .as_string()
+        .unwrap_or_default()
+}
+
+/// A date without its weekday, such as "16 Nov"; with the year when it isn't `today`'s.
+pub(crate) fn short_date(date: Date, today: Date, locale: &str) -> String {
+    let mut options = vec![("day", "numeric"), ("month", "short")];
+    if date.year() != today.year() {
+        options.push(("year", "numeric"));
+    }
+    noon(date)
+        .to_locale_date_string(locale, &object(&options))
+        .as_string()
+        .unwrap_or_default()
+}
+
+/// A month by its name, such as "December"; with the year when it isn't `today`'s.
+pub(crate) fn month(date: Date, today: Date, locale: &str) -> String {
+    let mut options = vec![("month", "long")];
+    if date.year() != today.year() {
+        options.push(("year", "numeric"));
+    }
+    noon(date)
+        .to_locale_date_string(locale, &object(&options))
+        .as_string()
+        .unwrap_or_default()
+}
+
+/// A few days in a row, such as "29–31 Oct", in the locale's way of writing ranges.
+pub(crate) fn day_range(first: Date, last: Date, today: Date, locale: &str) -> String {
+    let mut options = vec![("day", "numeric"), ("month", "short")];
+    if last.year() != today.year() {
+        options.push(("year", "numeric"));
+    }
+    let range = Intl::DateTimeFormat::new(&Array::of1(&locale.into()), &object(&options));
+    Reflect::get(&range, &"formatRange".into())
+        .ok()
+        .and_then(|function| function.dyn_into::<Function>().ok())
+        .and_then(|function| function.call2(&range, &noon(first), &noon(last)).ok())
+        .and_then(|text| text.as_string())
+        .unwrap_or_else(|| {
+            format!(
+                "{} – {}",
+                short_date(first, today, locale),
+                short_date(last, today, locale)
+            )
+        })
+}
+
+/// The time of day of `timestamp` in `time_zone`, such as "18:10".
+pub(crate) fn time(timestamp: Timestamp, time_zone: &str, locale: &str) -> String {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "milliseconds since 1970 fit in an f64"
+    )]
+    let instant = js_sys::Date::new(&JsValue::from_f64(timestamp.as_millisecond() as f64));
+    let options = [
+        ("timeZone", time_zone),
+        ("hour", "numeric"),
+        ("minute", "2-digit"),
+    ];
+    instant
+        .to_locale_time_string_with_options(locale, &object(&options))
+        .as_string()
+        .unwrap_or_default()
+}
+
+/// Noon of `date`, so the date is the same in every time zone the browser could be in.
+fn noon(date: Date) -> js_sys::Date {
+    js_sys::Date::new_with_year_month_day_hr_min(
         u32::try_from(date.year()).unwrap_or_default(),
         i32::from(date.month()) - 1,
         i32::from(date.day()),
         12,
         0,
-    );
-    noon.to_locale_date_string(locale, &object(&options))
-        .as_string()
-        .unwrap_or_default()
+    )
 }
 
 /// The date of `timestamp` in `time_zone`.

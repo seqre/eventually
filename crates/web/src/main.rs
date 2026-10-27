@@ -9,10 +9,13 @@
 
 mod api;
 mod components;
+mod deadline;
+mod effort;
 mod format;
 mod pages;
 mod state;
 mod tree;
+mod words;
 
 #[allow(
     clippy::all,

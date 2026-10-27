@@ -1,0 +1,14 @@
+/* "Worked on it", then how long as one tap, then what it did with Undo (T5). */
+@layer components {
+  .check-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); }
+  .check-in-question { color: var(--ink-2); margin-right: var(--gap-1); }
+  .check-in-other {
+    display: inline-flex; align-items: center; gap: 6px;
+    & input { width: 5.5em; height: 36px; padding: 0 8px; border: 1px solid var(--rule); background: var(--paper-raised); text-align: right; font-weight: 600; }
+    & input:focus { border-color: var(--ink); outline: none; }
+    & input[aria-invalid="true"] { border-color: var(--ink); border-style: dashed; }
+  }
+  .check-in .action.is-quiet { font-weight: 400; color: var(--ink-2); text-decoration-style: dotted; }
+  .check-in-invalid { flex-basis: 100%; color: var(--ink); font-size: var(--text-s); }
+  .check-in-logged { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); & b { font-weight: 650; } }
+}

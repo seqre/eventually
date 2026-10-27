@@ -1,6 +1,9 @@
 //! Components shared by pages. Each has its own stylesheet in `style/components/`.
 
 mod category_select;
+pub(crate) mod check_in;
+mod deadline_field;
+mod effort_field;
 mod icon;
 mod messages;
 mod page_head;
@@ -9,9 +12,11 @@ mod shell;
 mod task_list;
 
 pub(crate) use category_select::CategorySelect;
+pub(crate) use deadline_field::DeadlineField;
+pub(crate) use effort_field::EffortField;
 pub(crate) use icon::{Icon, IconName};
 pub(crate) use messages::{ErrorLine, ServerError};
 pub(crate) use page_head::PageHead;
 pub(crate) use quick_add::QuickAdd;
 pub(crate) use shell::Shell;
-pub(crate) use task_list::TaskList;
+pub(crate) use task_list::{ListView, TaskList};
