@@ -18,6 +18,8 @@ services:
       # used only on the first start, to create the admin account
       EVENTUALLY_ADMIN_USERNAME: ${EVENTUALLY_ADMIN_USERNAME:-}
       EVENTUALLY_ADMIN_PASSWORD: ${EVENTUALLY_ADMIN_PASSWORD:-}
+      # an http:// address here lets browsers keep the login without HTTPS, e.g. on a home network
+      EVENTUALLY_PUBLIC_URL: ${EVENTUALLY_PUBLIC_URL:-}
     restart: unless-stopped
 
 volumes:

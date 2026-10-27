@@ -10,7 +10,7 @@ use std::time::Duration;
 use cot::config::{
     AuthBackendConfig, DatabaseConfig, MiddlewareConfig, ProjectConfig, SessionMiddlewareConfig,
     SessionStoreConfig, SessionStoreTypeConfig, SqliteConfig, SqliteJournalMode, SqliteSynchronous,
-    StaticFilesConfig,
+    SqliteTransactionBehavior, StaticFilesConfig,
 };
 
 /// Loads the config with the given name (Cot's `--config` option).
@@ -34,17 +34,19 @@ fn test() -> ProjectConfig {
         .register_panic_hook(false)
         .auth_backend(AuthBackendConfig::Database)
         .database(DatabaseConfig::builder().url("sqlite::memory:").build())
-        .middlewares(middlewares())
+        .middlewares(middlewares(true))
         .build()
 }
 
 /// Users and sessions are stored in the database (docs/STACK.md 2.6). The session cookie keeps
-/// Cot's defaults: `HttpOnly`, `Secure` and `SameSite=Strict`, which together with a JSON-only API
-/// is what protects against cross-site requests.
-fn middlewares() -> MiddlewareConfig {
+/// Cot's defaults, `HttpOnly` and `SameSite=Strict`, which together with a JSON-only API is what
+/// protects against cross-site requests. It is `Secure` unless the server is reached over plain
+/// HTTP, since browsers drop secure cookies there (except on `localhost`).
+fn middlewares(secure_cookie: bool) -> MiddlewareConfig {
     MiddlewareConfig::builder()
         .session(
             SessionMiddlewareConfig::builder()
+                .secure(secure_cookie)
                 .store(
                     SessionStoreConfig::builder()
                         .store_type(SessionStoreTypeConfig::Database)
@@ -56,11 +58,13 @@ fn middlewares() -> MiddlewareConfig {
 }
 
 /// WAL lets the nightly backup and other background jobs read while requests write; `normal`
-/// sync is safe with it (docs/STACK.md 2.2).
+/// sync is safe with it (docs/STACK.md 2.2). Transactions take the write lock when they begin,
+/// so one that reads and then writes waits for a concurrent one instead of failing.
 fn sqlite() -> SqliteConfig {
     SqliteConfig::builder()
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Normal)
+        .transaction_behavior(SqliteTransactionBehavior::Immediate)
         .build()
 }
 
@@ -68,11 +72,22 @@ fn sqlite() -> SqliteConfig {
 ///
 /// - `EVENTUALLY_DATA_DIR`: directory of the database (default `/data`)
 /// - `EVENTUALLY_SECRET_KEY`: key for signing cookies (required)
+/// - `EVENTUALLY_PUBLIC_URL`: the address people open, such as `https://tasks.example.com`; an
+///   `http://` address turns off the `Secure` flag of the session cookie
 fn from_env(var: impl Fn(&str) -> Option<String>) -> cot::Result<ProjectConfig> {
     let data_dir = PathBuf::from(var("EVENTUALLY_DATA_DIR").unwrap_or_else(|| "/data".to_owned()));
     let secret_key = var("EVENTUALLY_SECRET_KEY")
         .filter(|key| !key.is_empty())
         .ok_or(ConfigError::MissingVar("EVENTUALLY_SECRET_KEY"))?;
+
+    let secure_cookie = match var("EVENTUALLY_PUBLIC_URL").filter(|url| !url.is_empty()) {
+        None => true,
+        Some(url) => match url.split_once("://") {
+            Some((scheme, _)) if scheme.eq_ignore_ascii_case("https") => true,
+            Some((scheme, _)) if scheme.eq_ignore_ascii_case("http") => false,
+            _ => return Err(ConfigError::NotHttpUrl("EVENTUALLY_PUBLIC_URL").into()),
+        },
+    };
 
     let database = data_dir.join("eventually.sqlite3");
     let database = database
@@ -89,7 +104,7 @@ fn from_env(var: impl Fn(&str) -> Option<String>) -> cot::Result<ProjectConfig> 
                 .sqlite(sqlite())
                 .build(),
         )
-        .middlewares(middlewares())
+        .middlewares(middlewares(secure_cookie))
         .static_files(
             StaticFilesConfig::builder()
                 .cache_timeout(Duration::from_hours(24))
@@ -136,6 +151,8 @@ fn from_file(name: &str) -> cot::Result<ProjectConfig> {
 enum ConfigError {
     #[error("the environment variable `{0}` must be set")]
     MissingVar(&'static str),
+    #[error("the environment variable `{0}` must be an http:// or https:// address")]
+    NotHttpUrl(&'static str),
     #[error("the environment variable `{0}` must be valid UTF-8")]
     NotUtf8(&'static str),
     #[error("could not read the config file `{path}`")]
@@ -183,10 +200,37 @@ mod tests {
             config.database.sqlite.journal_mode,
             Some(SqliteJournalMode::Wal)
         );
+        assert_eq!(
+            config.database.sqlite.transaction_behavior,
+            Some(SqliteTransactionBehavior::Immediate)
+        );
         assert_eq!(config.auth_backend, AuthBackendConfig::Database);
         assert_eq!(
             config.middlewares.session.store.store_type,
             SessionStoreTypeConfig::Database
+        );
+        assert!(config.middlewares.session.secure);
+    }
+
+    #[test]
+    fn plain_http_public_url_drops_the_secure_cookie_flag() {
+        let secure = |url: &str| {
+            from_env(vars(&[
+                ("EVENTUALLY_SECRET_KEY", "s3cret"),
+                ("EVENTUALLY_PUBLIC_URL", url),
+            ]))
+            .map(|config| config.middlewares.session.secure)
+        };
+
+        assert!(secure("https://tasks.example.com").unwrap());
+        assert!(secure("").unwrap());
+        assert!(!secure("http://192.168.1.10:8000").unwrap());
+        assert!(!secure("HTTP://tasks.lan").unwrap());
+
+        let error = secure("tasks.lan").unwrap_err();
+        assert!(
+            error.to_string().contains("EVENTUALLY_PUBLIC_URL"),
+            "{error}"
         );
     }
 

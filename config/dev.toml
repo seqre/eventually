@@ -6,6 +6,7 @@ secret_key = "dev-secret-key-not-for-production"
 url = "sqlite://eventually.sqlite3?mode=rwc"
 sqlite.journal_mode = "wal"
 sqlite.synchronous = "normal"
+sqlite.transaction_behavior = "immediate"
 
 [auth_backend]
 type = "database"
