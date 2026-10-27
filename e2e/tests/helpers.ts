@@ -45,3 +45,16 @@ export async function openCategory(page: Page, name: string) {
 export async function selectTask(page: Page, title: string) {
   await page.getByRole("radio", { name: `Select ${title}` }).check();
 }
+
+/** Next week's Monday, as `YYYY-MM-DD`, for a soft "next week" deadline. */
+export function nextMonday(): string {
+  const date = new Date();
+  date.setDate(date.getDate() + ((8 - date.getDay()) % 7 || 7));
+  return date.toLocaleDateString("sv-SE");
+}
+
+/** The first day of next month, as `YYYY-MM-DD`, for a start date that hasn't come yet. */
+export function firstOfNextMonth(): string {
+  const date = new Date();
+  return new Date(date.getFullYear(), date.getMonth() + 1, 1).toLocaleDateString("sv-SE");
+}

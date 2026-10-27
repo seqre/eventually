@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { createUser, logIn, openCategories, openCategory, selectTask } from "./helpers";
+import { createUser, firstOfNextMonth, logIn, nextMonday, openCategories, openCategory, selectTask } from "./helpers";
 
 // M1b: the M1a scenario, in the browser only. The user creates "University → Course X", adds
 // tasks with and without a deadline, completes one, rejects one and sees both as closed, edits
@@ -57,7 +57,8 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
       await expect(page.getByRole("heading", { level: 1, name: "Add a task" })).toBeVisible();
       await expect(page.getByLabel("Category")).toHaveValue(/\d+/);
       await page.getByLabel("Title").fill("Write the essay");
-      await page.getByLabel("Hard deadline").fill("2026-12-04");
+      await page.getByRole("radio", { name: "Date" }).check();
+      await page.getByLabel("Deadline date").fill("2026-12-04");
       await page.getByRole("button", { name: "Add task" }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Course X" })).toBeVisible();
     } else {
@@ -70,7 +71,8 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     await selectTask(page, "Problem set 4");
     await page.getByRole("link", { name: "Edit Problem set 4" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
-    await page.getByLabel("Hard deadline").fill("2026-11-02");
+    await page.getByRole("radio", { name: "Date" }).check();
+    await page.getByLabel("Deadline date").fill("2026-11-02");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Course X" })).toBeVisible();
     const row = page.getByRole("listitem").filter({ hasText: "Problem set 4" });
@@ -144,14 +146,23 @@ test("screenshots for review", async ({ page, request }, testInfo) => {
     await request.post("/api/v1/categories", { data: { name: "Numerical Methods", parent_id: university.id } })
   ).json();
   await request.post("/api/v1/categories", { data: { name: "House" } });
-  for (const [title, date] of [
-    ["Problem set 4", "2026-10-27"],
-    ["Revise for the midterm", "2026-11-13"],
-    ["Read chapter 3", null],
+  const ids: Record<string, number> = {};
+  for (const [title, deadline, effort] of [
+    ["Problem set 4", { type: "hard", date: "2026-10-27" }, 3],
+    ["Essay on error analysis", { type: "soft", window: "week", start: nextMonday() }, 10],
+    ["Revise for the midterm", { type: "hard", date: "2026-11-13" }, null],
+    ["Read chapter 3", null, 0.25],
   ] as const) {
-    await request.post("/api/v1/tasks", {
-      data: { title, category_id: course.id, deadline: date && { type: "hard", date } },
+    const task = await request.post("/api/v1/tasks", {
+      data: { title, category_id: course.id, deadline, effort },
     });
+    ids[title] = (await task.json()).id;
+  }
+  await request.post("/api/v1/tasks", {
+    data: { title: "Start the final project", category_id: course.id, start_date: firstOfNextMonth(), effort: 40 },
+  });
+  for (const duration of [1, 1]) {
+    await request.post(`/api/v1/tasks/${ids["Essay on error analysis"]}/check-ins`, { data: { duration } });
   }
 
   const shoot = async (name: string) => {
@@ -164,8 +175,21 @@ test("screenshots for review", async ({ page, request }, testInfo) => {
   await shoot("login");
   await logIn(page, username, `/categories/${course.id}`);
   await expect(page.getByRole("heading", { level: 1, name: "Numerical Methods" })).toBeVisible();
-  await selectTask(page, "Problem set 4");
+  await selectTask(page, "Essay on error analysis");
   await shoot("category");
+  await page.getByRole("button", { name: "Worked on it" }).click();
+  await shoot("check-in");
+  await page.getByPlaceholder("Add a task to Numerical Methods…").fill("Problem set 5 ~3h next week");
+  await expect(page.getByText("Enter adds it")).toBeVisible();
+  await shoot("quick-add");
+  await page.getByRole("link", { name: "Not started yet (1)" }).click();
+  await expect(page.getByText("1 task that starts later.")).toBeVisible();
+  await selectTask(page, "Start the final project");
+  await shoot("upcoming");
+  await page.goto(`/tasks/${ids["Essay on error analysis"]}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
+  await expect(page.getByText("2 times, 2 h")).toBeVisible();
+  await shoot("task");
   await openCategories(page);
   await shoot("categories");
   await page.goto(`/categories/${university.id}/edit`);
