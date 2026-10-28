@@ -249,7 +249,7 @@ These apply from the first milestone on, because adding them later means reworki
 - Admin pages for inviting users, managing accounts and setting the ranking weights (S2, P5).
 - Accepting an invitation and setting up an account (S2).
 - Sharing settings for a category: members, roles, ownership handover and leaving (S4, S5, S7).
-- Assignee picker, and an Up for grabs page with one-click claiming (S6, P11).
+- Assignee picker, `@name` in quick add, and an Up for grabs page with one-click claiming (S6, P11, A5).
 
 **Done when:** the admin invites a second user from the admin page, that user sets up their account, and the same scenario as in M8a works in the browser.
 

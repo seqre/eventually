@@ -171,7 +171,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **A2.** **Every action available in the UI is also possible through the API.** No feature exists only in the UI. This includes personal settings (free time, safety margin, Quick wins, notifications), sharing, and reading Next up, Whenever, Up for grabs and Quick wins together with their ranking explanations.
 - **A3.** The API offers webhooks/events.
 - **A4.** There is no separate mobile app. The web app is mobile-friendly and installable as a **PWA**, with fast capture and push notifications on the phone.
-- **A5.** Tasks can be quick-added with natural-language parsing, where `#name` picks the category, e.g. "vacuum every mon #house ~30min".
+- **A5.** Tasks can be quick-added with natural-language parsing, where `#name` picks the category and `@name` assigns the task to a member of a shared category, e.g. "vacuum every mon #house @ben ~30min".
 
 ---
 
