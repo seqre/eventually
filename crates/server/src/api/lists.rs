@@ -16,8 +16,9 @@ use crate::accounts;
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
 use crate::models::{Profile, RankingWeights};
-use crate::ranking::{self, Arranged, Ranker};
+use crate::ranking::{self, Arranged};
 use crate::tree::Tree;
+use crate::viewer::Viewer;
 
 /// Returns the ranking weights of the server.
 pub(super) async fn weights(auth: Auth, db: Database) -> cot::Result<Json<api::RankingWeights>> {
@@ -148,7 +149,8 @@ async fn arranged(
 ) -> cot::Result<Arranged> {
     let user_id = user_id(auth)?;
     let (_, profile) = accounts::get(db, user_id).await?;
-    let today = accounts::today(&profile, clock);
+    let viewer = Viewer::load(db, user_id, clock).await?;
+    let today = viewer.today();
     let available = query
         .available
         .map(|hours| {
@@ -179,7 +181,6 @@ async fn arranged(
         });
         tree.is_open(id) && started && fits_in && fits(&profile, tree, id)
     };
-    let ranker = Ranker::load(db, today, user_id).await?;
     let tree = ranking::tree_order(&categories);
-    Ok(ranking::arrange(&trees, include, &tree, &ranker))
+    Ok(ranking::arrange(&trees, include, &tree, &viewer))
 }

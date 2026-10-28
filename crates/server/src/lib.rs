@@ -14,6 +14,7 @@ mod project;
 pub mod queries;
 mod ranking;
 mod tree;
+mod viewer;
 mod web;
 
 pub use project::EventuallyProject;

@@ -9,10 +9,12 @@ use eventually_api as api;
 use eventually_core::deadline::Deadline;
 use eventually_core::effort::{Effort, SubTask, hours_from_minutes};
 use eventually_core::order::Order;
+use jiff::Timestamp;
 
 use crate::access::foreign_key_id;
 use crate::api::tasks::{deadline, deadline_view, effort};
 use crate::models::{Category, CheckIn, Task};
+use crate::queries::CheckIns;
 
 /// The tasks of one category, with what is needed to tell their effort, time spent, section
 /// and rank.
@@ -21,18 +23,18 @@ pub(crate) struct Tree {
     tasks: HashMap<i64, Task>,
     /// The IDs of each task's sub-tasks, and of the top-level tasks under `None`, oldest first.
     children: HashMap<Option<i64>, Vec<i64>>,
-    /// The time spent in minutes on each task itself, without its sub-tasks; a task that isn't
-    /// here has none.
-    own_time: HashMap<i64, i64>,
-    /// The tasks whose time spent is known, with their sub-tasks; `None` when it is known for
+    /// The check-ins on each task itself, without its sub-tasks'; a task that isn't here has
+    /// none.
+    check_ins: HashMap<i64, CheckIns>,
+    /// The tasks whose check-ins are known, with their sub-tasks; `None` when they are known for
     /// all of them.
     timed: Option<HashSet<i64>>,
 }
 
 impl Tree {
-    /// The tree of these tasks of one category, with the time spent on each of them (T5): the
-    /// tasks without check-ins can be left out.
-    pub(crate) fn new(tasks: Vec<Task>, own_time: HashMap<i64, i64>) -> Self {
+    /// The tree of these tasks of one category, with the check-ins on each of them (T5): the
+    /// tasks without any can be left out.
+    pub(crate) fn new(tasks: Vec<Task>, check_ins: HashMap<i64, CheckIns>) -> Self {
         let mut children: HashMap<Option<i64>, Vec<i64>> = HashMap::new();
         let tasks: HashMap<i64, Task> = tasks
             .into_iter()
@@ -50,7 +52,7 @@ impl Tree {
         Self {
             tasks,
             children,
-            own_time,
+            check_ins,
             timed: None,
         }
     }
@@ -65,19 +67,20 @@ impl Tree {
         let subtree = tree.subtree(id);
         for &task_id in &subtree {
             let key = ForeignKey::<Task>::PrimaryKey(Auto::fixed(task_id));
-            let minutes: i64 = query!(CheckIn, $task == key)
-                .all(&mut db)
-                .await?
-                .iter()
-                .filter_map(|check_in| check_in.minutes)
-                .sum();
-            tree.own_time.insert(task_id, minutes);
+            let check_ins = query!(CheckIn, $task == key).all(&mut db).await?;
+            if let Some(last) = check_ins.iter().map(|check_in| check_in.at).max() {
+                let minutes = check_ins
+                    .iter()
+                    .filter_map(|check_in| check_in.minutes)
+                    .sum();
+                tree.check_ins.insert(task_id, CheckIns { minutes, last });
+            }
         }
         tree.timed = Some(subtree.into_iter().collect());
         Ok(tree)
     }
 
-    /// The tree of a category, with no time spent loaded: for telling sections and ranks only.
+    /// The tree of a category, with no check-ins loaded: for telling sections and ranks only.
     pub(crate) async fn of_category<DB: DatabaseBackend>(
         db: DB,
         category: &ForeignKey<Category>,
@@ -154,12 +157,31 @@ impl Tree {
             self.timed.as_ref().is_none_or(|timed| timed.contains(&id)),
             "the time spent on task {id} wasn't loaded"
         );
-        self.own_time.get(&id).copied().unwrap_or(0)
+        self.check_ins
+            .get(&id)
+            .map_or(0, |check_ins| check_ins.minutes)
             + self
                 .children(Some(id))
                 .iter()
                 .map(|&child| self.time_spent(child))
                 .sum::<i64>()
+    }
+
+    /// When the task last moved (F5): its latest check-in or one of its sub-tasks', or when it
+    /// was created if that was later.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the check-ins on the task weren't loaded.
+    pub(crate) fn last_moved(&self, id: i64) -> Timestamp {
+        assert!(
+            self.timed.as_ref().is_none_or(|timed| timed.contains(&id)),
+            "the check-ins on task {id} weren't loaded"
+        );
+        self.subtree(id)
+            .into_iter()
+            .filter_map(|id| self.check_ins.get(&id).map(|check_ins| check_ins.last))
+            .fold(self.task(id).created, Timestamp::max)
     }
 
     /// Whether the task is open and ranked by a deadline: its own, or an open sub-task's at any
@@ -244,6 +266,7 @@ impl Tree {
             parent_id,
             deadline: deadline.map(deadline_view),
             due: deadline.map(Deadline::due),
+            effective_due: None,
             start_date: task.start_date,
             effort: effort.estimate().map(hours_from_minutes),
             remaining_effort: effort.remaining().map(hours_from_minutes),
@@ -255,6 +278,7 @@ impl Tree {
             section,
             rank,
             why: None,
+            pacing: None,
             created: task.created,
             closed: task.completed.or(task.rejected),
         }

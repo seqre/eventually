@@ -10,6 +10,7 @@ use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, LimitedString, Model,
 use cot::json::Json;
 use cot::request::extractors::{Path, State, UrlQuery};
 use eventually_api as api;
+use eventually_core::Clock;
 use eventually_core::deadline::{Deadline, SoftWindow};
 use eventually_core::effort::{Effort, hours_from_minutes, minutes_from_hours};
 use eventually_core::order::Placement;
@@ -24,13 +25,27 @@ use crate::accounts;
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
 use crate::models::{Category, Task};
-use crate::ranking::{self, Ranker};
+use crate::ranking;
 use crate::tree::{self, Tree};
+use crate::viewer::Viewer;
 
 /// The API representation of a task, with its effort and time spent rolled up from its
 /// sub-tasks and its rank among its siblings (T6, O1).
 pub(crate) async fn load_view<DB: DatabaseBackend>(db: DB, task: &Task) -> cot::Result<api::Task> {
     Ok(Tree::around(db, task).await?.view(id_of(task)))
+}
+
+/// The task as the user `user_id` sees it, with their effective deadline and pacing (M8, F4):
+/// what a response about a single task sends.
+pub(crate) async fn personal_view<DB: DatabaseBackend>(
+    mut db: DB,
+    user_id: i64,
+    clock: &dyn Clock,
+    task: &Task,
+) -> cot::Result<api::Task> {
+    let viewer = Viewer::load(&mut db, user_id, clock).await?;
+    let tree = Tree::around(&mut db, task).await?;
+    Ok(viewer.view(&tree, id_of(task)))
 }
 
 fn id_of(task: &Task) -> i64 {
@@ -74,9 +89,9 @@ pub(super) async fn list(
     UrlQuery(query): UrlQuery<api::TaskListQuery>,
 ) -> cot::Result<Json<Vec<api::Task>>> {
     let user_id = user_id(&auth)?;
-    let category = access::category(&db, user_id, category_id).await?;
-    let (_, profile) = accounts::get(&db, user_id).await?;
-    let today = accounts::today(&profile, clock.as_ref());
+    access::category(&db, user_id, category_id).await?;
+    let viewer = Viewer::load(&db, user_id, clock.as_ref()).await?;
+    let today = viewer.today();
     let categories = categories::owned(&db, user_id).await?;
     let ids = if query.subtree {
         categories::subtree(&categories, category_id)
@@ -85,13 +100,11 @@ pub(super) async fn list(
     };
 
     let trees = ranking::trees(&db, &ids).await?;
-    // a private category ranks by its owner's free time (P3)
-    let ranker = Ranker::load(&db, today, foreign_key_id(&category.owner)).await?;
     let arranged = ranking::arrange(
         &trees,
         |tree, id| in_state(query.state, tree, id, today),
         &ranking::tree_order(&categories),
-        &ranker,
+        &viewer,
     );
     Ok(Json(arranged.into_list()))
 }
@@ -107,18 +120,17 @@ pub(super) async fn sub_tasks(
     UrlQuery(query): UrlQuery<api::SubTaskListQuery>,
 ) -> cot::Result<Json<Vec<api::Task>>> {
     let user_id = user_id(&auth)?;
-    let (task, category) = access::task(&db, user_id, task_id).await?;
-    let (_, profile) = accounts::get(&db, user_id).await?;
-    let today = accounts::today(&profile, clock.as_ref());
+    let (task, _) = access::task(&db, user_id, task_id).await?;
+    let viewer = Viewer::load(&db, user_id, clock.as_ref()).await?;
+    let today = viewer.today();
 
     let trees = ranking::trees(&db, &[foreign_key_id(&task.category)]).await?;
     let below: HashSet<i64> = trees[0].subtree(task_id).into_iter().skip(1).collect();
-    let ranker = Ranker::load(&db, today, foreign_key_id(&category.owner)).await?;
     let arranged = ranking::arrange(
         &trees,
         |tree, id| below.contains(&id) && in_state(query.state, tree, id, today),
         &[],
-        &ranker,
+        &viewer,
     );
     Ok(Json(arranged.into_list()))
 }
@@ -127,10 +139,14 @@ pub(super) async fn sub_tasks(
 pub(super) async fn get(
     auth: Auth,
     db: Database,
+    State(clock): ClockState,
     Path(task_id): Path<i64>,
 ) -> cot::Result<Json<api::Task>> {
-    let (task, _) = access::task(&db, user_id(&auth)?, task_id).await?;
-    Ok(Json(load_view(&db, &task).await?))
+    let user_id = user_id(&auth)?;
+    let (task, _) = access::task(&db, user_id, task_id).await?;
+    Ok(Json(
+        personal_view(&db, user_id, clock.as_ref(), &task).await?,
+    ))
 }
 
 /// Creates a task, in the Inbox unless a category is given (C2), or as a sub-task of an open task
@@ -191,6 +207,7 @@ pub(super) async fn create(
         Change::created("task.created", "task", view.id, &view),
     )
     .await?;
+    let view = personal_view(&mut transaction, user_id, clock.as_ref(), &task).await?;
     transaction.commit().await?;
 
     Ok(Created(view))
@@ -286,6 +303,7 @@ pub(super) async fn update(
         )
         .await?;
     }
+    let after = personal_view(&mut transaction, user_id, clock.as_ref(), &task).await?;
     transaction.commit().await?;
 
     Ok(Json(after))
@@ -348,7 +366,15 @@ pub(super) async fn complete(
     UrlQuery(query): UrlQuery<api::SubTasksQuery>,
 ) -> cot::Result<Json<api::Task>> {
     let closing = Closing::Complete;
-    close(&db, user_id(&auth)?, clock.now(), task_id, closing, query).await
+    close(
+        &db,
+        user_id(&auth)?,
+        clock.as_ref(),
+        task_id,
+        closing,
+        query,
+    )
+    .await
 }
 
 /// Rejects an open task: it won't be done, but it keeps its history (K1). A task with open
@@ -361,7 +387,15 @@ pub(super) async fn reject(
     UrlQuery(query): UrlQuery<api::SubTasksQuery>,
 ) -> cot::Result<Json<api::Task>> {
     let closing = Closing::Reject;
-    close(&db, user_id(&auth)?, clock.now(), task_id, closing, query).await
+    close(
+        &db,
+        user_id(&auth)?,
+        clock.as_ref(),
+        task_id,
+        closing,
+        query,
+    )
+    .await
 }
 
 /// Deletes a task (K6). A task with sub-tasks can be deleted only together with them.
@@ -493,11 +527,12 @@ enum Closing {
 async fn close(
     db: &Database,
     user_id: i64,
-    now: Timestamp,
+    clock: &dyn Clock,
     task_id: i64,
     closing: Closing,
     query: api::SubTasksQuery,
 ) -> cot::Result<Json<api::Task>> {
+    let now = clock.now();
     let mut transaction = db.begin().await?;
     let (task, _) = access::task(&mut transaction, user_id, task_id).await?;
     let before = Tree::around(&mut transaction, &task).await?;
@@ -548,9 +583,10 @@ async fn close(
         )
         .await?;
     }
+    let viewer = Viewer::load(&mut transaction, user_id, clock).await?;
     transaction.commit().await?;
 
-    Ok(Json(after.view(task_id)))
+    Ok(Json(viewer.view(&after, task_id)))
 }
 
 /// Deletes a task with its sub-tasks at any depth and records it, as part of a larger change.
@@ -692,7 +728,8 @@ pub(super) async fn place(
         _ => Some(rest.place(current, Placement::First)),
     };
     if position == task.position {
-        return Ok(Json(before));
+        let viewer = Viewer::load(&mut transaction, user_id, clock.as_ref()).await?;
+        return Ok(Json(viewer.view(&tree, task_id)));
     }
 
     task.position = position;
@@ -708,6 +745,7 @@ pub(super) async fn place(
         Change::updated("task.placed", "task", task_id, &before, &after),
     )
     .await?;
+    let after = personal_view(&mut transaction, user_id, clock.as_ref(), &task).await?;
     transaction.commit().await?;
 
     Ok(Json(after))

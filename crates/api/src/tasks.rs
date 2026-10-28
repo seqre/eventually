@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::{Update, Why};
+use crate::{Pacing, Update, Why};
 
 /// A task.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -26,6 +26,15 @@ pub struct Task {
         schemars(with = "Option<String>", extend("format" = "date"))
     )]
     pub due: Option<Date>,
+    /// The day that counts as the deadline for the reader, after their safety margin (M2, M7):
+    /// the same as `due` when their margin doesn't apply or rounds to 0 days. Never before
+    /// today, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,
+    /// and in the history of changes.
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(with = "Option<String>", extend("format" = "date"))
+    )]
+    pub effective_due: Option<Date>,
     /// The earliest day the task can be worked on (T8).
     #[cfg_attr(
         feature = "schemars",
@@ -63,6 +72,9 @@ pub struct Task {
     pub rank: Option<u32>,
     /// Why the task is where it is in the list it came in (P6); `null` outside lists.
     pub why: Option<Why>,
+    /// How the task is paced for the reader (F4, F5): for an open task with a deadline of its
+    /// own and an estimate; `null` otherwise, and in the history of changes.
+    pub pacing: Option<Pacing>,
     /// When the task was created.
     #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
     pub created: Timestamp,

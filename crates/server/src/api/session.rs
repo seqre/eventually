@@ -14,6 +14,7 @@ use super::{ClockState, user_id};
 use crate::accounts;
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
+use crate::models::Profile;
 
 /// The longest token name Cot stores.
 const MAX_TOKEN_NAME_LENGTH: usize = 255;
@@ -85,6 +86,9 @@ pub(super) async fn update_me(
             }
         };
     }
+    if let Some(limits) = request.pacing_limits {
+        set_pacing_limits(&mut profile, limits)?;
+    }
     profile.update(&mut transaction).await?;
 
     let after = accounts::view(&user, &profile);
@@ -99,6 +103,23 @@ pub(super) async fn update_me(
     }
     transaction.commit().await?;
     Ok(Json(after))
+}
+
+/// Sets the user's limits for pacing nudges (F5).
+fn set_pacing_limits(profile: &mut Profile, limits: api::PacingLimits) -> Result<(), ApiError> {
+    if !(1..=100).contains(&limits.tight_percent) {
+        return Err(ApiError::invalid(
+            "the tight limit is a percentage of the free time, from 1 to 100",
+        ));
+    }
+    if limits.stalled_days == 0 {
+        return Err(ApiError::invalid("a task can stall after 1 day or more"));
+    }
+    profile.pacing_tight_percent = i64::from(limits.tight_percent);
+    profile.stalled_minutes = minutes_from_hours(limits.stalled_effort)
+        .ok_or_else(|| ApiError::invalid("the stalled effort is given in hours, from 0"))?;
+    profile.stalled_days = i64::from(limits.stalled_days);
+    Ok(())
 }
 
 /// Lists the logged-in user's API tokens.

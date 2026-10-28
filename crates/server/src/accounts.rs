@@ -5,6 +5,7 @@ use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, LimitedString, Model,
 use eventually_api as api;
 use eventually_core::Clock;
 use eventually_core::effort::hours_from_minutes;
+use eventually_core::pacing::Limits;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -69,6 +70,10 @@ pub(crate) async fn create(
         is_admin: account.is_admin,
         quick_wins: false,
         quick_win_limit: 30,
+        margin_soft_deadlines: false,
+        pacing_tight_percent: 80,
+        stalled_minutes: 480,
+        stalled_days: 7,
     };
     profile.insert(&mut transaction).await?;
     let mut inbox = Category {
@@ -128,8 +133,7 @@ pub(crate) async fn get<DB: DatabaseBackend>(
 
 /// Today's date in the user's time zone (S8).
 pub(crate) fn today(profile: &Profile, clock: &dyn Clock) -> Date {
-    let tz = TimeZone::get(profile.time_zone.as_str()).unwrap_or(TimeZone::UTC);
-    eventually_core::today(clock, &tz)
+    eventually_core::today(clock, &time_zone_of(profile))
 }
 
 /// The API representation of a user.
@@ -141,7 +145,26 @@ pub(crate) fn view(user: &DatabaseUser, profile: &Profile) -> api::User {
         is_admin: profile.is_admin,
         quick_wins: profile.quick_wins,
         quick_win_limit: hours_from_minutes(profile.quick_win_limit),
+        pacing_limits: api::PacingLimits {
+            tight_percent: u32::try_from(profile.pacing_tight_percent).unwrap_or(80),
+            stalled_effort: hours_from_minutes(profile.stalled_minutes),
+            stalled_days: u32::try_from(profile.stalled_days).unwrap_or(7),
+        },
     }
+}
+
+/// The user's limits for pacing nudges (F5).
+pub(crate) fn pacing_limits(profile: &Profile) -> Limits {
+    Limits {
+        tight_percent: u32::try_from(profile.pacing_tight_percent).unwrap_or(80),
+        stalled_effort: profile.stalled_minutes,
+        stalled_days: profile.stalled_days,
+    }
+}
+
+/// The user's time zone (S8).
+pub(crate) fn time_zone_of(profile: &Profile) -> TimeZone {
+    TimeZone::get(profile.time_zone.as_str()).unwrap_or(TimeZone::UTC)
 }
 
 /// Checks that `name` is a known IANA time zone.

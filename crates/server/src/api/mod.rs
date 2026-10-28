@@ -5,6 +5,7 @@ mod check_ins;
 pub(crate) mod error;
 mod free_time;
 mod lists;
+mod pacing;
 mod responses;
 mod session;
 pub(crate) mod tasks;
@@ -46,6 +47,11 @@ impl App for ApiApp {
                 "/v1/me/free-time",
                 api_get(free_time::get).put(free_time::put),
             ),
+            Route::with_api_handler(
+                "/v1/me/margin",
+                api_get(pacing::margin).put(pacing::set_margin),
+            ),
+            Route::with_api_handler("/v1/me/pacing", api_get(pacing::summary)),
             Route::with_api_handler(
                 "/v1/ranking-weights",
                 api_get(lists::weights).put(lists::set_weights),

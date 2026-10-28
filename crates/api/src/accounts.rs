@@ -3,6 +3,8 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::PacingLimits;
+
 /// Request of `POST /api/v1/session`: logs in with a username and password.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -30,6 +32,8 @@ pub struct User {
     /// The longest original estimate a quick win can have, in hours; 0.5 unless the user
     /// changed it (P12).
     pub quick_win_limit: f64,
+    /// The user's limits for pacing nudges (F5).
+    pub pacing_limits: PacingLimits,
 }
 
 /// Request of `POST /api/v1/users`: the admin creates an account (S2).
@@ -58,6 +62,9 @@ pub struct UpdateProfile {
     /// New limit for quick wins, in hours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quick_win_limit: Option<f64>,
+    /// New limits for pacing nudges, all three at once (F5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pacing_limits: Option<PacingLimits>,
 }
 
 /// Request of `POST /api/v1/tokens`: creates a personal API token.

@@ -32,6 +32,46 @@ pub(crate) struct Profile {
     /// The longest original estimate a quick win can have, in minutes (P12).
     #[model(default = 30)]
     pub(crate) quick_win_limit: i64,
+    /// Whether the safety margin applies to soft deadlines too (M6).
+    #[model(default = false)]
+    pub(crate) margin_soft_deadlines: bool,
+    /// The percentage of the free time from which the hours needed count as tight (F5).
+    #[model(default = 80)]
+    pub(crate) pacing_tight_percent: i64,
+    /// The least remaining effort, in minutes, that makes a task big enough to stall (F5).
+    #[model(default = 480)]
+    pub(crate) stalled_minutes: i64,
+    /// How many days without anything logged make a big task stalled (F5).
+    #[model(default = 7)]
+    pub(crate) stalled_days: i64,
+}
+
+/// A row of a user's safety margin table (M2). A user without any has no margin (M3).
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct MarginRange {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    /// The least remaining effort the row is for, in minutes.
+    pub(crate) from_minutes: i64,
+    /// The percentage of the remaining effort; 0 for no margin.
+    pub(crate) percent: i64,
+}
+
+/// A user's safety margin turned off or back on for a category and its sub-categories (M5). It
+/// is the user's setting, not the category's (M1): a user has at most one per category.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct MarginCategory {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) category: ForeignKey<Category>,
+    pub(crate) applies: bool,
 }
 
 /// A user's usual free time per day (F1). A user without one hasn't set their free time.

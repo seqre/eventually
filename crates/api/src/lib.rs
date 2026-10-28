@@ -5,6 +5,7 @@
 
 mod accounts;
 mod categories;
+mod pacing;
 mod problem;
 mod ranking;
 mod tasks;
@@ -18,6 +19,10 @@ pub use crate::accounts::{
 };
 pub use crate::categories::{
     Category, DeleteCategoryQuery, NewCategory, TaskDisposal, UpdateCategory,
+};
+pub use crate::pacing::{
+    Margin, MarginCategory, MarginRange, Pacing, PacingLimits, PacingStatus, PacingSummary,
+    PacingWarning, Stretch,
 };
 pub use crate::problem::Problem;
 pub use crate::ranking::{

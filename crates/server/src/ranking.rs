@@ -8,16 +8,15 @@ use std::collections::{HashMap, HashSet};
 use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, Model, query};
 use eventually_api as api;
-use eventually_core::deadline::Deadline;
 use eventually_core::effort::hours_from_minutes;
 use eventually_core::free_time::{FreeTime, Override, Week};
-use eventually_core::ranking::{self, Capacity, DeadlineTask, Placed, Urgency, Weights};
-use jiff::civil::Date;
+use eventually_core::ranking::{self, Placed, Urgency, Weights};
 
 use crate::access::foreign_key_id;
 use crate::models::{Category, FreeTimeOverride, FreeTimeWeek, RankingWeights, Task};
 use crate::queries;
 use crate::tree::Tree;
+use crate::viewer::Viewer;
 
 /// The ranking weights of the server, or the defaults while the admin hasn't set any (P5).
 pub(crate) async fn weights<DB: DatabaseBackend>(db: DB) -> cot::Result<Weights> {
@@ -83,71 +82,6 @@ pub(crate) fn week_kind(week: Week) -> &'static str {
     }
 }
 
-/// What a list's rankings are computed with: the reader's today, the free time pressure is
-/// measured against, and the server's weights.
-#[derive(Debug)]
-pub(crate) struct Ranker {
-    today: Date,
-    free_time: Option<FreeTime>,
-    weights: Weights,
-}
-
-impl Ranker {
-    /// Loads what ranking needs, for a reader whose today is `today`, with the free time of
-    /// `free_time_of`: the reader in Next up, the owner in a private category (P3, P10).
-    pub(crate) async fn load<DB: DatabaseBackend>(
-        mut db: DB,
-        today: Date,
-        free_time_of: i64,
-    ) -> cot::Result<Self> {
-        Ok(Self {
-            today,
-            free_time: free_time(&mut db, free_time_of).await?,
-            weights: weights(&mut db).await?,
-        })
-    }
-
-    /// Why a task with this deadline, start date and remaining effort ranks where it does.
-    fn deadline(
-        &self,
-        deadline: Deadline,
-        start: Option<Date>,
-        remaining: Option<i64>,
-    ) -> ranking::Why {
-        let capacity = self
-            .free_time
-            .as_ref()
-            .map_or(Capacity::Calendar, Capacity::FreeTime);
-        let task = DeadlineTask {
-            due: deadline.due(),
-            hard: matches!(deadline, Deadline::Hard(_)),
-            start,
-            remaining,
-            // dependencies aren't scheduled yet (docs/MILESTONES.md)
-            unblocks: 0,
-        };
-        ranking::Why::of(task, self.today, capacity, self.weights)
-    }
-
-    /// Why a task ranked by a deadline ranks where it does: by its own deadline or an open
-    /// sub-task's, whichever ranks it higher (T6), with the ID of that sub-task.
-    fn most_pressing(&self, tree: &Tree, id: i64) -> (ranking::Why, Option<i64>) {
-        tree.deadlines(id)
-            .into_iter()
-            .map(|(task_id, deadline)| {
-                let why = self.deadline(
-                    deadline,
-                    tree.task(task_id).start_date,
-                    tree.effort(task_id).remaining(),
-                );
-                (why, (task_id != id).then_some(task_id))
-            })
-            // the task's own deadline comes first, so it wins a tie
-            .min_by(|(a, _), (b, _)| a.cmp_rank(b))
-            .expect("a task ranked by a deadline has one")
-    }
-}
-
 /// A list's tasks, arranged.
 #[derive(Debug, Default)]
 pub(crate) struct Arranged {
@@ -171,14 +105,14 @@ impl Arranged {
     }
 }
 
-/// The trees of tasks of these categories, with the time spent on each task.
+/// The trees of tasks of these categories, with the check-ins on each task.
 pub(crate) async fn trees(db: &Database, category_ids: &[i64]) -> cot::Result<Vec<Tree>> {
     let mut trees = Vec::with_capacity(category_ids.len());
     for &category_id in category_ids {
         let key = ForeignKey::<Category>::PrimaryKey(Auto::fixed(category_id));
         let tasks = query!(Task, $category == key).all(db).await?;
-        let time_spent = queries::time_spent_in_category(db, category_id).await?;
-        trees.push(Tree::new(tasks, time_spent));
+        let check_ins = queries::check_ins_in_category(db, category_id).await?;
+        trees.push(Tree::new(tasks, check_ins));
     }
     Ok(trees)
 }
@@ -240,7 +174,7 @@ pub(crate) fn arrange(
     trees: &[Tree],
     include: impl Fn(&Tree, i64) -> bool,
     tree: &[i64],
-    ranker: &Ranker,
+    viewer: &Viewer,
 ) -> Arranged {
     let place_in_tree: HashMap<i64, usize> = tree
         .iter()
@@ -261,7 +195,7 @@ pub(crate) fn arrange(
             included
                 .iter()
                 .filter(|id| !open.contains(id))
-                .map(|&id| tree.view(id)),
+                .map(|&id| viewer.view(tree, id)),
         );
         let Some(&any) = open.iter().next() else {
             continue;
@@ -284,7 +218,7 @@ pub(crate) fn arrange(
         roots.sort_unstable();
         let mut list = Vec::new();
         for root in roots {
-            let group = group(tree, root, &open, category, ranker);
+            let group = group(tree, root, &open, category, viewer);
             match group.1 {
                 Placing::Deadline(..) => deadline.push(group),
                 Placing::Undated(placed) => list.push((group.0, placed)),
@@ -311,11 +245,11 @@ pub(crate) fn arrange(
 
 /// The open task `id` followed by its open sub-tasks in `open`, each followed by theirs, with
 /// why each is where it is.
-fn group(tree: &Tree, id: i64, open: &HashSet<i64>, category: usize, ranker: &Ranker) -> Group {
+fn group(tree: &Tree, id: i64, open: &HashSet<i64>, category: usize, viewer: &Viewer) -> Group {
     let task = tree.task(id);
-    let mut view = tree.view(id);
+    let mut view = viewer.view(tree, id);
     let placing = if tree.is_dated(id) {
-        let (why, sub_task_id) = ranker.most_pressing(tree, id);
+        let (why, sub_task_id) = viewer.most_pressing(tree, id);
         Placing::Deadline(why, sub_task_id)
     } else {
         Placing::Undated(Placed {
@@ -330,7 +264,7 @@ fn group(tree: &Tree, id: i64, open: &HashSet<i64>, category: usize, ranker: &Ra
         .children(Some(id))
         .iter()
         .filter(|child| open.contains(child))
-        .map(|&child| group(tree, child, open, category, ranker))
+        .map(|&child| group(tree, child, open, category, viewer))
         .collect();
     children.sort_by(in_list_order);
     let mut rows = vec![view];

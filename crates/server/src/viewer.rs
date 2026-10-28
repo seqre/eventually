@@ -1,0 +1,267 @@
+//! What a reader's own view of tasks is computed with (P10, M7): their today, their free time,
+//! the server's ranking weights, their safety margin and their pacing limits. Rankings,
+//! effective deadlines and pacing are computed when a task is read, for the user reading it, and
+//! never stored on the task (ground rules in docs/MILESTONES.md).
+
+use std::collections::HashMap;
+
+use cot::auth::db::DatabaseUser;
+use cot::db::{Auto, DatabaseBackend, ForeignKey, query};
+use eventually_api as api;
+use eventually_core::Clock;
+use eventually_core::deadline::Deadline;
+use eventually_core::effort::hours_from_minutes;
+use eventually_core::free_time::{FreeTime, days_between};
+use eventually_core::margin::{self, Margin, Range};
+use eventually_core::pacing::{self, Limits, Pacing, Status};
+use eventually_core::ranking::{self, Capacity, DeadlineTask, Weights};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+
+use crate::access::foreign_key_id;
+use crate::accounts;
+use crate::api::categories;
+use crate::api::tasks::deadline;
+use crate::models::{MarginCategory, MarginRange};
+use crate::ranking::{free_time, weights};
+use crate::tree::Tree;
+
+/// A user's safety margin settings (M2, M5, M6).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct MarginSettings {
+    /// The margin table.
+    pub(crate) margin: Margin,
+    /// Whether it applies to soft deadlines too.
+    pub(crate) soft_deadlines: bool,
+    /// The categories it is turned off or back on for, with whether it applies there.
+    pub(crate) categories: Vec<(i64, bool)>,
+}
+
+/// Loads a user's safety margin settings; `soft_deadlines` is their profile's switch.
+pub(crate) async fn margin_settings<DB: DatabaseBackend>(
+    mut db: DB,
+    user_id: i64,
+    soft_deadlines: bool,
+) -> cot::Result<MarginSettings> {
+    let user = ForeignKey::<DatabaseUser>::PrimaryKey(Auto::fixed(user_id));
+    let ranges = query!(MarginRange, $user == user)
+        .all(&mut db)
+        .await?
+        .into_iter()
+        .map(|stored| Range {
+            from: stored.from_minutes,
+            percent: u32::try_from(stored.percent).unwrap_or(0),
+        })
+        .collect();
+    let user = ForeignKey::<DatabaseUser>::PrimaryKey(Auto::fixed(user_id));
+    let mut switches: Vec<(i64, bool)> = query!(MarginCategory, $user == user)
+        .all(&mut db)
+        .await?
+        .into_iter()
+        .map(|stored| (foreign_key_id(&stored.category), stored.applies))
+        .collect();
+    switches.sort_unstable();
+    Ok(MarginSettings {
+        margin: Margin::new(ranges).map_err(cot::Error::internal)?,
+        soft_deadlines,
+        categories: switches,
+    })
+}
+
+/// What a reader's view of tasks is computed with.
+#[derive(Debug)]
+pub(crate) struct Viewer {
+    today: Date,
+    time_zone: TimeZone,
+    /// The reader's free time: deadline pressure is measured against it, since until sharing
+    /// comes in M8 every category a reader sees is their own (P3), and their margin and pacing
+    /// count through it (M2, F4).
+    free_time: Option<FreeTime>,
+    weights: Weights,
+    margin: Margin,
+    margin_soft_deadlines: bool,
+    /// Whether the margin applies in each of the reader's categories (M4, M5).
+    margin_in: HashMap<i64, bool>,
+    limits: Limits,
+}
+
+impl Viewer {
+    /// Loads what the views of the user `user_id` are computed with.
+    pub(crate) async fn load<DB: DatabaseBackend>(
+        mut db: DB,
+        user_id: i64,
+        clock: &dyn Clock,
+    ) -> cot::Result<Self> {
+        let (_, profile) = accounts::get(&mut db, user_id).await?;
+        let settings = margin_settings(&mut db, user_id, profile.margin_soft_deadlines).await?;
+        let categories = categories::owned(&mut db, user_id).await?;
+        let parents: HashMap<i64, Option<i64>> = categories
+            .iter()
+            .map(|category| {
+                let id = category.id.expect("stored categories have an ID");
+                (id, category.parent.as_ref().map(foreign_key_id))
+            })
+            .collect();
+        let switches: HashMap<i64, bool> = settings.categories.iter().copied().collect();
+        let margin_in = parents
+            .keys()
+            .map(|&id| {
+                let applies = margin::applies_in(
+                    id,
+                    |id| parents.get(&id).copied().flatten(),
+                    |id| switches.get(&id).copied(),
+                );
+                (id, applies)
+            })
+            .collect();
+        Ok(Self {
+            today: accounts::today(&profile, clock),
+            time_zone: accounts::time_zone_of(&profile),
+            free_time: free_time(&mut db, user_id).await?,
+            weights: weights(&mut db).await?,
+            margin: settings.margin,
+            margin_soft_deadlines: settings.soft_deadlines,
+            margin_in,
+            limits: accounts::pacing_limits(&profile),
+        })
+    }
+
+    /// The reader's today (S8).
+    pub(crate) fn today(&self) -> Date {
+        self.today
+    }
+
+    /// The reader's free time; `None` while they haven't set it.
+    pub(crate) fn free_time(&self) -> Option<&FreeTime> {
+        self.free_time.as_ref()
+    }
+
+    /// The reader's limits for pacing nudges.
+    pub(crate) fn limits(&self) -> Limits {
+        self.limits
+    }
+
+    /// The day that counts as the deadline for the reader of a task in `category_id` with this
+    /// deadline and remaining effort in minutes (M2, M4–M7): the due date moved earlier by their
+    /// margin where it applies. Without free time to count it through, or an estimate to take a
+    /// share of, there is no margin.
+    pub(crate) fn effective_due(
+        &self,
+        category_id: i64,
+        deadline: Deadline,
+        remaining: Option<i64>,
+    ) -> Date {
+        let due = deadline.due();
+        let applies = !self.margin.is_empty()
+            && (self.margin_soft_deadlines || matches!(deadline, Deadline::Hard(_)))
+            && self.margin_in.get(&category_id).copied().unwrap_or(true);
+        match (applies, remaining, &self.free_time) {
+            (true, Some(remaining), Some(free_time)) => self
+                .margin
+                .effective_due(remaining, due, self.today, free_time),
+            _ => due,
+        }
+    }
+
+    /// Why a task of the tree ranks where it does by the deadline of the task `id`, its own or
+    /// one of its sub-tasks', counting with the effective deadline (P1–P3, M7).
+    fn deadline(&self, tree: &Tree, id: i64, deadline: Deadline) -> ranking::Why {
+        let capacity = self
+            .free_time
+            .as_ref()
+            .map_or(Capacity::Calendar, Capacity::FreeTime);
+        let task = tree.task(id);
+        let remaining = tree.effort(id).remaining();
+        let task = DeadlineTask {
+            due: self.effective_due(foreign_key_id(&task.category), deadline, remaining),
+            hard: matches!(deadline, Deadline::Hard(_)),
+            start: task.start_date,
+            remaining,
+            // dependencies aren't scheduled yet (docs/MILESTONES.md)
+            unblocks: 0,
+        };
+        ranking::Why::of(task, self.today, capacity, self.weights)
+    }
+
+    /// Why a task ranked by a deadline ranks where it does: by its own deadline or an open
+    /// sub-task's, whichever ranks it higher (T6), with the ID of that sub-task.
+    pub(crate) fn most_pressing(&self, tree: &Tree, id: i64) -> (ranking::Why, Option<i64>) {
+        tree.deadlines(id)
+            .into_iter()
+            .map(|(task_id, deadline)| {
+                let why = self.deadline(tree, task_id, deadline);
+                (why, (task_id != id).then_some(task_id))
+            })
+            // the task's own deadline comes first, so it wins a tie
+            .min_by(|(a, _), (b, _)| a.cmp_rank(b))
+            .expect("a task ranked by a deadline has one")
+    }
+
+    /// The effective deadline of the task `id` of the tree, if it has a deadline of its own.
+    pub(crate) fn effective_due_of(&self, tree: &Tree, id: i64) -> Option<Date> {
+        let task = tree.task(id);
+        let deadline = deadline(task)?;
+        if !tree.is_open(id) {
+            return Some(deadline.due());
+        }
+        let category_id = foreign_key_id(&task.category);
+        Some(self.effective_due(category_id, deadline, tree.effort(id).remaining()))
+    }
+
+    /// How the task `id` of the tree is paced for the reader (F4, F5): for an open task with a
+    /// deadline of its own and an estimate.
+    pub(crate) fn pacing(&self, tree: &Tree, id: i64) -> Option<api::Pacing> {
+        if !tree.is_open(id) {
+            return None;
+        }
+        let due = self.effective_due_of(tree, id)?;
+        let remaining = tree.effort(id).remaining()?;
+        let task = tree.task(id);
+        let pacing = Pacing::of(
+            remaining,
+            task.start_date,
+            due,
+            self.today,
+            self.free_time.as_ref(),
+            self.limits,
+        );
+        let moved = tree.last_moved(id).to_zoned(self.time_zone.clone()).date();
+        let idle_days = days_between(moved, self.today).map_or(0, |days| days - 1);
+        let started = task.start_date.is_none_or(|start| start <= self.today);
+        let stalled = started && pacing::is_stalled(remaining, idle_days, self.limits);
+        Some(pacing_view(&pacing, idle_days, stalled))
+    }
+
+    /// The API representation of the task `id` of the tree, as the reader sees it: with its
+    /// effective deadline and pacing (M8, F4).
+    pub(crate) fn view(&self, tree: &Tree, id: i64) -> api::Task {
+        let mut view = tree.view(id);
+        view.effective_due = self.effective_due_of(tree, id);
+        view.pacing = self.pacing(tree, id);
+        view
+    }
+}
+
+/// The API representation of how a task is paced.
+fn pacing_view(pacing: &Pacing, idle_days: i64, stalled: bool) -> api::Pacing {
+    let days = |days: i64| u32::try_from(days.max(0)).unwrap_or(u32::MAX);
+    api::Pacing {
+        remaining: hours_from_minutes(pacing.remaining),
+        days_left: days(pacing.days_left),
+        needed_per_day: pacing.needed_per_day() / 60.0,
+        free: pacing.free.map(hours_from_minutes),
+        free_per_day: pacing.free_per_day().map(|minutes| minutes / 60.0),
+        status: pacing.status.map(status_view),
+        idle_days: days(idle_days),
+        stalled,
+    }
+}
+
+/// The API representation of a pacing status.
+pub(crate) fn status_view(status: Status) -> api::PacingStatus {
+    match status {
+        Status::OnTrack => api::PacingStatus::OnTrack,
+        Status::Tight => api::PacingStatus::Tight,
+        Status::Over => api::PacingStatus::Over,
+    }
+}

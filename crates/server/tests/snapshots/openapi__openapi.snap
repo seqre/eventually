@@ -1,5 +1,6 @@
 ---
 source: crates/server/tests/openapi.rs
+assertion_line: 20
 expression: spec
 ---
 {
@@ -149,6 +150,270 @@ expression: spec
         ],
         "type": "object"
       },
+      "MarginCategory": {
+        "description": "The margin turned off or back on for a category and its sub-categories (M5).",
+        "properties": {
+          "applies": {
+            "description": "Whether the margin applies in it.",
+            "type": "boolean"
+          },
+          "category_id": {
+            "description": "The category.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category_id",
+          "applies"
+        ],
+        "type": "object"
+      },
+      "MarginRange": {
+        "description": "A range of a margin table (M2).",
+        "properties": {
+          "from": {
+            "description": "The least remaining effort the range is for, in hours.",
+            "format": "double",
+            "type": "number"
+          },
+          "percent": {
+            "description": "The percentage of the remaining effort, from 0 for no margin to 100. It is turned into\ndays by counting back from the deadline through the user's free time for each day until\nit is covered, rounded to the nearest day.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "percent"
+        ],
+        "type": "object"
+      },
+      "Pacing": {
+        "description": "How a task with a deadline is paced (F4), counting with the reader's effective deadline and\nfree time.",
+        "properties": {
+          "days_left": {
+            "description": "Days from today, or the start date if it's later, through the effective deadline; 0 once\nit has passed.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "free": {
+            "description": "The free hours in those days; `null` while the user hasn't set their free time.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "free_per_day": {
+            "description": "The free hours a day in those days, on average; `null` without free time.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "idle_days": {
+            "description": "Days since anything was logged on the task or its sub-tasks, or since it was created.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "needed_per_day": {
+            "description": "The hours a day it needs: the remaining effort spread over the days left, or all of it\nwhen none are.",
+            "format": "double",
+            "type": "number"
+          },
+          "remaining": {
+            "description": "The remaining effort in hours, its sub-tasks' included.",
+            "format": "double",
+            "type": "number"
+          },
+          "stalled": {
+            "description": "Whether the task is big and hasn't moved for longer than the user's limits allow (F5).\nOnly tasks that have started can be stalled.",
+            "type": "boolean"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PacingStatus"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "How the hours needed compare with the free time; `null` without free time."
+          }
+        },
+        "required": [
+          "remaining",
+          "days_left",
+          "needed_per_day",
+          "idle_days",
+          "stalled"
+        ],
+        "type": "object"
+      },
+      "PacingLimits": {
+        "description": "The user's limits for pacing nudges (F5), part of their profile.",
+        "properties": {
+          "stalled_days": {
+            "description": "How many days without anything logged make a big task stalled: 7 unless the user\nchanged it, at least 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stalled_effort": {
+            "description": "The least remaining effort, in hours, that makes a task big enough to count as stalled: 8\nunless the user changed it.",
+            "format": "double",
+            "type": "number"
+          },
+          "tight_percent": {
+            "description": "The percentage of the free time from which the hours needed count as tight: 80 unless\nthe user changed it, from 1 to 100.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tight_percent",
+          "stalled_effort",
+          "stalled_days"
+        ],
+        "type": "object"
+      },
+      "PacingStatus": {
+        "description": "How the hours needed compare with the free time (F5).",
+        "oneOf": [
+          {
+            "description": "Below the user's tight limit.",
+            "enum": [
+              "on_track"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "At or above the tight limit, but below all of the free time.",
+            "enum": [
+              "tight"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "All of the free time or more, or the deadline has passed with effort left.",
+            "enum": [
+              "over"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "PacingWarning": {
+        "description": "Something pacing nudges the user about (F5). Notifications for them come later (M10).",
+        "oneOf": [
+          {
+            "description": "All tasks together need close to or more than the free time: the summary's tightest\nstretch is tight or over.",
+            "properties": {
+              "status": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PacingStatus"
+                  }
+                ],
+                "description": "Tight or over."
+              },
+              "type": {
+                "enum": [
+                  "overall"
+                ],
+                "type": "string"
+              },
+              "until": {
+                "description": "The stretch's last day.",
+                "format": "date",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "status",
+              "until"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A task on its own needs close to or more than the free time before its deadline. A\nsub-task is named only when the task it is part of isn't.",
+            "properties": {
+              "pacing": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Pacing"
+                  }
+                ],
+                "description": "How it is paced."
+              },
+              "task_id": {
+                "description": "The task.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "title": {
+                "description": "Its title.",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "task"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "task_id",
+              "title",
+              "pacing"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A big task that has started has had nothing logged for a while.",
+            "properties": {
+              "pacing": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Pacing"
+                  }
+                ],
+                "description": "How it is paced."
+              },
+              "task_id": {
+                "description": "The task.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "title": {
+                "description": "Its title.",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "stalled"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "task_id",
+              "title",
+              "pacing"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Section": {
         "description": "The sections of a category's list (C4). A list returns them in this order.",
         "oneOf": [
@@ -208,6 +473,72 @@ expression: spec
           }
         ]
       },
+      "Stretch": {
+        "description": "A stretch from today through a deadline, with everything due by then (F4).",
+        "properties": {
+          "days": {
+            "description": "The days in it, today included.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "free": {
+            "description": "The free hours in it; `null` while the user hasn't set their free time.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "free_per_day": {
+            "description": "The free hours a day in it, on average; `null` without free time.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "needed": {
+            "description": "The remaining hours of the tasks due by its last day, overdue ones included.",
+            "format": "double",
+            "type": "number"
+          },
+          "needed_per_day": {
+            "description": "The hours a day it needs.",
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PacingStatus"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "How the hours needed compare with the free time; `null` without free time."
+          },
+          "tasks": {
+            "description": "How many tasks are due by then.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "until": {
+            "description": "Its last day: an upcoming effective deadline, or today when only overdue tasks are due.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "days",
+          "needed",
+          "needed_per_day",
+          "tasks"
+        ],
+        "type": "object"
+      },
       "Task": {
         "description": "A task.",
         "properties": {
@@ -247,6 +578,12 @@ expression: spec
             "nullable": true,
             "type": "string"
           },
+          "effective_due": {
+            "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
           "effort": {
             "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
             "format": "double",
@@ -269,6 +606,20 @@ expression: spec
             "format": "double",
             "nullable": true,
             "type": "number"
+          },
+          "pacing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Pacing"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
           },
           "parent_id": {
             "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -1236,6 +1587,10 @@ expression: spec
                       "description": "Whether the user is the server admin, who creates the other accounts (S2).",
                       "type": "boolean"
                     },
+                    "pacing_limits": {
+                      "$ref": "#/components/schemas/PacingLimits",
+                      "description": "The user's limits for pacing nudges (F5)."
+                    },
                     "quick_win_limit": {
                       "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
                       "format": "double",
@@ -1260,7 +1615,8 @@ expression: spec
                     "time_zone",
                     "is_admin",
                     "quick_wins",
-                    "quick_win_limit"
+                    "quick_win_limit",
+                    "pacing_limits"
                   ],
                   "type": "object"
                 }
@@ -1277,6 +1633,17 @@ expression: spec
               "schema": {
                 "description": "Request of `PATCH /api/v1/me`: changes the user's own settings. Fields left out stay as they are.",
                 "properties": {
+                  "pacing_limits": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/PacingLimits"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "New limits for pacing nudges, all three at once (F5)."
+                  },
                   "quick_win_limit": {
                     "description": "New limit for quick wins, in hours.",
                     "format": "double",
@@ -1322,6 +1689,10 @@ expression: spec
                       "description": "Whether the user is the server admin, who creates the other accounts (S2).",
                       "type": "boolean"
                     },
+                    "pacing_limits": {
+                      "$ref": "#/components/schemas/PacingLimits",
+                      "description": "The user's limits for pacing nudges (F5)."
+                    },
                     "quick_win_limit": {
                       "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
                       "format": "double",
@@ -1346,7 +1717,8 @@ expression: spec
                     "time_zone",
                     "is_admin",
                     "quick_wins",
-                    "quick_win_limit"
+                    "quick_win_limit",
+                    "pacing_limits"
                   ],
                   "type": "object"
                 }
@@ -1454,6 +1826,165 @@ expression: spec
                       "description": "The usual free time in a week; `null` while the user hasn't set it. Without it, deadline\npressure compares remaining effort with the calendar days left (P3)."
                     }
                   },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/margin": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body of `GET` and `PUT /api/v1/me/margin`: the user's safety margin (M1–M6). There is none by\ndefault (M3). It counts only in the user's own rankings and pacing (M7).",
+                  "properties": {
+                    "categories": {
+                      "default": [],
+                      "description": "The categories the margin is turned off or back on for. Every other category takes its\nparent's, and a top-level category without one has it on (M4, M5).",
+                      "items": {
+                        "$ref": "#/components/schemas/MarginCategory"
+                      },
+                      "type": "array"
+                    },
+                    "ranges": {
+                      "default": [],
+                      "description": "Ranges of remaining effort, each from its `from` up to the next one's, and the share of\nthe remaining effort kept free before the deadline (M2). Below the first range there is\nno margin. Sorted by `from` in the response.",
+                      "items": {
+                        "$ref": "#/components/schemas/MarginRange"
+                      },
+                      "type": "array"
+                    },
+                    "soft_deadlines": {
+                      "default": false,
+                      "description": "Whether the margin applies to soft deadlines too; off unless turned on (M6).",
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `GET` and `PUT /api/v1/me/margin`: the user's safety margin (M1–M6). There is none by\ndefault (M3). It counts only in the user's own rankings and pacing (M7).",
+                "properties": {
+                  "categories": {
+                    "default": [],
+                    "description": "The categories the margin is turned off or back on for. Every other category takes its\nparent's, and a top-level category without one has it on (M4, M5).",
+                    "items": {
+                      "$ref": "#/components/schemas/MarginCategory"
+                    },
+                    "type": "array"
+                  },
+                  "ranges": {
+                    "default": [],
+                    "description": "Ranges of remaining effort, each from its `from` up to the next one's, and the share of\nthe remaining effort kept free before the deadline (M2). Below the first range there is\nno margin. Sorted by `from` in the response.",
+                    "items": {
+                      "$ref": "#/components/schemas/MarginRange"
+                    },
+                    "type": "array"
+                  },
+                  "soft_deadlines": {
+                    "default": false,
+                    "description": "Whether the margin applies to soft deadlines too; off unless turned on (M6).",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body of `GET` and `PUT /api/v1/me/margin`: the user's safety margin (M1–M6). There is none by\ndefault (M3). It counts only in the user's own rankings and pacing (M7).",
+                  "properties": {
+                    "categories": {
+                      "default": [],
+                      "description": "The categories the margin is turned off or back on for. Every other category takes its\nparent's, and a top-level category without one has it on (M4, M5).",
+                      "items": {
+                        "$ref": "#/components/schemas/MarginCategory"
+                      },
+                      "type": "array"
+                    },
+                    "ranges": {
+                      "default": [],
+                      "description": "Ranges of remaining effort, each from its `from` up to the next one's, and the share of\nthe remaining effort kept free before the deadline (M2). Below the first range there is\nno margin. Sorted by `from` in the response.",
+                      "items": {
+                        "$ref": "#/components/schemas/MarginRange"
+                      },
+                      "type": "array"
+                    },
+                    "soft_deadlines": {
+                      "default": false,
+                      "description": "Whether the margin applies to soft deadlines too; off unless turned on (M6).",
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/pacing": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/me/pacing`: how all of the user's tasks with a deadline are paced\ntogether, and what needs their attention (F4, F5).",
+                  "properties": {
+                    "tightest": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Stretch"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The stretch from today through an upcoming deadline that needs the largest share of the\nfree time in it, counting everything due by then; `null` when no open task with an\nestimate has a deadline. Without free time, the one that needs the most hours a day."
+                    },
+                    "unestimated": {
+                      "description": "How many open tasks with a deadline have no estimate, which pacing can't count.",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "warnings": {
+                      "description": "The nudges, most pressing first: all tasks together, then single tasks over and tight\nin the order of Next up, then stalled ones (F5).",
+                      "items": {
+                        "$ref": "#/components/schemas/PacingWarning"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "unestimated",
+                    "warnings"
+                  ],
                   "type": "object"
                 }
               }
@@ -1716,6 +2247,10 @@ expression: spec
                       "description": "Whether the user is the server admin, who creates the other accounts (S2).",
                       "type": "boolean"
                     },
+                    "pacing_limits": {
+                      "$ref": "#/components/schemas/PacingLimits",
+                      "description": "The user's limits for pacing nudges (F5)."
+                    },
                     "quick_win_limit": {
                       "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
                       "format": "double",
@@ -1740,7 +2275,8 @@ expression: spec
                     "time_zone",
                     "is_admin",
                     "quick_wins",
-                    "quick_win_limit"
+                    "quick_win_limit",
+                    "pacing_limits"
                   ],
                   "type": "object"
                 }
@@ -1865,6 +2401,14 @@ expression: spec
                         "null"
                       ]
                     },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "effort": {
                       "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
                       "format": "double",
@@ -1891,6 +2435,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -2177,6 +2732,14 @@ expression: spec
                         "null"
                       ]
                     },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "effort": {
                       "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
                       "format": "double",
@@ -2203,6 +2766,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -2425,6 +2999,14 @@ expression: spec
                         "null"
                       ]
                     },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "effort": {
                       "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
                       "format": "double",
@@ -2451,6 +3033,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -2756,6 +3349,14 @@ expression: spec
                         "null"
                       ]
                     },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "effort": {
                       "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
                       "format": "double",
@@ -2782,6 +3383,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -3030,6 +3642,14 @@ expression: spec
                         "null"
                       ]
                     },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "effort": {
                       "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
                       "format": "double",
@@ -3056,6 +3676,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -3220,6 +3851,14 @@ expression: spec
                         "null"
                       ]
                     },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "effort": {
                       "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
                       "format": "double",
@@ -3246,6 +3885,17 @@ expression: spec
                         "number",
                         "null"
                       ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -3530,6 +4180,10 @@ expression: spec
                       "description": "Whether the user is the server admin, who creates the other accounts (S2).",
                       "type": "boolean"
                     },
+                    "pacing_limits": {
+                      "$ref": "#/components/schemas/PacingLimits",
+                      "description": "The user's limits for pacing nudges (F5)."
+                    },
                     "quick_win_limit": {
                       "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
                       "format": "double",
@@ -3554,7 +4208,8 @@ expression: spec
                     "time_zone",
                     "is_admin",
                     "quick_wins",
-                    "quick_win_limit"
+                    "quick_win_limit",
+                    "pacing_limits"
                   ],
                   "type": "object"
                 }

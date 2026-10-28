@@ -4,12 +4,13 @@ mod common;
 
 use common::TestServer;
 use cot::StatusCode;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::json;
 
 const NOW: &str = "2026-10-28T10:00:00Z";
 
 #[cot::test]
-async fn time_spent_in_category_sums_check_ins_per_task() {
+async fn check_ins_in_category_add_up_per_task() {
     let mut server = TestServer::new(NOW).await;
     let mut bob = server.user("bob").await;
     let house = bob
@@ -38,6 +39,8 @@ async fn time_spent_in_category_sums_check_ins_per_task() {
             )
             .await;
         for duration in durations {
+            // a later check-in each time, so the latest is the last one
+            server.clock.advance(SignedDuration::from_mins(90));
             bob.ok(
                 &mut server,
                 "POST",
@@ -50,7 +53,7 @@ async fn time_spent_in_category_sums_check_ins_per_task() {
         ids.push(task["id"].as_i64().unwrap());
     }
 
-    let spent = eventually::queries::time_spent_in_category(
+    let spent = eventually::queries::check_ins_in_category(
         server.client.context().database(),
         house["id"].as_i64().unwrap(),
     )
@@ -58,6 +61,9 @@ async fn time_spent_in_category_sums_check_ins_per_task() {
     .unwrap();
 
     assert_eq!(spent.len(), 2, "{spent:?}");
-    assert_eq!(spent[&ids[0]], 120);
-    assert_eq!(spent[&ids[2]], 0);
+    assert_eq!(spent[&ids[0]].minutes, 120);
+    assert_eq!(spent[&ids[2]].minutes, 0);
+    // Paint's third check-in, 4.5 h after NOW
+    let latest = NOW.parse::<Timestamp>().unwrap() + SignedDuration::from_mins(270);
+    assert_eq!(spent[&ids[0]].last, latest);
 }

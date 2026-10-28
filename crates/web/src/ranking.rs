@@ -85,6 +85,7 @@ mod tests {
             parent_id: None,
             deadline: None,
             due: None,
+            effective_due: None,
             start_date: None,
             effort: None,
             remaining_effort: None,
@@ -96,6 +97,7 @@ mod tests {
             section: Some(Section::Ordered),
             rank: None,
             why: Some(why),
+            pacing: None,
             created: Timestamp::UNIX_EPOCH,
             closed: None,
         }
