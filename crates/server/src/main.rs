@@ -15,6 +15,12 @@ fn main() -> impl Project {
         .with_ansi(std::io::stdout().is_terminal())
         .init();
 
-    EventuallyProject::new(Arc::new(SystemClock))
-        .with_admin(AdminAccount::from_env(|key| std::env::var(key).ok()))
+    let admin = match AdminAccount::from_env(|key| std::env::var(key).ok()) {
+        Ok(admin) => admin,
+        Err(error) => {
+            tracing::error!("{error}");
+            std::process::exit(1);
+        }
+    };
+    EventuallyProject::new(Arc::new(SystemClock)).with_admin(admin)
 }

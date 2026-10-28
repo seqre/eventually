@@ -3,6 +3,10 @@
 //! The container is configured only through `EVENTUALLY_*` environment variables (A1), so the
 //! `production` config is built from them. `dev` and other names read `config/<name>.toml`. The
 //! first admin account comes from the environment with every config.
+//!
+//! The secrets can come from files instead, for Docker secrets and systemd credentials:
+//! `EVENTUALLY_SECRET_KEY_FILE` and `EVENTUALLY_ADMIN_PASSWORD_FILE` name a file that holds the
+//! value.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -71,14 +75,13 @@ fn sqlite() -> SqliteConfig {
 /// Production configuration from environment variables, read through `var`.
 ///
 /// - `EVENTUALLY_DATA_DIR`: directory of the database (default `/data`)
-/// - `EVENTUALLY_SECRET_KEY`: key for signing cookies (required)
+/// - `EVENTUALLY_SECRET_KEY`: key for signing cookies (required), or `EVENTUALLY_SECRET_KEY_FILE`
 /// - `EVENTUALLY_PUBLIC_URL`: the address people open, such as `https://tasks.example.com`; an
 ///   `http://` address turns off the `Secure` flag of the session cookie
 fn from_env(var: impl Fn(&str) -> Option<String>) -> cot::Result<ProjectConfig> {
     let data_dir = PathBuf::from(var("EVENTUALLY_DATA_DIR").unwrap_or_else(|| "/data".to_owned()));
-    let secret_key = var("EVENTUALLY_SECRET_KEY")
-        .filter(|key| !key.is_empty())
-        .ok_or(ConfigError::MissingVar("EVENTUALLY_SECRET_KEY"))?;
+    let secret_key = secret(&var, "EVENTUALLY_SECRET_KEY")?
+        .ok_or(ConfigError::MissingSecret("EVENTUALLY_SECRET_KEY"))?;
 
     let secure_cookie = match var("EVENTUALLY_PUBLIC_URL").filter(|url| !url.is_empty()) {
         None => true,
@@ -113,6 +116,28 @@ fn from_env(var: impl Fn(&str) -> Option<String>) -> cot::Result<ProjectConfig> 
         .build())
 }
 
+/// The secret in the variable `key`, or else in the file the variable `<key>_FILE` names. A
+/// trailing line break in the file isn't part of the secret.
+fn secret(
+    var: &impl Fn(&str) -> Option<String>,
+    key: &'static str,
+) -> Result<Option<String>, ConfigError> {
+    if let Some(value) = var(key).filter(|value| !value.is_empty()) {
+        return Ok(Some(value));
+    }
+    let Some(path) = var(&format!("{key}_FILE")).filter(|path| !path.is_empty()) else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(path);
+    let content = std::fs::read_to_string(&path).map_err(|source| ConfigError::ReadSecretFile {
+        key,
+        path,
+        source,
+    })?;
+    let value = content.trim_end_matches(['\n', '\r']);
+    Ok((!value.is_empty()).then(|| value.to_owned()))
+}
+
 /// The first admin account, created on a fresh install (S2).
 #[derive(Clone, PartialEq, Eq)]
 pub struct AdminAccount {
@@ -124,11 +149,18 @@ pub struct AdminAccount {
 
 impl AdminAccount {
     /// Reads the account through `var` from `EVENTUALLY_ADMIN_USERNAME` and
-    /// `EVENTUALLY_ADMIN_PASSWORD`, if both are set.
-    pub fn from_env(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
-        let username = var("EVENTUALLY_ADMIN_USERNAME").filter(|value| !value.is_empty())?;
-        let password = var("EVENTUALLY_ADMIN_PASSWORD").filter(|value| !value.is_empty())?;
-        Some(Self { username, password })
+    /// `EVENTUALLY_ADMIN_PASSWORD` (or `EVENTUALLY_ADMIN_PASSWORD_FILE`), if both are set.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the password file can't be read.
+    pub fn from_env(var: impl Fn(&str) -> Option<String>) -> cot::Result<Option<Self>> {
+        let Some(username) = var("EVENTUALLY_ADMIN_USERNAME").filter(|value| !value.is_empty())
+        else {
+            return Ok(None);
+        };
+        let password = secret(&var, "EVENTUALLY_ADMIN_PASSWORD")?;
+        Ok(password.map(|password| Self { username, password }))
     }
 }
 
@@ -149,8 +181,14 @@ fn from_file(name: &str) -> cot::Result<ProjectConfig> {
 
 #[derive(Debug, thiserror::Error)]
 enum ConfigError {
-    #[error("the environment variable `{0}` must be set")]
-    MissingVar(&'static str),
+    #[error("the environment variable `{0}` or `{0}_FILE` must be set")]
+    MissingSecret(&'static str),
+    #[error("could not read `{path}`, which `{key}_FILE` names: {source}")]
+    ReadSecretFile {
+        key: &'static str,
+        path: PathBuf,
+        source: std::io::Error,
+    },
     #[error("the environment variable `{0}` must be an http:// or https:// address")]
     NotHttpUrl(&'static str),
     #[error("the environment variable `{0}` must be valid UTF-8")]
@@ -250,21 +288,63 @@ mod tests {
             ("EVENTUALLY_ADMIN_USERNAME", "admin"),
             ("EVENTUALLY_ADMIN_PASSWORD", "s3cret"),
         ]))
+        .unwrap()
         .unwrap();
         assert_eq!(account.username, "admin");
         assert_eq!(account.password, "s3cret");
         assert!(!format!("{account:?}").contains("s3cret"));
 
         assert_eq!(
-            AdminAccount::from_env(vars(&[("EVENTUALLY_ADMIN_USERNAME", "admin")])),
+            AdminAccount::from_env(vars(&[("EVENTUALLY_ADMIN_USERNAME", "admin")])).unwrap(),
             None
         );
         assert_eq!(
             AdminAccount::from_env(vars(&[
                 ("EVENTUALLY_ADMIN_USERNAME", "admin"),
                 ("EVENTUALLY_ADMIN_PASSWORD", ""),
-            ])),
+            ]))
+            .unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn secrets_can_come_from_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = dir.path().join("secret_key");
+        let password = dir.path().join("admin_password");
+        std::fs::write(&key, "from-a-file\n").unwrap();
+        std::fs::write(&password, "s3cret\n").unwrap();
+        let key = key.to_str().unwrap();
+        let password = password.to_str().unwrap();
+
+        let config = from_env(vars(&[("EVENTUALLY_SECRET_KEY_FILE", key)])).unwrap();
+        assert_eq!(config.secret_key.as_bytes(), b"from-a-file");
+        // the variable itself wins over the file
+        let config = from_env(vars(&[
+            ("EVENTUALLY_SECRET_KEY", "s3cret"),
+            ("EVENTUALLY_SECRET_KEY_FILE", key),
+        ]))
+        .unwrap();
+        assert_eq!(config.secret_key.as_bytes(), b"s3cret");
+
+        let account = AdminAccount::from_env(vars(&[
+            ("EVENTUALLY_ADMIN_USERNAME", "admin"),
+            ("EVENTUALLY_ADMIN_PASSWORD_FILE", password),
+        ]))
+        .unwrap()
+        .unwrap();
+        assert_eq!(account.password, "s3cret");
+
+        let missing = dir.path().join("missing");
+        let error = from_env(vars(&[(
+            "EVENTUALLY_SECRET_KEY_FILE",
+            missing.to_str().unwrap(),
+        )]))
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("EVENTUALLY_SECRET_KEY_FILE"),
+            "{error}"
         );
     }
 
