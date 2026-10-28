@@ -11,7 +11,7 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
   const username = await createUser(request, "scenario");
 
   await test.step("log in", async () => {
-    await logIn(page, username);
+    await logIn(page, username, "/inbox");
     await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
     await expect(page.getByText("Inbox zero.")).toBeVisible();
   });
@@ -20,8 +20,8 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page.getByLabel("Time zone")).toHaveValue("Europe/Warsaw");
     await page.getByLabel("Time zone").selectOption("America/New_York");
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("status")).toHaveText("Saved. Your days now follow America/New_York.");
+    await page.getByRole("button", { name: "Save time zone" }).click();
+    await expect(page.getByText("Saved. Your days now follow America/New_York.")).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("Time zone")).toHaveValue("America/New_York");
   });

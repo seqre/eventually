@@ -17,7 +17,7 @@ test("a user estimates work and logs it in the browser", async ({ page, request 
   const row = (title: string) => page.getByRole("listitem").filter({ hasText: title });
 
   await test.step("log in and create University → Thesis", async () => {
-    await logIn(page, username);
+    await logIn(page, username, "/inbox");
     await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
     await openCategories(page);
     await page.getByLabel("Name").fill("University");

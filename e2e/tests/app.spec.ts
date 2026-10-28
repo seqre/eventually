@@ -25,7 +25,7 @@ test("logging in leads back to the page that asked for it", async ({ page, reque
 test("the session survives a reload on a client-side route", async ({ page, request }) => {
   const username = await createUser(request, "reload");
   await logIn(page, username);
-  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Next up" })).toBeVisible();
 
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
@@ -34,7 +34,7 @@ test("the session survives a reload on a client-side route", async ({ page, requ
   await page.goto("/somewhere/that/does/not/exist");
   await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
   await page.getByRole("link", { name: "Back to the start" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Next up" })).toBeVisible();
 });
 
 test("the embedded font is loaded", async ({ page }) => {
@@ -57,14 +57,14 @@ test("pages fit the screen without scrolling sideways", async ({ page, request }
   expect(await overflow()).toBe(0);
 
   const username = await createUser(request, "overflow");
-  await logIn(page, username);
+  await logIn(page, username, "/inbox");
   const quickAdd = page.getByPlaceholder("Add a task to Inbox…");
   await quickAdd.fill("A task with a title long enough to wrap over several lines on a phone screen, and then some");
   await quickAdd.press("Enter");
   await expect(page.getByText("1 open task.")).toBeVisible();
   expect(await overflow()).toBe(0);
 
-  for (const path of ["/categories", "/settings", "/tasks/new"]) {
+  for (const path of ["/", "/whenever", "/categories", "/settings", "/tasks/new"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await overflow(), path).toBe(0);
