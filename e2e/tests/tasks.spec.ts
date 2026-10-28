@@ -114,7 +114,7 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     await page.getByRole("link", { name: "Edit category" }).click();
     await expect(page.getByText("Its 1 sub-category goes with it.")).toBeVisible();
     await page.getByRole("button", { name: "Delete category…" }).click();
-    await expect(page.getByRole("group")).toContainText("University has 3 tasks");
+    await expect(page.getByRole("group", { name: /University has 3 tasks/ })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Move them to" })).toBeChecked();
     await expect(page.getByLabel("Category to move the tasks to")).toHaveValue(/\d+/);
     await page.getByRole("button", { name: "Delete University" }).click();
