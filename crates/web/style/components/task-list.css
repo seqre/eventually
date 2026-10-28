@@ -156,3 +156,67 @@
     .task-list-aside { padding-left: 44px; }
   }
 }
+
+/* Sub-tasks under their parent (T6): indented, joined by one hairline per level down the left of the indent, under a fold that says how many follow. In the note, the field for adding one and the question before closing a parent with open sub-tasks (K3). */
+@layer components {
+  .task-list-family > ol { list-style: none; margin: 0; padding: 0; }
+  .task-list-row.is-sub {
+    --indent: calc(var(--depth, 1) * 20px);
+    & > .task-list-title, & > .task-list-fold, & > .task-list-note { margin-left: var(--indent); }
+    &::after {
+      content: ""; position: absolute; top: 0; bottom: -1px; pointer-events: none;
+      left: calc(var(--gap-3) + 32px + var(--gap-3) + 6px); width: calc(var(--indent) - 6px);
+      background: repeating-linear-gradient(to right, var(--ink-2) 0 1px, transparent 1px 20px);
+    }
+  }
+  /* a parent in hand takes its sub-tasks along: they wait faintly in place */
+  .task-list-family:has(.task-list-row.is-lifted) .task-list-row.is-sub { opacity: .35; }
+  .task-list-fold {
+    grid-area: 2 / 2; justify-self: start; position: relative; z-index: 2;
+    display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin: -2px 0 -4px -3px; padding: 0 3px;
+    font-size: var(--text-s); color: var(--ink-2); cursor: pointer;
+    & .icon { width: 16px; height: 16px; transition: transform var(--ease); }
+    &[aria-expanded="false"] .icon { transform: rotate(-90deg); }
+    &:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+    &:focus-visible { outline: 2px solid var(--pink); outline-offset: 0; }
+  }
+  .task-list-row:has(> .task-list-fold) .task-list-note { grid-row: 3; }
+  .task-list-row:has(> .task-list-cat):has(> .task-list-fold) {
+    & > .task-list-fold { grid-row: 3; }
+    & > .task-list-note { grid-row: 4; }
+  }
+  .task-list-add {
+    flex-basis: 100%; display: flex; align-items: flex-start; gap: var(--gap-4); max-width: 40rem; padding-block: 2px var(--gap-1); color: var(--ink);
+    & .quick-add-form { flex: 1; min-width: 0; }
+    & > .action { min-height: 40px; }
+  }
+  .task-list-question {
+    flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-5); color: var(--ink);
+    & b { font-weight: 650; }
+  }
+  .task-list-question-text { margin-right: var(--gap-1); }
+
+  @media (prefers-reduced-motion: reduce) { .task-list-fold .icon { transition: none; } }
+
+  @media (max-width: 760px) {
+    .task-list-row.is-sub {
+      --indent: calc(var(--depth, 1) * 14px);
+      &::after {
+        left: calc(var(--gap-2) + 28px + var(--gap-3) + 4px);
+        background: repeating-linear-gradient(to right, var(--ink-2) 0 1px, transparent 1px 14px);
+      }
+    }
+    /* title, then the date, then the fold, then the note; a ranked row has its category first */
+    .task-list-row:has(> .task-list-fold) {
+      & > .task-list-due { grid-row: 2; }
+      & > .task-list-fold { grid-area: 3 / 2 / 4 / 4; }
+      & > .task-list-note { grid-row: 4; }
+    }
+    .task-list-row:has(> .task-list-cat):has(> .task-list-fold) {
+      & > .task-list-due { grid-row: 3; }
+      & > .task-list-fold { grid-area: 4 / 2 / 5 / 4; }
+      & > .task-list-note { grid-row: 5; }
+    }
+    .task-list-add { flex-direction: column; gap: 0; align-self: stretch; }
+  }
+}

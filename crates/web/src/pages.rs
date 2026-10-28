@@ -9,6 +9,7 @@ mod not_found;
 mod settings;
 mod settings_ranking;
 mod task;
+mod task_family;
 
 pub(crate) use categories::CategoriesPage;
 pub(crate) use category::{CategoryPage, InboxPage};

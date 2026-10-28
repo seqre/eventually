@@ -5,6 +5,7 @@ use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query
 
 use crate::api;
 use crate::components::{ListView, PageHead, QuickAdd, ServerError, TaskList};
+use crate::family::Family;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
 use crate::state::{category_name, use_app};
@@ -82,7 +83,7 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             .get()
             .and_then(Result::ok)
             .flatten()
-            .map_or(0, |tasks| tasks.len())
+            .map_or(0, |tasks| Family::of(tasks).roots.len())
     };
 
     let name = Signal::derive(move || {
@@ -99,7 +100,8 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     };
     let count = move || {
         let tasks = tasks.get().and_then(Result::ok).flatten()?;
-        let count = tasks.len();
+        // sub-tasks follow their parent and aren't counted on their own
+        let count = Family::of(tasks.clone()).roots.len();
         let is_inbox = category.get().is_some_and(|c| c.is_inbox);
         Some(match (view_kind.get(), count) {
             (ListView::Closed, 0) => t!(i18n, category_page.none_closed).into_any(),
@@ -253,6 +255,8 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
 #[component]
 fn WorkLeft(tasks: Vec<Task>) -> impl IntoView {
     let i18n = use_i18n();
+    // a parent's remaining effort already holds its sub-tasks' (T6)
+    let tasks = Family::of(tasks).roots;
     let left: f64 = tasks.iter().filter_map(|task| task.remaining_effort).sum();
     let estimated = tasks.iter().any(|task| task.effort.is_some());
     let unestimated = tasks.iter().filter(|task| task.effort.is_none()).count();

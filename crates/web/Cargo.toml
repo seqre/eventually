@@ -28,6 +28,7 @@ web-sys = { workspace = true, features = [
     "Element",
     "HtmlElement",
     "PointerEvent",
+    "Storage",
     "Window",
 ] }
 

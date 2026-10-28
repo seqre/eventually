@@ -11,6 +11,7 @@ mod api;
 mod components;
 mod deadline;
 mod effort;
+mod family;
 mod format;
 mod order;
 mod pages;

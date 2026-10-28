@@ -1,4 +1,8 @@
-use eventually_api::{CheckIn, Deadline, NewTask, Task, TaskState, Update, UpdateTask};
+use std::collections::HashSet;
+
+use eventually_api::{
+    CheckIn, Deadline, NewTask, Task, TaskState, TaskStateFilter, Update, UpdateTask,
+};
 use jiff::civil::Date;
 use leptos::ev::SubmitEvent;
 use leptos::html::Button;
@@ -17,6 +21,7 @@ use crate::effort;
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
+use crate::pages::task_family::{EffortSplit, Parent, PartOfField, PartOfLine, SubTasksSection};
 use crate::state::{category_name, category_url, date_locale, use_app};
 use crate::words;
 
@@ -31,6 +36,8 @@ struct Fields {
     deadline: RwSignal<Option<Deadline>>,
     /// `YYYY-MM-DD`, or empty for none.
     start: RwSignal<String>,
+    /// The task it is a sub-task of (T7).
+    part_of: RwSignal<Option<Parent>>,
 }
 
 impl Fields {
@@ -38,7 +45,8 @@ impl Fields {
         Self {
             title: RwSignal::new(task.map(|t| t.title.clone()).unwrap_or_default()),
             category: RwSignal::new(task.map(|t| t.category_id)),
-            estimate: RwSignal::new(task.and_then(|t| t.effort).map(effort::minutes)),
+            // a parent's own estimate, not its sub-tasks' total (T6)
+            estimate: RwSignal::new(task.and_then(|t| t.own_effort).map(effort::minutes)),
             estimate_touched: RwSignal::new(false),
             deadline: RwSignal::new(task.and_then(|t| t.deadline)),
             start: RwSignal::new(
@@ -46,6 +54,7 @@ impl Fields {
                     .map(|date| date.to_string())
                     .unwrap_or_default(),
             ),
+            part_of: RwSignal::new(None),
         }
     }
 
@@ -97,10 +106,15 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
         if fields.start_after_deadline().is_some() {
             return;
         }
+        let parent_id = fields.part_of.get_untracked().map(|parent| parent.id);
         let task = NewTask {
             title: fields.title.get_untracked().trim().to_owned(),
-            category_id: fields.category.get_untracked(),
-            parent_id: None,
+            // a sub-task goes where its parent is
+            category_id: fields
+                .category
+                .get_untracked()
+                .filter(|_| parent_id.is_none()),
+            parent_id,
             deadline: fields.deadline.get_untracked(),
             start_date: fields.start_date(),
             effort: fields.estimate.get_untracked().map(effort::hours),
@@ -132,7 +146,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
             {t!(i18n, task_page.new_lede)}
         </PageHead>
         <form class="form" on:submit=add>
-            <TaskFields fields estimate_hint left=None />
+            <TaskFields fields estimate_hint left=None excluded=HashSet::new() />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">
@@ -196,6 +210,56 @@ fn TaskEditor(task: Task) -> impl IntoView {
     let left_touched = RwSignal::new(false);
     let error = RwSignal::new(None::<ApiError>);
     let confirm_delete = RwSignal::new(false);
+    // a task with open sub-tasks closes only with them: whether the question is about rejecting
+    let asking = RwSignal::new(None::<bool>);
+
+    // the task and its sub-tasks as the server has them now, after any change on the page
+    let fresh = LocalResource::new(move || {
+        app.track_tasks();
+        api::task(id)
+    });
+    Effect::new(move || {
+        if let Some(Ok(task)) = fresh.get() {
+            live.set(task);
+        }
+    });
+    let sub_task_list = LocalResource::new(move || {
+        app.track_tasks();
+        api::sub_tasks(id, TaskStateFilter::All)
+    });
+    let sub_tasks =
+        Signal::derive(move || sub_task_list.get().and_then(Result::ok).unwrap_or_default());
+    // it can't become a sub-task of itself or of one of its own
+    let excluded = Signal::derive(move || {
+        let mut ids: HashSet<i64> =
+            sub_tasks.with(|tasks| tasks.iter().map(|task| task.id).collect());
+        ids.insert(id);
+        ids
+    });
+    // the parent, once its title is known
+    let part_of_touched = RwSignal::new(false);
+    let original_parent = task.parent_id;
+    if let Some(parent_id) = original_parent {
+        spawn_local(async move {
+            if let Ok(parent) = api::task(parent_id).await
+                && !part_of_touched.get_untracked()
+            {
+                fields.part_of.set(Some(Parent {
+                    id: parent.id,
+                    title: parent.title,
+                }));
+            }
+        });
+    }
+    Effect::new(move |previous: Option<Option<Parent>>| {
+        let now = fields.part_of.get();
+        if previous.is_some_and(|previous| previous.is_some() || original_parent.is_none())
+            && now.as_ref().map(|parent| parent.id) != original_parent
+        {
+            part_of_touched.set(true);
+        }
+        now
+    });
 
     // back to the list the task is in once it is saved, closed or deleted
     let back = {
@@ -228,16 +292,25 @@ fn TaskEditor(task: Task) -> impl IntoView {
             }
             let new_title = fields.title.get_untracked().trim().to_owned();
             let estimate = fields.estimate.get_untracked();
-            let original_estimate = original.effort.map(effort::minutes);
+            let original_estimate = original.own_effort.map(effort::minutes);
             let deadline = fields.deadline.get_untracked();
             let start = fields.start_date();
             let update = UpdateTask {
                 title: (new_title != original.title).then_some(new_title),
+                // a sub-task goes where its parent is
                 category_id: fields
                     .category
                     .get_untracked()
-                    .filter(|c| *c != original.category_id),
-                parent_id: Update::Keep,
+                    .filter(|c| *c != original.category_id)
+                    .filter(|_| fields.part_of.with_untracked(Option::is_none)),
+                parent_id: if part_of_touched.get_untracked() {
+                    changed(
+                        fields.part_of.get_untracked().map(|parent| parent.id),
+                        original.parent_id,
+                    )
+                } else {
+                    Update::Keep
+                },
                 deadline: changed(deadline, original.deadline),
                 start_date: changed(start, original.start_date),
                 effort: if fields.estimate_touched.get_untracked() {
@@ -270,15 +343,21 @@ fn TaskEditor(task: Task) -> impl IntoView {
 
     let close = {
         let back = back.clone();
-        move |reject: bool| {
+        move |reject: bool, with_sub_tasks: bool| {
             let back = back.clone();
             move |_| {
+                // a task with open sub-tasks closes only with them, so the page asks first (K3)
+                if live.with_untracked(|task| task.open_sub_tasks > 0) && !with_sub_tasks {
+                    confirm_delete.set(false);
+                    asking.set(Some(reject));
+                    return;
+                }
                 let back = back.clone();
                 spawn_local(async move {
                     let result = if reject {
-                        api::reject_task(id).await
+                        api::reject_task(id, with_sub_tasks).await
                     } else {
-                        api::complete_task(id).await
+                        api::complete_task(id, with_sub_tasks).await
                     };
                     match result {
                         Ok(task) => {
@@ -297,7 +376,8 @@ fn TaskEditor(task: Task) -> impl IntoView {
         move |_| {
             let back = back.clone();
             spawn_local(async move {
-                match api::delete_task(id).await {
+                let with_sub_tasks = live.with_untracked(|task| task.sub_tasks > 0);
+                match api::delete_task(id, with_sub_tasks).await {
                     Ok(()) => {
                         app.tasks_changed();
                         back(category_id);
@@ -331,9 +411,18 @@ fn TaskEditor(task: Task) -> impl IntoView {
         _ => t!(i18n, task_page.added_on, on = added).into_any(),
     };
     let is_open = task.state == TaskState::Open;
+    let taken_out = move |task: Task| {
+        live.set(task);
+        part_of_touched.set(false);
+        fields.part_of.set(None);
+        app.tasks_changed();
+    };
 
     let estimate_hint = Signal::derive(move || {
         let task = live.get();
+        if task.sub_tasks > 0 {
+            return Some(t_string!(i18n, sub_tasks.own_estimate_hint).to_owned());
+        }
         match (fields.estimate.get(), task.effort, task.remaining_effort) {
             (None, _, _) => Some(t_string!(i18n, task_page.estimate_hint_none).to_owned()),
             (Some(_), None, _) => Some(t_string!(i18n, task_page.estimate_hint_first).to_owned()),
@@ -347,11 +436,15 @@ fn TaskEditor(task: Task) -> impl IntoView {
         }
     });
     // remaining effort only exists on an estimated task (T3)
+    // a parent's remaining effort comes from its sub-tasks (T6)
     let left_field = Signal::derive(move || {
-        (live.get().effort.is_some() && fields.estimate.get().is_some()).then_some(LeftField {
-            value: left,
-            touched: left_touched,
-        })
+        let task = live.get();
+        (task.effort.is_some() && task.sub_tasks == 0 && fields.estimate.get().is_some()).then_some(
+            LeftField {
+                value: left,
+                touched: left_touched,
+            },
+        )
     });
 
     view! {
@@ -359,10 +452,17 @@ fn TaskEditor(task: Task) -> impl IntoView {
             {category_line}
             {state_line}
         </PageHead>
+        <Show when=move || live.with(|task| task.parent_id.is_some())>
+            <PartOfLine task=live taken_out=Callback::new(taken_out) />
+        </Show>
         <EffortFigures task=live />
-        {is_open.then(|| view! { <WorkedOnIt live refreshed=Callback::new(refreshed) /> })}
+        <EffortSplit task=live sub_tasks />
+        <Show when=move || is_open && live.with(|task| task.sub_tasks == 0)>
+            <WorkedOnIt live refreshed=Callback::new(refreshed) />
+        </Show>
+        <SubTasksSection task=live sub_tasks />
         <form class="form" on:submit=save>
-            <TaskFields fields estimate_hint left=Some(left_field) />
+            <TaskFields fields estimate_hint left=Some(left_field) excluded />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">{t!(i18n, task_page.save)}</button>
@@ -381,11 +481,11 @@ fn TaskEditor(task: Task) -> impl IntoView {
                 {is_open
                     .then(|| {
                         view! {
-                            <button type="button" class="action" on:click=close(false)>
+                            <button type="button" class="action" on:click=close(false, false)>
                                 <Icon name=IconName::Check />
                                 {t!(i18n, task_page.complete)}
                             </button>
-                            <button type="button" class="action" on:click=close(true)>
+                            <button type="button" class="action" on:click=close(true, false)>
                                 <Icon name=IconName::Reject />
                                 {t!(i18n, task_page.reject)}
                             </button>
@@ -395,14 +495,65 @@ fn TaskEditor(task: Task) -> impl IntoView {
                     type="button"
                     class="action"
                     aria-expanded=move || confirm_delete.get().to_string()
-                    on:click=move |_| confirm_delete.set(!confirm_delete.get_untracked())
+                    on:click=move |_| {
+                        asking.set(None);
+                        confirm_delete.set(!confirm_delete.get_untracked());
+                    }
                 >
                     {t!(i18n, task_page.delete)}
                 </button>
             </p>
+            {move || {
+                asking
+                    .get()
+                    .map(|reject| {
+                        let open = live.with(|task| task.open_sub_tasks);
+                        let title = live.with(|task| task.title.clone());
+                        view! {
+                            <div class="form-confirm">
+                                <p>
+                                    {t!(i18n, sub_tasks.open_question, <b> = <b />, title, count = move || open)}
+                                </p>
+                                <p class="form-actions">
+                                    <button type="button" class="action" on:click=close(reject, true)>
+                                        {if reject {
+                                            view! {
+                                                <Icon name=IconName::Reject />
+                                                {t!(i18n, sub_tasks.reject_too, count = move || open)}
+                                            }
+                                                .into_any()
+                                        } else {
+                                            view! {
+                                                <Icon name=IconName::Check />
+                                                {t!(i18n, sub_tasks.complete_too, count = move || open)}
+                                            }
+                                                .into_any()
+                                        }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="action is-quiet"
+                                        on:click=move |_| asking.set(None)
+                                    >
+                                        {t!(i18n, sub_tasks.cancel)}
+                                    </button>
+                                </p>
+                            </div>
+                        }
+                    })
+            }}
             <Show when=move || confirm_delete.get()>
                 <div class="form-confirm">
-                    <p>{t!(i18n, task_page.delete_question, <b> = <b />)}</p>
+                    <p>
+                        {move || {
+                            let count = sub_tasks.with(Vec::len);
+                            if count > 0 {
+                                t!(i18n, sub_tasks.delete_question, <b> = <b />, count = move || count).into_any()
+                            } else {
+                                t!(i18n, task_page.delete_question, <b> = <b />).into_any()
+                            }
+                        }}
+                    </p>
                     <p class="form-actions">
                         <button type="button" class="action" on:click=delete.clone()>
                             {t!(i18n, task_page.delete_confirm)}
@@ -690,6 +841,9 @@ fn TaskFields(
     estimate_hint: Signal<Option<String>>,
     /// The remaining effort, on the edit form.
     left: Option<Signal<Option<LeftField>>>,
+    /// The tasks it can't be a sub-task of: itself and its own sub-tasks.
+    #[prop(into)]
+    excluded: Signal<HashSet<i64>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -731,12 +885,24 @@ fn TaskFields(
             <span class="form-label">{t!(i18n, task_page.title_label)}</span>
             <input class="form-input" type="text" required bind:value=fields.title />
         </label>
-        <div class="form-field">
-            <label class="form-label" for="task-category">
-                {t!(i18n, task_page.category_label)}
-            </label>
-            <CategorySelect id="task-category" value=fields.category categories />
-        </div>
+        <PartOfField value=fields.part_of excluded />
+        // a sub-task is always in its parent's category (T7)
+        <Show
+            when=move || fields.part_of.with(Option::is_none)
+            fallback=move || {
+                let title = fields.part_of.get().map(|parent| parent.title).unwrap_or_default();
+                view! {
+                    <p class="form-hint">{t!(i18n, sub_tasks.category_follows, <b> = <b />, title)}</p>
+                }
+            }
+        >
+            <div class="form-field">
+                <label class="form-label" for="task-category">
+                    {t!(i18n, task_page.category_label)}
+                </label>
+                <CategorySelect id="task-category" value=fields.category categories />
+            </div>
+        </Show>
         <EffortField
             name="estimate"
             label=Signal::derive(move || t_string!(i18n, task_page.estimate_label).to_owned())

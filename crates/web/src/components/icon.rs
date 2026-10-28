@@ -13,6 +13,8 @@ pub(crate) enum IconName {
     Grip,
     NextUp,
     Whenever,
+    /// Points down while what it folds is open.
+    Chevron,
 }
 
 /// An inline SVG icon, hidden from screen readers: the text next to it names the action.
@@ -20,6 +22,7 @@ pub(crate) enum IconName {
 pub(crate) fn Icon(name: IconName) -> impl IntoView {
     let paths = match name {
         IconName::Plus => view! { <path d="M12 5v14M5 12h14" /> }.into_any(),
+        IconName::Chevron => view! { <path d="M6.5 9.5 12 15l5.5-5.5" /> }.into_any(),
         IconName::Check => view! { <path d="M5 12.5 10 17l9-10" /> }.into_any(),
         IconName::Reject => view! { <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /> }.into_any(),
         IconName::Inbox => view! {

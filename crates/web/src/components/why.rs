@@ -53,6 +53,14 @@ pub(crate) fn WhyLine(
     deadline: Option<Deadline>,
     category_id: i64,
     #[prop(optional)] tied_with: Vec<String>,
+    /// For a sub-task that follows its parent: the parent's title, whose sub-tasks it is ordered
+    /// among.
+    #[prop(default = None)]
+    parent: Option<String>,
+    /// For a task ranked by one of its sub-tasks' deadlines: that sub-task's title. `deadline` is
+    /// then the sub-task's.
+    #[prop(default = None)]
+    ranked_by: Option<String>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -101,6 +109,9 @@ pub(crate) fn WhyLine(
             }
             Urgency::Unestimated { .. } => t!(i18n, why.unestimated, <b> = <b />).into_any(),
         },
+        (Some(Why::Ordered { rank, .. }), _) if let Some(parent) = parent => {
+            t!(i18n, why.ordered_sub, <b> = <b />, rank, parent).into_any()
+        }
         (Some(Why::Ordered { rank, .. }), _) if tied_with.is_empty() => {
             t!(i18n, why.ordered, <b> = <b />, rank, category).into_any()
         }
@@ -111,11 +122,15 @@ pub(crate) fn WhyLine(
         (Some(Why::Unranked { since, .. }), _) => {
             let locale = date_locale(i18n.get_locale_untracked());
             let date = format::date(format::date_in(since, &app.time_zone()), today, locale);
-            t!(i18n, why.unranked, category, date).into_any()
+            match parent {
+                Some(parent) => t!(i18n, why.unranked_sub, parent, date).into_any(),
+                None => t!(i18n, why.unranked, category, date).into_any(),
+            }
         }
         _ => ().into_any(),
     };
-    view! { <p class="task-list-note-text task-list-why">{line}</p> }
+    let by = ranked_by.map(|title| view! { {t!(i18n, why.by_sub_task, <b> = <b />, title)} " " });
+    view! { <p class="task-list-note-text task-list-why">{by}{line}</p> }
 }
 
 /// The math under a ranked task: the numbers its place came from, then where that puts it among

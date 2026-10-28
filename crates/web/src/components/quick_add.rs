@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use eventually_api::{Deadline, NewTask, QuickAdd as QuickAddText};
-use leptos::ev::SubmitEvent;
+use leptos::ev::{Event, SubmitEvent};
 use leptos::html::Input;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -9,7 +9,7 @@ use leptos::task::spawn_local;
 use crate::api::{self, ApiError};
 use crate::components::{ErrorLine, Icon, IconName};
 use crate::format;
-use crate::i18n::{t, use_i18n};
+use crate::i18n::{t, t_string, use_i18n};
 use crate::state::{category_name, date_locale, use_app};
 use crate::words::{self, DeadlineText};
 
@@ -31,9 +31,21 @@ pub(crate) fn QuickAdd(
     /// the sidebar.
     #[prop(default = true)]
     syntax: bool,
+    /// The task the new one becomes a sub-task of, and its title (T7). `category` is then the
+    /// parent's, and the line can't name another.
+    #[prop(default = None)]
+    parent: Option<(i64, String)>,
+    /// Whether the field takes the focus when it appears.
+    #[prop(optional)]
+    autofocus: bool,
+    /// Called after a task is added.
+    #[prop(optional)]
+    on_added: Option<Callback<()>>,
 ) -> impl IntoView {
+    let i18n = use_i18n();
     let app = use_app();
     let input = NodeRef::<Input>::new();
+    let (parent_id, parent_title) = parent.unzip();
     let text = RwSignal::new(String::new());
     // the syntax appears with the first focus and stays, so leaving the field doesn't move what's
     // under it while it's being clicked
@@ -61,7 +73,7 @@ pub(crate) fn QuickAdd(
     };
     on_cleanup(move || _ = stop_timer());
 
-    let typed = move |event| {
+    let typed = move |event: Event| {
         let value = event_target_value(&event);
         text.set(value.clone());
         error.set(None);
@@ -91,8 +103,12 @@ pub(crate) fn QuickAdd(
             return;
         }
         let n = next_request();
+        let sub_task_category = category.get_untracked();
+        let not_here = t_string!(i18n, quick_add.sub_task_category).to_owned();
         spawn_local(async move {
-            let parsed = parse(value).await;
+            let parsed = parse(value)
+                .await
+                .and_then(|task| as_sub_task(task, parent_id, sub_task_category, not_here));
             let created = match parsed {
                 Ok(task) => api::create_task(&task).await,
                 Err(failure) => Err(failure),
@@ -109,6 +125,9 @@ pub(crate) fn QuickAdd(
                     preview.set(None);
                     error.set(None);
                     app.tasks_changed();
+                    if let Some(on_added) = on_added {
+                        on_added.run(());
+                    }
                 }
                 // the server's reason goes where the preview is
                 Err(failure) if failure.detail.is_some() => preview.set(Some(Err(failure))),
@@ -117,27 +136,76 @@ pub(crate) fn QuickAdd(
         });
     };
 
-    let problem = move || matches!(preview.get(), Some(Err(ref e)) if e.detail.is_some());
+    let problem =
+        Signal::derive(move || matches!(preview.get(), Some(Err(ref e)) if e.detail.is_some()));
 
     view! {
         <form class="quick-add-form" on:submit=add>
-            <label class="quick-add" class:is-problem=problem>
-                <Icon name=IconName::Plus />
-                <span class="sr-only">{label}</span>
-                <input
-                    type="text"
-                    node_ref=input
-                    placeholder=label
-                    enterkeyhint="done"
-                    autocomplete="off"
-                    on:input=typed
-                    on:focus=move |_| focused.set(syntax)
-                />
-            </label>
-            <Preview text focused preview />
+            <Field
+                input
+                label
+                problem
+                autofocus
+                on_input=Callback::new(typed)
+                on_focus=Callback::new(move |()| focused.set(syntax))
+            />
+            <Preview text focused preview parent=parent_title />
             <ErrorLine error />
         </form>
     }
+}
+
+/// The field itself: the plus, the input, and a dashed border while the line has a problem.
+#[component]
+fn Field(
+    input: NodeRef<Input>,
+    label: Signal<String>,
+    problem: Signal<bool>,
+    autofocus: bool,
+    on_input: Callback<Event>,
+    on_focus: Callback<()>,
+) -> impl IntoView {
+    Effect::new(move || {
+        if autofocus && let Some(field) = input.get() {
+            let _ = field.focus();
+        }
+    });
+    view! {
+        <label class="quick-add" class:is-problem=problem>
+            <Icon name=IconName::Plus />
+            <span class="sr-only">{label}</span>
+            <input
+                type="text"
+                node_ref=input
+                placeholder=label
+                enterkeyhint="done"
+                autocomplete="off"
+                on:input=move |event| on_input.run(event)
+                on:focus=move |_| on_focus.run(())
+            />
+        </label>
+    }
+}
+
+/// The task a line describes, made a sub-task of `parent` when there is one: then it has to be
+/// in the parent's category, `category`, which the line can't change (T7).
+fn as_sub_task(
+    mut task: NewTask,
+    parent: Option<i64>,
+    category: Option<i64>,
+    not_here: String,
+) -> Result<NewTask, ApiError> {
+    if let Some(parent) = parent {
+        if task.category_id != category {
+            return Err(ApiError {
+                status: 400,
+                detail: Some(not_here),
+            });
+        }
+        task.category_id = None;
+        task.parent_id = Some(parent);
+    }
+    Ok(task)
 }
 
 /// Under the field: the syntax while it's empty, then what the server understood, or why it
@@ -147,6 +215,8 @@ fn Preview(
     text: RwSignal<String>,
     focused: RwSignal<bool>,
     preview: RwSignal<Option<Result<NewTask, ApiError>>>,
+    /// The title of the task the new one becomes a sub-task of.
+    parent: Option<String>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let understood = move || {
@@ -159,7 +229,7 @@ fn Preview(
             });
         }
         match preview.get()? {
-            Ok(task) => Some(view! { <Understood task /> }.into_any()),
+            Ok(task) => Some(view! { <Understood task parent=parent.clone() /> }.into_any()),
             Err(ApiError {
                 detail: Some(detail),
                 ..
@@ -179,7 +249,7 @@ fn Preview(
 
 /// The parts of a task the preview shows: title, category, effort, deadline and start date.
 #[component]
-fn Understood(task: NewTask) -> impl IntoView {
+fn Understood(task: NewTask, parent: Option<String>) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
     let today = app.today();
@@ -220,12 +290,26 @@ fn Understood(task: NewTask) -> impl IntoView {
         }
     });
 
+    // a sub-task is where its parent is, so the preview names the parent instead
+    let place = match parent {
+        Some(parent) => view! {
+            <span class="quick-add-part">
+                <span class="quick-add-part-label">{t!(i18n, quick_add.part_of)}</span>
+                <span class="quick-add-part-value">{parent}</span>
+            </span>
+        }
+        .into_any(),
+        None => view! {
+            <span class="quick-add-part">
+                <span class="quick-add-part-label">{t!(i18n, quick_add.category)}</span>
+                <span class="quick-add-part-value">{category}</span>
+            </span>
+        }
+        .into_any(),
+    };
     view! {
         <span class="quick-add-title">{task.title}</span>
-        <span class="quick-add-part">
-            <span class="quick-add-part-label">{t!(i18n, quick_add.category)}</span>
-            <span class="quick-add-part-value">{category}</span>
-        </span>
+        {place}
         {effort}
         {deadline}
         {start}

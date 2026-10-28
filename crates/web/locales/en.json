@@ -65,7 +65,9 @@
     "soft": "Soft",
     "starts": "Starts",
     "enter": "Enter adds it",
-    "problem": "<b>Can’t add it yet:</b> {{ detail }}."
+    "problem": "<b>Can’t add it yet:</b> {{ detail }}.",
+    "part_of": "Part of",
+    "sub_task_category": "A sub-task stays in its parent’s category, so leave out the #category."
   },
   "tasks": {
     "label": "Tasks",
@@ -94,7 +96,9 @@
     "left_of_nothing_logged": "<b>{{ left }}</b> left of {{ estimate }}, nothing logged yet.",
     "unestimated_spent": "<b>No estimate,</b> so it’s left out of the sums. {{ spent }} spent.",
     "unestimated": "<b>No estimate,</b> so it’s left out of the sums.",
-    "due_on": "Due {{ due }}."
+    "due_on": "Due {{ due }}.",
+    "completed_all_status": "Completed <b>{{ title }}</b> and its open sub-tasks.",
+    "rejected_all_status": "Rejected <b>{{ title }}</b> and its open sub-tasks. They stay in the closed list."
   },
   "order": {
     "with_deadline": "With a deadline",
@@ -403,6 +407,48 @@
     "place_tied": "{{ rank }}, tied",
     "unranked_since": "In {{ category }}’s Unranked since",
     "order_rule": "Every category keeps its own order. Between categories, the task further up its own order goes first, and at the same place the sidebar order decides.",
-    "unranked_rule": "Unranked tasks come after every task in an order, the longest waiting first. <a>Place it in {{ category }}’s order</a> to move it up."
+    "unranked_rule": "Unranked tasks come after every task in an order, the longest waiting first. <a>Place it in {{ category }}’s order</a> to move it up.",
+    "ordered_sub": "<b>Number {{ rank }}</b> among the sub-tasks of {{ parent }}.",
+    "unranked_sub": "Waiting in the Unranked sub-tasks of {{ parent }} since {{ date }}.",
+    "by_sub_task": "Ranked by its sub-task <b>{{ title }}</b>."
+  },
+  "sub_tasks": {
+    "add_action": "Add a sub-task",
+    "add_to": "Add a sub-task to {{ title }}…",
+    "fold_one": "{{ count }} sub-task",
+    "fold_other": "{{ count }} sub-tasks",
+    "cancel": "Cancel",
+    "open_question_one": "<b>{{ title }}</b> has {{ count }} open sub-task.",
+    "open_question_other": "<b>{{ title }}</b> has {{ count }} open sub-tasks.",
+    "complete_too_one": "Complete it too",
+    "complete_too_other": "Complete them too",
+    "reject_too_one": "Reject it too",
+    "reject_too_other": "Reject them too",
+    "complete_label": "Complete {{ title }}",
+    "reject_label": "Reject {{ title }}",
+    "heading": "Sub-tasks",
+    "add_field": "Add a sub-task…",
+    "count_open_one": "{{ count }} open",
+    "count_open_other": "{{ count }} open",
+    "count_both": "{{ open }} open, {{ closed }} closed",
+    "none_open": "No open sub-tasks. Split it into smaller pieces here, if it helps.",
+    "closed_toggle_one": "Completed and rejected ({{ count }})",
+    "closed_toggle_other": "Completed and rejected ({{ count }})",
+    "part_of_line": "Part of <a>{{ title }}</a>.",
+    "take_out": "Take it out",
+    "part_of_label": "Part of",
+    "part_of_placeholder": "None. Type to find a task",
+    "part_of_none": "None",
+    "part_of_none_detail": "A task of its own in its category",
+    "part_of_hint": "A sub-task is always in its parent’s category, so picking one moves it there.",
+    "category_follows": "It goes where <b>{{ title }}</b> is.",
+    "own_estimate_hint": "Its own estimate. When its sub-tasks add up to more, their total counts instead.",
+    "split_part": "<b>{{ covered }}</b> of the estimate is split into sub-tasks, and the other <b>{{ rest }}</b> stays counted until it is.",
+    "split_all": "Its sub-tasks cover all of its <b>{{ estimate }}</b> estimate.",
+    "split_more": "Its sub-tasks add up to <b>{{ covered }}</b>, more than its own {{ estimate }}, so that’s its estimate.",
+    "split_only": "Its estimate is its sub-tasks’ total, <b>{{ covered }}</b>.",
+    "logged_on_them": "Time is logged on the sub-tasks.",
+    "delete_question_one": "<b>Delete it and its {{ count }} sub-task?</b> Their logged time goes with them. Rejecting keeps the history.",
+    "delete_question_other": "<b>Delete it and its {{ count }} sub-tasks?</b> Their logged time goes with them. Rejecting keeps the history."
   }
 }

@@ -6,3 +6,8 @@
   .effort-figure-unit { font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
   .effort-act { margin-top: var(--gap-2); max-width: 46rem; & > .check-in { min-height: var(--tap); } }
 }
+
+/* A parent's estimate: how much its sub-tasks cover, and that time is logged on them (T6). */
+@layer components {
+  .effort-split { margin-top: var(--gap-2); max-width: 46rem; font-size: var(--text-s); color: var(--ink-2); & b { color: var(--ink); font-weight: 650; } }
+}

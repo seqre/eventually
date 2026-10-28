@@ -45,3 +45,21 @@
   .form-reveal { display: grid; gap: 6px; padding-top: 2px; &[hidden] { display: none; } }
   .form-resolved { font-size: var(--text-s); color: var(--ink-2); & i { font-weight: 600; color: var(--ink); } }
 }
+
+/* A field that finds a task as you type ("Part of"): the matches hang under it on raised paper. */
+@layer components {
+  .form-search { position: relative; }
+  .form-search-results {
+    position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% - 1px); list-style: none; margin: 0; padding: 0;
+    background: var(--paper-raised); border: 1px solid var(--ink); max-height: 18rem; overflow-y: auto;
+    &[hidden] { display: none; }
+  }
+  .form-search-option {
+    display: grid; padding: 7px 10px; border-bottom: 1px solid var(--rule); cursor: pointer;
+    &:last-child { border-bottom: 0; }
+    &:hover, &.is-active { background: var(--pink-wash); }
+    & b { font-weight: 600; }
+    & span { font-size: var(--text-s); color: var(--ink-2); }
+    &.is-none b { font-weight: 400; color: var(--ink-2); }
+  }
+}

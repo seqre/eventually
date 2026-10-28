@@ -112,7 +112,7 @@ pub(crate) fn OrderActions(moves: Moves, on_move: Callback<(Move, Place)>) -> im
 /// Where a task is after it moved: in its note in place of its facts, and read out by the list's
 /// live region.
 #[component]
-pub(crate) fn Moved(id: i64, sections: Memo<Sections>) -> impl IntoView {
+pub(crate) fn Moved(id: i64, #[prop(into)] sections: Signal<Sections>) -> impl IntoView {
     let i18n = use_i18n();
     let sentence = move || {
         sections.with(|sections| {

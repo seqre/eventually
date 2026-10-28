@@ -1,0 +1,11 @@
+/* The task page's Sub-tasks section (T6, T7): a head over the 2px rule with how many there are, a quick add for another, and the list of them like a category's. */
+@layer components {
+  .sub-tasks { margin-top: var(--gap-6); max-width: 54rem; }
+  .sub-tasks-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: var(--gap-4); border-top: 2px solid var(--rule-strong); padding-top: var(--gap-2);
+    & h2 { font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
+    & span { font-size: var(--text-s); color: var(--ink-2); }
+  }
+  .sub-tasks > .quick-add-form { margin-top: var(--gap-3); max-width: 34rem; }
+  .sub-tasks-empty { margin-top: var(--gap-3); color: var(--ink-2); }
+}

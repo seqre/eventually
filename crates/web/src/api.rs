@@ -160,20 +160,47 @@ pub(crate) async fn update_task(id: i64, update: &UpdateTask) -> ApiResult<Task>
     json(send(Request::patch(&url).json(update), true).await?).await
 }
 
-pub(crate) async fn delete_task(id: i64) -> ApiResult<()> {
+/// Deletes a task, and its sub-tasks with it when `with_sub_tasks`; the server refuses to delete
+/// a task with sub-tasks otherwise.
+pub(crate) async fn delete_task(id: i64, with_sub_tasks: bool) -> ApiResult<()> {
     let url = format!("/api/v1/tasks/{id}");
-    send(Request::delete(&url).build(), true).await?;
+    send(
+        Request::delete(&url)
+            .query(sub_tasks_query(with_sub_tasks))
+            .build(),
+        true,
+    )
+    .await?;
     Ok(())
 }
 
-pub(crate) async fn complete_task(id: i64) -> ApiResult<Task> {
+/// Completes a task, and its open sub-tasks with it when `with_sub_tasks` (K2, K3).
+pub(crate) async fn complete_task(id: i64, with_sub_tasks: bool) -> ApiResult<Task> {
     let url = format!("/api/v1/tasks/{id}/complete");
-    json(send(Request::post(&url).build(), true).await?).await
+    let request = Request::post(&url).query(sub_tasks_query(with_sub_tasks));
+    json(send(request.build(), true).await?).await
 }
 
-pub(crate) async fn reject_task(id: i64) -> ApiResult<Task> {
+/// Rejects a task, and its open sub-tasks with it when `with_sub_tasks` (K3).
+pub(crate) async fn reject_task(id: i64, with_sub_tasks: bool) -> ApiResult<Task> {
     let url = format!("/api/v1/tasks/{id}/reject");
-    json(send(Request::post(&url).build(), true).await?).await
+    let request = Request::post(&url).query(sub_tasks_query(with_sub_tasks));
+    json(send(request.build(), true).await?).await
+}
+
+fn sub_tasks_query(with_sub_tasks: bool) -> Vec<(&'static str, &'static str)> {
+    if with_sub_tasks {
+        vec![("with_sub_tasks", "true")]
+    } else {
+        Vec::new()
+    }
+}
+
+/// A task's sub-tasks at any depth, each followed by its own (T7).
+pub(crate) async fn sub_tasks(id: i64, state: TaskStateFilter) -> ApiResult<Vec<Task>> {
+    let url = format!("/api/v1/tasks/{id}/sub-tasks");
+    let query = [("state", query_value(&state))];
+    json(send(Request::get(&url).query(query).build(), true).await?).await
 }
 
 /// Puts a task without a deadline into its category's order, or back in Unranked (O2, O4).

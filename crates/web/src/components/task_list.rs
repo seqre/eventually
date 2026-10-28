@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use eventually_api::{Place, Section, Task, TaskState, Why};
 use leptos::html::Button;
@@ -9,7 +9,8 @@ use crate::api::{self, ApiError};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
 use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
-use crate::components::{ErrorLine, Icon, IconName, WhyLine, WhyMath};
+use crate::components::{ErrorLine, Icon, IconName, QuickAdd, WhyLine, WhyMath};
+use crate::family::{self, Family};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::order::{self, Sections, Target};
@@ -61,6 +62,9 @@ impl ListView {
 enum Done {
     Completed(String),
     Rejected(String),
+    /// Closed together with its open sub-tasks (K3).
+    CompletedAll(String),
+    RejectedAll(String),
 }
 
 /// What the list's live region last read out about the order.
@@ -91,12 +95,40 @@ struct Rows {
     /// focus again then.
     pending_move: StoredValue<Option<(i64, Option<Move>)>>,
     drag: Drag,
-    /// The list as the server sent it, for the tasks ranked around one (P6).
+    /// The tasks the list ranks, in its order, for the tasks ranked around one (P6).
     tasks: Signal<Vec<Task>>,
     /// The numbers in a ranked list's rank column.
     places: Memo<HashMap<i64, ListPlace>>,
     /// The task whose math is open under its note.
     why_open: RwSignal<Option<i64>>,
+    /// The list's tasks, each followed by its sub-tasks (T6).
+    family: Memo<Family>,
+    /// The parents whose sub-tasks are folded away, as this browser remembers them.
+    folded: RwSignal<HashSet<i64>>,
+    /// The task whose note has the field for adding a sub-task open.
+    adding: RwSignal<Option<i64>>,
+    /// The task with open sub-tasks whose note asks whether to close them too, and whether the
+    /// question is about rejecting it.
+    asking: RwSignal<Option<(i64, bool)>>,
+}
+
+impl Rows {
+    /// The order a task is moved in: the list's for a task it ranks, or its siblings' for a
+    /// sub-task that follows its parent.
+    fn scope(self, id: i64) -> Signal<Sections> {
+        let parent = self.family.with_untracked(|family| {
+            family
+                .task(id)
+                .and_then(|task| task.parent_id)
+                .filter(|&parent| family.task(parent).is_some())
+        });
+        match parent {
+            None => self.sections.into(),
+            Some(parent) => Signal::derive(move || {
+                Sections::of(self.family.with(|family| family.children(parent).to_vec()))
+            }),
+        }
+    }
 }
 
 /// The tasks of one category as a list (V1). Open tasks come in three sections (C4): those with a
@@ -110,7 +142,10 @@ pub(crate) fn TaskList(
     #[prop(into)] view: Signal<ListView>,
 ) -> impl IntoView {
     let i18n = use_i18n();
-    let sections = Memo::new(move |_| Sections::of(tasks.get()));
+    let family = Memo::new(move |_| Family::of(tasks.get()));
+    // only the tasks the list ranks have a place in it; sub-tasks follow their parent
+    let roots = Signal::derive(move || family.with(|family| family.roots.clone()));
+    let sections = Memo::new(move |_| Sections::of(roots.get()));
     // the list's one live region says either what happened to a task or where the order went
     let done = RwSignal::new(None);
     let announcement = RwSignal::new(None);
@@ -134,12 +169,16 @@ pub(crate) fn TaskList(
             Signal::derive(move || sections.with(Sections::groups)),
             cancelled,
         ),
-        tasks,
+        tasks: roots,
         places: Memo::new(move |_| {
             let number_unranked = view.get() == ListView::Ranked(Ranking::QuickWins);
-            tasks.with(|tasks| ranking::places(tasks, number_unranked))
+            roots.with(|tasks| ranking::places(tasks, number_unranked))
         }),
         why_open: RwSignal::new(None),
+        family,
+        folded: RwSignal::new(family::folded()),
+        adding: RwSignal::new(None),
+        asking: RwSignal::new(None),
     };
     // once the list comes back after a move, the note says where the task went
     Effect::new(move || {
@@ -154,7 +193,7 @@ pub(crate) fn TaskList(
 
     let body = move || match view.get() {
         ListView::Open | ListView::Merged => view! { <OpenSections rows /> }.into_any(),
-        ListView::Upcoming | ListView::Closed => view! { <FlatList tasks rows /> }.into_any(),
+        ListView::Upcoming | ListView::Closed => view! { <FlatList rows /> }.into_any(),
         ListView::Ranked(ranking) => view! { <RankedSections ranking rows /> }.into_any(),
     };
     let done_news = move || {
@@ -163,12 +202,18 @@ pub(crate) fn TaskList(
                 t!(i18n, tasks.completed_status, <b> = <b />, title).into_any()
             }
             Done::Rejected(title) => t!(i18n, tasks.rejected_status, <b> = <b />, title).into_any(),
+            Done::CompletedAll(title) => {
+                t!(i18n, tasks.completed_all_status, <b> = <b />, title).into_any()
+            }
+            Done::RejectedAll(title) => {
+                t!(i18n, tasks.rejected_all_status, <b> = <b />, title).into_any()
+            }
         })
     };
 
     let order_news = move || {
         announcement.get().map(|news| match news {
-            Announcement::Moved(id) => view! { <Moved id sections /> }.into_any(),
+            Announcement::Moved(id) => view! { <Moved id sections=rows.scope(id) /> }.into_any(),
             Announcement::Cancelled => t!(i18n, order.cancelled).into_any(),
         })
     };
@@ -187,14 +232,15 @@ pub(crate) fn TaskList(
 
 /// Tasks that haven't started yet or are closed: one list, with no order to change.
 #[component]
-fn FlatList(tasks: Signal<Vec<Task>>, rows: Rows) -> impl IntoView {
+fn FlatList(rows: Rows) -> impl IntoView {
     let i18n = use_i18n();
     let view = rows.view;
+    let tasks = rows.tasks;
     let list = move || {
         tasks
             .get()
             .into_iter()
-            .map(|task| view! { <TaskRow task rows /> })
+            .map(|task| view! { <TaskFamily task rows /> })
             .collect_view()
     };
     let when_column = move || match view.get() {
@@ -229,7 +275,7 @@ fn OpenSections(rows: Rows) -> impl IntoView {
     let task_rows = move |tasks: &[Task]| {
         tasks
             .iter()
-            .map(|task| view! { <TaskRow task=task.clone() rows /> })
+            .map(|task| view! { <TaskFamily task=task.clone() rows /> })
             .collect_view()
     };
     let deadline_rows = move || sections.with(|sections| task_rows(&sections.deadline));
@@ -239,7 +285,7 @@ fn OpenSections(rows: Rows) -> impl IntoView {
                 .ordered
                 .iter()
                 .map(|group| match group.as_slice() {
-                    [task] => view! { <TaskRow task=task.clone() rows /> }.into_any(),
+                    [task] => view! { <TaskFamily task=task.clone() rows /> }.into_any(),
                     _ => view! { <Tie group=group.clone() rows /> }.into_any(),
                 })
                 .collect_view()
@@ -307,7 +353,7 @@ fn Tie(group: Vec<Task>, rows: Rows) -> impl IntoView {
     let tasks = group
         .into_iter()
         .enumerate()
-        .map(|(index, task)| view! { <TaskRow task rows tied=true follows={index > 0} /> })
+        .map(|(index, task)| view! { <TaskFamily task rows tied=true follows={index > 0} /> })
         .collect_view();
     view! {
         <li class="task-list-tie" class:is-tie-target=is_target>
@@ -421,7 +467,7 @@ fn grouped(tasks: Vec<Task>, rows: &Rows) -> Vec<AnyView> {
     let mut run: Vec<Task> = Vec::new();
     let flush = |run: &mut Vec<Task>, views: &mut Vec<AnyView>| match run.len() {
         0 => {}
-        1 => views.push(view! { <TaskRow task=run.remove(0) rows /> }.into_any()),
+        1 => views.push(view! { <TaskFamily task=run.remove(0) rows /> }.into_any()),
         _ => views.push(view! { <Tie group=std::mem::take(run) rows /> }.into_any()),
     };
     for task in tasks {
@@ -500,6 +546,56 @@ fn send_place(rows: &Rows, app: AppState, id: i64, place: Place, focus: Option<M
     });
 }
 
+/// A task's row, and when it has sub-tasks in the list, theirs under it, indented and each
+/// followed by its own, unless the user folded them away (T6). A family is held together in one
+/// list item, which a drag moves as one.
+#[component]
+fn TaskFamily(
+    task: Task,
+    rows: Rows,
+    #[prop(optional)] tied: bool,
+    #[prop(optional)] follows: bool,
+) -> impl IntoView {
+    let id = task.id;
+    let has_children = rows
+        .family
+        .with_untracked(|family| !family.children(id).is_empty());
+    if !has_children {
+        return view! { <TaskRow task rows tied follows /> }.into_any();
+    }
+    view! {
+        <li class="task-list-family">
+            <ol>
+                <TaskRow task rows tied follows />
+                <SubTaskRows parent=id root=id depth=1 rows />
+            </ol>
+        </li>
+    }
+    .into_any()
+}
+
+/// The rows of a task's sub-tasks in the list, each followed by its own, unless folded.
+#[component]
+fn SubTaskRows(parent: i64, root: i64, depth: usize, rows: Rows) -> impl IntoView {
+    move || {
+        if rows.folded.with(|folded| folded.contains(&parent)) {
+            return Vec::new();
+        }
+        rows.family
+            .with(|family| family.children(parent).to_vec())
+            .into_iter()
+            .map(|task| {
+                let id = task.id;
+                view! {
+                    <TaskRow task rows sub=(root, depth) />
+                    <SubTaskRows parent=id root depth=depth + 1 rows />
+                }
+                .into_any()
+            })
+            .collect::<Vec<_>>()
+    }
+}
+
 #[component]
 fn TaskRow(
     task: Task,
@@ -510,6 +606,9 @@ fn TaskRow(
     /// After the first task of a tie, so a ranked list doesn't number it again.
     #[prop(optional)]
     follows: bool,
+    /// A sub-task following its parent: the task its family starts with, and how deep it is.
+    #[prop(optional)]
+    sub: Option<(i64, usize)>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -519,6 +618,12 @@ fn TaskRow(
     let id = task.id;
     let view_kind = rows.view.get_untracked();
     let is_open = task.state == TaskState::Open;
+    let depth = sub.map_or(0, |(_, depth)| depth);
+    let parent_title = sub.and_then(|_| {
+        let parent = task.parent_id?;
+        rows.family
+            .with_untracked(|family| family.task(parent).map(|parent| parent.title.clone()))
+    });
 
     let closed_on = task
         .closed
@@ -598,33 +703,40 @@ fn TaskRow(
     };
 
     let title = task.title.clone();
-    let close = move |reject: bool| {
-        let title = title.clone();
-        move |_| {
-            let title = title.clone();
-            spawn_local(async move {
-                let result = if reject {
-                    api::reject_task(id).await
-                } else {
-                    api::complete_task(id).await
-                };
-                match result {
-                    Ok(_) => {
-                        rows.error.set(None);
-                        rows.announcement.set(None);
-                        rows.done.set(Some(if reject {
-                            Done::Rejected(title)
-                        } else {
-                            Done::Completed(title)
-                        }));
-                        rows.selected.set(None);
-                        rows.logged.set(None);
-                        app.tasks_changed();
-                    }
-                    Err(failure) => rows.error.set(Some(failure)),
-                }
-            });
+    let open_sub_tasks = task.open_sub_tasks;
+    let title = StoredValue::new(title);
+    let close = move |reject: bool, with_sub_tasks: bool| {
+        // a task with open sub-tasks closes only with them, so the note asks first (K3)
+        if open_sub_tasks > 0 && !with_sub_tasks {
+            rows.adding.set(None);
+            rows.asking.set(Some((id, reject)));
+            return;
         }
+        let title = title.get_value();
+        spawn_local(async move {
+            let result = if reject {
+                api::reject_task(id, with_sub_tasks).await
+            } else {
+                api::complete_task(id, with_sub_tasks).await
+            };
+            match result {
+                Ok(_) => {
+                    rows.error.set(None);
+                    rows.announcement.set(None);
+                    rows.done.set(Some(match (reject, with_sub_tasks) {
+                        (false, false) => Done::Completed(title),
+                        (true, false) => Done::Rejected(title),
+                        (false, true) => Done::CompletedAll(title),
+                        (true, true) => Done::RejectedAll(title),
+                    }));
+                    rows.asking.set(None);
+                    rows.selected.set(None);
+                    rows.logged.set(None);
+                    app.tasks_changed();
+                }
+                Err(failure) => rows.error.set(Some(failure)),
+            }
+        });
     };
 
     let log = Callback::new(move |minutes: Option<i64>| {
@@ -676,7 +788,8 @@ fn TaskRow(
 
     let ranked_or_dated =
         matches!(view_kind, ListView::Ranked(_)) || matches!(task.why, Some(Why::Deadline { .. }));
-    let shows_why = is_open && ranked_or_dated && task.why.is_some();
+    // a sub-task's place is among its siblings, which the math doesn't cover
+    let shows_why = is_open && ranked_or_dated && task.why.is_some() && depth == 0;
     let first = rows
         .places
         .with_untracked(|places| places.get(&id).map(|place| place.number))
@@ -739,35 +852,75 @@ fn TaskRow(
     } else {
         Vec::new()
     };
-    let math_task = task.clone();
+    // a parent ranked by one of its sub-tasks' deadlines: that sub-task's title and deadline
+    let ranked_by = match task.why {
+        Some(Why::Deadline {
+            sub_task_id: Some(sub_task),
+            ..
+        }) => rows.family.with_untracked(|family| {
+            family.task(sub_task).and_then(|sub_task| {
+                Some((sub_task.title.clone(), sub_task.deadline?, sub_task.due))
+            })
+        }),
+        _ => None,
+    };
+    let mut math_task = task.clone();
+    if let Some((_, deadline, due)) = &ranked_by {
+        math_task.deadline = Some(*deadline);
+        math_task.due = *due;
+    }
+    let (deadline, ranked_by) = match ranked_by {
+        Some((title, deadline, _)) => (Some(deadline), Some(title)),
+        None => (deadline, None),
+    };
     let math = move || {
         (rows.why_open.get() == Some(id)).then(|| {
             let (above, below) = rows.tasks.with(|tasks| ranking::neighbours(tasks, id));
             view! { <WhyMath task=math_task.clone() above below tied /> }
         })
     };
-    let rank = matches!(view_kind, ListView::Ranked(_)).then(|| {
+    let rank = (matches!(view_kind, ListView::Ranked(_)) && depth == 0).then(|| {
         let number = rows
             .places
             .with_untracked(|places| places.get(&id).map(|place| place.number))
             .filter(|_| !follows);
         view! { <span class="task-list-rank">{number}</span> }
     });
-    let category_line = view_kind.shows_category().then(|| {
+    // sub-tasks are in their parent's category
+    let category_line = (view_kind.shows_category() && depth == 0).then(|| {
         let name = app
             .category(task.category_id)
             .map(|category| category_name(&category))
             .unwrap_or_default();
         view! { <span class="task-list-cat">{name}</span> }
     });
-    let can_log = is_open && view_kind.acts();
+    // progress is logged on sub-tasks (T5, T6)
+    let can_log = is_open && view_kind.acts() && task.sub_tasks == 0;
+    let can_close = is_open && view_kind.acts();
     let edit_label = edit_label(i18n, &task.title);
+    let title_for_add = task.title.clone();
     let actions = move || {
         if rows.choosing.get() == Some(id) {
             return view! { <CheckInChooser on_log=log on_cancel=cancel busy=rows.busy /> }
                 .into_any();
         }
-        let close = close.clone();
+        if rows.adding.get() == Some(id) {
+            return view! { <AddSubTask parent=id title=title_for_add.clone() rows /> }.into_any();
+        }
+        if let Some((asked, reject)) = rows.asking.get()
+            && asked == id
+        {
+            return view! {
+                <CloseQuestion
+                    title=title_for_add.clone()
+                    open=open_sub_tasks
+                    reject
+                    on_close=Callback::new(move |()| close(reject, true))
+                    on_cancel=Callback::new(move |()| rows.asking.set(None))
+                />
+            }
+            .into_any();
+        }
         view! {
             <p class="task-list-actions">
                 {can_log
@@ -782,13 +935,29 @@ fn TaskRow(
                                 <Icon name=IconName::Clock />
                                 {t!(i18n, check_in.worked_on_it)}
                             </button>
-                            <button type="button" class="action" on:click=close(false)>
+                        }
+                    })}
+                {can_close
+                    .then(|| {
+                        view! {
+                            <button type="button" class="action" on:click=move |_| close(false, false)>
                                 <Icon name=IconName::Check />
                                 {t!(i18n, tasks.complete)}
                             </button>
-                            <button type="button" class="action" on:click=close(true)>
+                            <button type="button" class="action" on:click=move |_| close(true, false)>
                                 <Icon name=IconName::Reject />
                                 {t!(i18n, tasks.reject)}
+                            </button>
+                            <button
+                                type="button"
+                                class="action"
+                                on:click=move |_| {
+                                    rows.asking.set(None);
+                                    rows.adding.set(Some(id));
+                                }
+                            >
+                                <Icon name=IconName::Plus />
+                                {t!(i18n, sub_tasks.add_action)}
                             </button>
                         }
                     })}
@@ -807,12 +976,19 @@ fn TaskRow(
         }
         .into_any(),
         _ if matches!(view_kind, ListView::Ranked(_)) => view! {
-            <WhyLine why=why deadline category_id tied_with=tied_with.clone() />
+            <WhyLine
+                why=why
+                deadline
+                category_id
+                tied_with=tied_with.clone()
+                parent=parent_title.clone()
+                ranked_by=ranked_by.clone()
+            />
         }
         .into_any(),
         _ if rows.moved.get() == Some(id) => view! {
             <p class="task-list-moved">
-                <Moved id sections=rows.sections />
+                <Moved id sections=rows.scope(id) />
             </p>
         }
         .into_any(),
@@ -823,9 +999,10 @@ fn TaskRow(
         .flatten()
         .filter(|section| *section != Section::Deadline)
         .map(|_| Ordering::new(&rows, id, &task.title));
-    let grip = ordering.as_ref().map(Ordering::grip);
+    let grip = ordering.as_ref().filter(|_| depth == 0).map(Ordering::grip);
     let order_actions = ordering.map(Ordering::actions);
 
+    let fold = fold(&rows, id);
     let select_label = {
         let title = task.title.clone();
         move || t_string!(i18n, tasks.select, title = title.clone())
@@ -843,6 +1020,9 @@ fn TaskRow(
             class:is-upcoming=view_kind == ListView::Upcoming
             class:is-overdue=task.due.is_some_and(|due| is_open && due < today)
             class:is-selected=move || rows.selected.get() == Some(id)
+            class:is-sub={depth > 0}
+            style:--depth=(depth > 0).then(|| depth.to_string())
+            data-root=sub.map(|(root, _)| root)
         >
             <input
                 type="radio"
@@ -854,12 +1034,15 @@ fn TaskRow(
                     rows.choosing.set(None);
                     rows.logged.set(None);
                     rows.moved.set(None);
+                    rows.adding.set(None);
+                    rows.asking.set(None);
                 }
             />
             {grip}
             {rank}
             <span class="task-list-title">{task.title.clone()}{unestimated_tag}</span>
             {category_line}
+            {fold}
             <span class="task-list-due">{when}</span>
             <span class="task-list-left">{effort}</span>
             <div class="task-list-note">
@@ -869,6 +1052,142 @@ fn TaskRow(
                 {math}
             </div>
         </li>
+    }
+}
+
+/// Under a parent's title: how many of its sub-tasks follow it, and a way to fold them away,
+/// which this browser remembers (T6).
+fn fold(rows: &Rows, id: i64) -> Option<AnyView> {
+    let rows = *rows;
+    let count = rows
+        .family
+        .with_untracked(|family| family.children(id).len());
+    if count == 0 {
+        return None;
+    }
+    let i18n = use_i18n();
+    let open = move || !rows.folded.with(|folded| folded.contains(&id));
+    let toggle = move |_| {
+        rows.folded.update(|folded| {
+            if !folded.remove(&id) {
+                folded.insert(id);
+            }
+            family::remember_folded(folded);
+        });
+    };
+    Some(
+        view! {
+            <button
+                type="button"
+                class="task-list-fold"
+                aria-expanded=move || open().to_string()
+                on:click=toggle
+            >
+                <Icon name=IconName::Chevron />
+                {t!(i18n, sub_tasks.fold, count = move || count)}
+            </button>
+        }
+        .into_any(),
+    )
+}
+
+/// In a selected task's note: a quick-add field for a sub-task of it, which stays open to add
+/// the next one until Cancel or Escape.
+#[component]
+fn AddSubTask(parent: i64, title: String, rows: Rows) -> impl IntoView {
+    let i18n = use_i18n();
+    let category = rows
+        .family
+        .with_untracked(|family| family.task(parent).map(|task| task.category_id));
+    let label = t_string!(i18n, sub_tasks.add_to, title = title.clone()).to_string();
+    let close = move || rows.adding.set(None);
+    let added = Callback::new(move |()| {
+        // the new sub-task shows under its parent even if they were folded away
+        rows.folded.update(|folded| {
+            if folded.remove(&parent) {
+                family::remember_folded(folded);
+            }
+        });
+    });
+    view! {
+        <div
+            class="task-list-add"
+            on:keydown=move |event| {
+                if event.key() == "Escape" {
+                    close();
+                }
+            }
+        >
+            <QuickAdd
+                category=Signal::stored(category)
+                label=Signal::stored(label)
+                syntax=false
+                parent=Some((parent, title))
+                autofocus=true
+                on_added=added
+            />
+            <button type="button" class="action is-quiet" on:click=move |_| close()>
+                {t!(i18n, sub_tasks.cancel)}
+            </button>
+        </div>
+    }
+}
+
+/// In a selected task's note: a task with open sub-tasks closes only together with them, so
+/// the note asks first (K2, K3).
+#[component]
+fn CloseQuestion(
+    title: String,
+    open: u32,
+    reject: bool,
+    on_close: Callback<()>,
+    on_cancel: Callback<()>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let confirm = NodeRef::<Button>::new();
+    Effect::new(move || {
+        if let Some(button) = confirm.get() {
+            let _ = button.focus();
+        }
+    });
+    let label = if reject {
+        t_string!(i18n, sub_tasks.reject_label, title = title.clone()).to_string()
+    } else {
+        t_string!(i18n, sub_tasks.complete_label, title = title.clone()).to_string()
+    };
+    view! {
+        <div
+            class="task-list-question"
+            role="group"
+            aria-label=label
+            on:keydown=move |event| {
+                if event.key() == "Escape" {
+                    on_cancel.run(());
+                }
+            }
+        >
+            <span class="task-list-question-text">
+                {t!(i18n, sub_tasks.open_question, <b> = <b />, title, count = move || open)}
+            </span>
+            <button type="button" class="action" node_ref=confirm on:click=move |_| on_close.run(())>
+                {if reject {
+                    view! {
+                        <Icon name=IconName::Reject />
+                        {t!(i18n, sub_tasks.reject_too, count = move || open)}
+                    }
+                    .into_any()
+                } else {
+                    view! {
+                        <Icon name=IconName::Check />
+                        {t!(i18n, sub_tasks.complete_too, count = move || open)}
+                    }
+                    .into_any()
+                }}
+            </button>
+            <button type="button" class="action is-quiet" on:click=move |_| on_cancel.run(())>
+                {t!(i18n, sub_tasks.cancel)}
+            </button>
+        </div>
     }
 }
 
@@ -912,7 +1231,7 @@ impl Ordering {
     fn actions(self) -> impl IntoView {
         let Self { rows, app, id, .. } = self;
         let moves = rows
-            .sections
+            .scope(id)
             .with_untracked(|sections| order::moves(&sections.groups(), id));
         let on_move = Callback::new(move |(kind, place): (Move, Place)| {
             send_place(&rows, app, id, place, Some(kind));

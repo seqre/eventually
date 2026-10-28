@@ -2,5 +2,7 @@
 @layer components {
   .page-head-title { font-size: var(--text-xl); font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; line-height: 1; letter-spacing: .005em; overflow-wrap: anywhere; }
   .page-head-lede { color: var(--ink-2); margin-top: 6px; & b { color: var(--ink); font-weight: 650; } }
+  /* a sub-task's parent, and the way out of it */
+  .page-head-part { & a { color: var(--ink); font-weight: 650; text-underline-offset: 3px; } & .action { margin-left: var(--gap-4); min-height: 0; } }
   .page-head-controls { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-4); flex-wrap: wrap; margin-top: var(--gap-3); }
 }

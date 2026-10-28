@@ -6,6 +6,7 @@ use leptos_router::hooks::{use_location, use_navigate, use_query_map};
 use crate::api::{self, RankedList};
 use crate::components::{ListView, PageHead, Ranking, ServerError, TaskList};
 use crate::effort;
+use crate::family::Family;
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::ranking::{self, AVAILABLE};
@@ -179,6 +180,8 @@ fn Lede(ranking: Ranking, tasks: Signal<Vec<Task>>, filter: Memo<Filter>) -> imp
             (None, None) => None,
         }
     };
+    // the tasks the list ranks; sub-tasks follow their parent and aren't counted
+    let tasks = Signal::derive(move || Family::of(tasks.get()).roots);
     let about = move || {
         tasks.with(|tasks| {
             let count = tasks.len();
@@ -355,7 +358,8 @@ fn WheneverRail(filter: Memo<Filter>) -> impl IntoView {
         let query = filter.get().query();
         async move { api::ranked_list(RankedList::Whenever, &query).await }
     });
-    let list = move || tasks.get().and_then(Result::ok).unwrap_or_default();
+    // the rail shows the tasks the list ranks, without their sub-tasks
+    let list = move || Family::of(tasks.get().and_then(Result::ok).unwrap_or_default()).roots;
     let items = move || {
         let tasks = list();
         let places = ranking::places(&tasks, false);

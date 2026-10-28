@@ -5,5 +5,7 @@
     font-weight: 650; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px;
     &:hover { text-decoration-color: var(--pink); }
     &:disabled { color: var(--ink-2); text-decoration-style: dotted; cursor: default; }
+    /* the way out of a choice (Cancel) sits back from the choices beside it */
+    &.is-quiet { font-weight: 400; color: var(--ink-2); text-decoration-style: dotted; }
   }
 }

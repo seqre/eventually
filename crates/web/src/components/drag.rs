@@ -264,6 +264,16 @@ impl Drag {
                     return Target::First;
                 }
                 match closest(&element, ".task-list-row") {
+                    // over a sub-task: after the family it is part of
+                    Some(row) if row.has_attribute("data-root") => {
+                        match row
+                            .get_attribute("data-root")
+                            .and_then(|root| root.parse().ok())
+                        {
+                            Some(root) if root != id => order::on_row(&groups, root, 1.0),
+                            _ => Target::Stay,
+                        }
+                    }
                     Some(row) => match row_id(&row) {
                         Some(row_id) if row_id != id => {
                             let rect = row.get_bounding_client_rect();
@@ -335,7 +345,7 @@ fn line(target: &Target) -> Option<(Section, f64)> {
         Target::Before(group) => (group_element(*group.first()?)?, false),
         Target::After(group) => (group_element(*group.last()?)?, true),
         Target::Unranked => (
-            find(r#"[data-section="unranked"] .task-list-rows > .task-list-row:last-child"#)?,
+            find(r#"[data-section="unranked"] .task-list-rows > :last-child"#)?,
             true,
         ),
         _ => return None,
@@ -367,10 +377,14 @@ fn row(id: i64) -> Option<Element> {
     find(&format!(r#".task-list-row[data-id="{id}"]"#))
 }
 
-/// The row of task `id`, or the tie it's part of.
+/// The row of task `id`, or the tie or family (the task with its sub-tasks) it's part of.
 fn group_element(id: i64) -> Option<Element> {
     let row = row(id)?;
-    Some(closest(&row, ".task-list-tie").unwrap_or(row))
+    Some(
+        closest(&row, ".task-list-tie")
+            .or_else(|| closest(&row, ".task-list-family"))
+            .unwrap_or(row),
+    )
 }
 
 fn row_id(row: &Element) -> Option<i64> {
