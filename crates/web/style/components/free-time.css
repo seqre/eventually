@@ -33,3 +33,21 @@
     .free-time-override { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--gap-3); }
   }
 }
+
+/* The safety margin's table (M2) and the limits for pacing nudges (F5), in the settings. */
+@layer components {
+  .margin-ranges { list-style: none; margin: var(--gap-2) 0 0; padding: 0; border-top: 1px solid var(--rule); }
+  .margin-range {
+    display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto; gap: var(--gap-2); align-items: center;
+    min-height: var(--tap); border-bottom: 1px solid var(--rule);
+    & .form-hours { margin-left: 0; }
+    & .action { min-height: 36px; justify-self: end; }
+  }
+  .margin-word { font-size: 14px; color: var(--ink-2); }
+  .margin-below { padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: var(--text-s); color: var(--ink-2); }
+  .settings-limits { display: grid; gap: var(--gap-3); }
+  .settings-limit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-2); font-size: 14px; color: var(--ink-2); & .form-hours { margin-left: 0; } & b { color: var(--ink); font-weight: 650; } }
+  @media (max-width: 760px) {
+    .margin-range { grid-template-columns: auto auto auto minmax(0, 1fr); & .margin-word:nth-of-type(2) { display: none; } }
+  }
+}

@@ -1,5 +1,6 @@
 use eventually_api::{
-    Category, DeleteCategoryQuery, TaskDisposal, TaskStateFilter, Update, UpdateCategory,
+    Category, DeleteCategoryQuery, Margin, MarginCategory, TaskDisposal, TaskStateFilter, Update,
+    UpdateCategory,
 };
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
@@ -11,7 +12,7 @@ use crate::api::{self, ApiError};
 use crate::components::{CategorySelect, ErrorLine, PageHead};
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
-use crate::state::{category_url, use_app};
+use crate::state::{category_name, category_url, use_app};
 use crate::tree;
 
 /// Renaming, moving and deleting a category, at `/categories/{id}/edit`.
@@ -41,6 +42,15 @@ fn CategoryEditor(category: Category) -> impl IntoView {
     let name = RwSignal::new(category.name.clone());
     let parent = RwSignal::new(category.parent_id);
     let error = RwSignal::new(None::<ApiError>);
+    // the reader's own margin switch for it (M5), saved with their margin
+    let margin = LocalResource::new(api::margin);
+    // `None` until the margin comes back
+    let switch = RwSignal::new(None::<Switch>);
+    Effect::new(move || {
+        if let Some(Ok(margin)) = margin.get() {
+            switch.set(Some(own_switch(&margin, id)));
+        }
+    });
 
     // a category can't move into itself or what's inside it, nor into the Inbox
     let own_tree = Signal::derive(move || tree::with_descendants(&app.category_list(), id));
@@ -67,7 +77,18 @@ fn CategoryEditor(category: Category) -> impl IntoView {
                 },
             };
             let navigate = navigate.clone();
+            let switched = switch
+                .get_untracked()
+                .zip(margin.get_untracked().and_then(Result::ok))
+                .filter(|(chosen, margin)| *chosen != own_switch(margin, id))
+                .map(|(chosen, margin)| with_switch(margin, id, chosen));
             spawn_local(async move {
+                if let Some(margin) = switched
+                    && let Err(failure) = api::set_margin(&margin).await
+                {
+                    error.set(Some(failure));
+                    return;
+                }
                 match api::update_category(id, &update).await {
                     Ok(category) => {
                         app.categories_changed();
@@ -103,6 +124,7 @@ fn CategoryEditor(category: Category) -> impl IntoView {
                     none_label=Signal::derive(move || t_string!(i18n, categories_page.top_level).to_owned())
                 />
             </div>
+            <MarginField parent switch margin=Signal::derive(move || margin.get().and_then(Result::ok)) />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">{t!(i18n, category_edit.save)}</button>
@@ -121,6 +143,144 @@ fn CategoryEditor(category: Category) -> impl IntoView {
             </p>
             <DeleteCategory category own_tree />
         </section>
+    }
+}
+
+/// The reader's own margin switch for a category (M5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Switch {
+    /// As its parent has it, or on for a top-level category.
+    AsParent,
+    On,
+    Off,
+}
+
+impl Switch {
+    fn applies(self) -> Option<bool> {
+        match self {
+            Self::AsParent => None,
+            Self::On => Some(true),
+            Self::Off => Some(false),
+        }
+    }
+}
+
+/// The reader's own margin switch for a category.
+fn own_switch(margin: &Margin, id: i64) -> Switch {
+    match margin
+        .categories
+        .iter()
+        .find(|category| category.category_id == id)
+        .map(|category| category.applies)
+    {
+        None => Switch::AsParent,
+        Some(true) => Switch::On,
+        Some(false) => Switch::Off,
+    }
+}
+
+/// The margin with the switch for a category set to `chosen`.
+fn with_switch(mut margin: Margin, id: i64, chosen: Switch) -> Margin {
+    margin
+        .categories
+        .retain(|category| category.category_id != id);
+    if let Some(applies) = chosen.applies() {
+        margin.categories.push(MarginCategory {
+            category_id: id,
+            applies,
+        });
+    }
+    margin
+}
+
+/// Whether the margin applies in a category: its own switch, or its nearest parent's, and on at
+/// the top (M5).
+fn applies_in(margin: &Margin, categories: &[Category], id: i64) -> bool {
+    let mut next = Some(id);
+    while let Some(id) = next {
+        if let Some(applies) = own_switch(margin, id).applies() {
+            return applies;
+        }
+        next = categories
+            .iter()
+            .find(|category| category.id == id)
+            .and_then(|category| category.parent_id);
+    }
+    true
+}
+
+/// The reader's safety margin in this category (M5): as its parent has it, or on or off here
+/// and in the sub-categories that follow it. It is theirs alone, saved with their margin.
+#[component]
+fn MarginField(
+    parent: RwSignal<Option<i64>>,
+    switch: RwSignal<Option<Switch>>,
+    margin: Signal<Option<Margin>>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let parent_name = move || {
+        parent
+            .get()
+            .and_then(|parent| app.category(parent))
+            .map(|category| category_name(&category))
+    };
+    let option = move |value: Switch| {
+        let label = move || match value {
+            Switch::AsParent => match parent_name() {
+                Some(parent) => t_string!(i18n, category_edit.margin_as_parent, parent).to_string(),
+                None => t_string!(i18n, category_edit.margin_as_usual).to_owned(),
+            },
+            Switch::On => t_string!(i18n, category_edit.margin_on).to_owned(),
+            Switch::Off => t_string!(i18n, category_edit.margin_off).to_owned(),
+        };
+        view! {
+            <label class="form-option">
+                <input
+                    type="radio"
+                    name="category-margin"
+                    prop:checked=move || switch.get() == Some(value)
+                    on:change=move |_| switch.set(Some(value))
+                />
+                {label}
+            </label>
+        }
+    };
+    let hint = move || {
+        let margin = margin.get()?;
+        if margin.ranges.is_empty() {
+            return Some(
+                t!(i18n, category_edit.margin_none, <a> = <a href="/settings#margin" />).into_any(),
+            );
+        }
+        Some(match switch.get()? {
+            Switch::On => t!(i18n, category_edit.margin_set_on).into_any(),
+            Switch::Off => t!(i18n, category_edit.margin_set_off).into_any(),
+            Switch::AsParent => match parent.get() {
+                Some(parent_id) => {
+                    let parent = parent_name().unwrap_or_default();
+                    if applies_in(&margin, &app.category_list(), parent_id) {
+                        t!(i18n, category_edit.margin_follows_on, <b> = <b />, parent).into_any()
+                    } else {
+                        t!(i18n, category_edit.margin_follows_off, <b> = <b />, parent).into_any()
+                    }
+                }
+                None => t!(i18n, category_edit.margin_usual).into_any(),
+            },
+        })
+    };
+    view! {
+        <Show when=move || switch.get().is_some()>
+            <fieldset class="form-options form-field">
+                <legend class="form-label">{t!(i18n, category_edit.margin_label)}</legend>
+                <div class="form-options-row">
+                    {option(Switch::AsParent)}
+                    {option(Switch::On)}
+                    {option(Switch::Off)}
+                </div>
+                <span class="form-hint">{hint}</span>
+            </fieldset>
+        </Show>
     }
 }
 

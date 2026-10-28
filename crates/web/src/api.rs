@@ -4,9 +4,9 @@
 //! ended; logging in itself is the exception.
 
 use eventually_api::{
-    Category, CheckIn, DeleteCategoryQuery, FreeTime, LoginRequest, NewCategory, NewCheckIn,
-    NewTask, Place, Problem, QuickAdd, RankedListQuery, RankingWeights, Task, TaskStateFilter,
-    UpdateCategory, UpdateProfile, UpdateTask, User,
+    Category, CheckIn, DeleteCategoryQuery, FreeTime, LoginRequest, Margin, NewCategory,
+    NewCheckIn, NewTask, PacingSummary, Place, Problem, QuickAdd, RankedListQuery, RankingWeights,
+    Task, TaskStateFilter, UpdateCategory, UpdateProfile, UpdateTask, User,
 };
 use gloo_net::http::{Request, Response};
 use leptos::prelude::window;
@@ -134,6 +134,23 @@ pub(crate) async fn free_time() -> ApiResult<FreeTime> {
 /// Replaces the user's free time.
 pub(crate) async fn set_free_time(free_time: &FreeTime) -> ApiResult<FreeTime> {
     let response = send(Request::put("/api/v1/me/free-time").json(free_time), true).await?;
+    json(response).await
+}
+
+/// How the user's tasks with a deadline are paced together, the nudges, and the next 14 days
+/// (F4, F5).
+pub(crate) async fn pacing() -> ApiResult<PacingSummary> {
+    get("/api/v1/me/pacing").await
+}
+
+/// The user's safety margin (M2, M5, M6).
+pub(crate) async fn margin() -> ApiResult<Margin> {
+    get("/api/v1/me/margin").await
+}
+
+/// Replaces the user's safety margin: the table, the soft-deadline switch and the categories.
+pub(crate) async fn set_margin(margin: &Margin) -> ApiResult<Margin> {
+    let response = send(Request::put("/api/v1/me/margin").json(margin), true).await?;
     json(response).await
 }
 

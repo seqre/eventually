@@ -1,10 +1,10 @@
-use eventually_api::{RankedListQuery, Task, Urgency, Why};
+use eventually_api::{PacingStatus, PacingSummary, RankedListQuery, Stretch, Task, Urgency, Why};
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_location, use_navigate, use_query_map};
 
 use crate::api::{self, RankedList};
-use crate::components::{ListView, PageHead, Ranking, ServerError, TaskList};
+use crate::components::{Attention, ListView, PageHead, Profile, Ranking, ServerError, TaskList};
 use crate::effort;
 use crate::family::Family;
 use crate::format;
@@ -94,6 +94,24 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
         async move { api::ranked_list(list_of(ranking), &query).await }
     });
     let task_list = Signal::derive(move || tasks.get().and_then(Result::ok).unwrap_or_default());
+    // Next up's pacing: the tightest stretch, the nudges and the next 14 days (F4, F5)
+    let pacing = LocalResource::new(move || {
+        app.track_tasks();
+        async move {
+            if ranking == Ranking::NextUp {
+                api::pacing().await.ok()
+            } else {
+                None
+            }
+        }
+    });
+    let summary = Signal::derive(move || pacing.get().flatten());
+    let selected = RwSignal::new(None::<i64>);
+    let hovered = RwSignal::new(None::<i64>);
+    let show = Callback::new(move |id: i64| {
+        selected.set(Some(id));
+        show_row(id);
+    });
     let loaded = move || tasks.get().is_some_and(|tasks| tasks.is_ok());
     let unreachable = move || matches!(tasks.get(), Some(Err(error)) if error.status == 0);
 
@@ -121,16 +139,41 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
     };
     let empty = move || loaded() && task_list.with(Vec::is_empty);
 
+    let figures = (ranking == Ranking::NextUp).then(|| {
+        ViewFn::from(move || {
+            // drawn once the summary comes back, and again with every change to the tasks
+            move || {
+                summary
+                    .get()
+                    .and_then(|summary| summary.tightest)
+                    .map(|stretch| view! { <PaceFigures stretch /> })
+            }
+        })
+    });
+    // the profile and the nudges are about all of the user's tasks, so a filter hides them
+    let paced = move || ranking == Ranking::NextUp && !filtered() && loaded();
     let list = view! {
-        <PageHead title>
-            {move || loaded().then(|| view! { <Lede ranking tasks=task_list filter /> })}
+        <PageHead title figures>
+            {move || loaded().then(|| view! { <Lede ranking tasks=task_list filter summary /> })}
             {move || unreachable().then(|| view! { <ServerError /> })}
         </PageHead>
         <div class="page-head-controls">
             <Filters filter />
             {quick_wins_link}
         </div>
-        <TaskList tasks=task_list view=ListView::Ranked(ranking) />
+        {move || paced().then(|| view! {
+            <Attention
+                warnings=Signal::derive(move || summary.get().map(|summary| summary.warnings).unwrap_or_default())
+                on_show=show
+            />
+        })}
+        {move || {
+            let days = summary.get().map(|summary| summary.days).unwrap_or_default();
+            (paced() && !days.is_empty() && !task_list.with(Vec::is_empty)).then(|| view! {
+                <Profile days tasks=task_list selected hovered />
+            })
+        }}
+        <TaskList tasks=task_list view=ListView::Ranked(ranking) selected hovered />
         <Show when=move || empty() && filtered()>
             <p class="task-list-empty">{t!(i18n, lists.nothing_fits, <b> = <b />)}</p>
         </Show>
@@ -154,7 +197,12 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
 
 /// The line under the title: today and what's on the list, or what the filters narrowed it to.
 #[component]
-fn Lede(ranking: Ranking, tasks: Signal<Vec<Task>>, filter: Memo<Filter>) -> impl IntoView {
+fn Lede(
+    ranking: Ranking,
+    tasks: Signal<Vec<Task>>,
+    filter: Memo<Filter>,
+    summary: Signal<Option<PacingSummary>>,
+) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
     let free_time = LocalResource::new(api::free_time);
@@ -186,7 +234,7 @@ fn Lede(ranking: Ranking, tasks: Signal<Vec<Task>>, filter: Memo<Filter>) -> imp
         tasks.with(|tasks| {
             let count = tasks.len();
             match ranking {
-                Ranking::NextUp => next_up_lede(tasks),
+                Ranking::NextUp => next_up_lede(tasks, summary.get()),
                 Ranking::Whenever if count == 0 => {
                     t!(i18n, lists.whenever_empty, <b> = <b />).into_any()
                 }
@@ -240,13 +288,18 @@ fn Lede(ranking: Ranking, tasks: Signal<Vec<Task>>, filter: Memo<Filter>) -> imp
     }
 }
 
-/// Next up's line: how many tasks there are, and the one that's overdue, if any.
-fn next_up_lede(tasks: &[Task]) -> AnyView {
+/// Next up's line: the one that's overdue, if any, then whether the tightest stretch fits into
+/// the free time; without free time, how many tasks there are.
+fn next_up_lede(tasks: &[Task], summary: Option<PacingSummary>) -> AnyView {
     let i18n = use_i18n();
     let count = tasks.len();
     if count == 0 {
         return t!(i18n, lists.nothing_due).into_any();
     }
+    let pace = summary
+        .and_then(|summary| summary.tightest)
+        .and_then(|stretch| Some((stretch.status?, stretch)))
+        .map(|(status, stretch)| pace_lede(status, &stretch));
     let overdue = tasks.first().and_then(|task| match task.why {
         Some(Why::Deadline {
             urgency: Urgency::Overdue { days },
@@ -254,16 +307,91 @@ fn next_up_lede(tasks: &[Task]) -> AnyView {
         }) => Some((task.title.clone(), days)),
         _ => None,
     });
-    match overdue {
-        Some((title, 1)) => {
-            t!(i18n, lists.next_up_overdue, <b> = <b />, title, count = move || count).into_any()
-        }
-        Some((title, days)) => {
+    let overdue = match overdue {
+        Some((title, 1)) => Some(
+            t!(i18n, lists.next_up_overdue, <b> = <b />, title, count = move || count).into_any(),
+        ),
+        Some((title, days)) => Some(
             t!(i18n, lists.next_up_overdue_days, <b> = <b />, title, days, count = move || count)
-                .into_any()
-        }
-        None => t!(i18n, lists.next_up_count, count = move || count).into_any(),
+                .into_any(),
+        ),
+        None => None,
+    };
+    match (overdue, pace) {
+        (Some(overdue), Some(pace)) => view! { {overdue}" "{pace} }.into_any(),
+        (Some(overdue), None) => overdue,
+        (None, Some(pace)) => pace,
+        (None, None) => t!(i18n, lists.next_up_count, count = move || count).into_any(),
     }
+}
+
+/// Whether the tightest stretch fits: said straight when it's over or tight, and quietly when it
+/// fits (F4).
+fn pace_lede(status: PacingStatus, stretch: &Stretch) -> AnyView {
+    let i18n = use_i18n();
+    let today = use_app().today();
+    let date = format::date(
+        stretch.until,
+        today,
+        date_locale(i18n.get_locale_untracked()),
+    );
+    let needed = words::tenths(i18n, stretch.needed);
+    let free = stretch
+        .free
+        .map(|free| words::tenths(i18n, free))
+        .unwrap_or_default();
+    match status {
+        PacingStatus::Over => t!(i18n, lists.pace_over, <b> = <b />, date, needed, free).into_any(),
+        PacingStatus::Tight => {
+            t!(i18n, lists.pace_tight, <b> = <b />, date, needed, free).into_any()
+        }
+        PacingStatus::OnTrack => t!(i18n, lists.pace_fine).into_any(),
+    }
+}
+
+/// Next up's figures beside the title: the tightest stretch's hours needed, the free hours in it
+/// and the hours a day it needs.
+#[component]
+fn PaceFigures(stretch: Stretch) -> impl IntoView {
+    let i18n = use_i18n();
+    let locale = date_locale(i18n.get_locale_untracked());
+    let date = format::weekday_day(stretch.until, locale);
+    let free = stretch.free.map(|free| {
+        view! {
+            <div class="effort-figure">
+                <span class="effort-figure-value">{words::tenths(i18n, free)}</span>
+                <span class="effort-figure-unit">{t!(i18n, lists.figure_free)}</span>
+            </div>
+        }
+    });
+    view! {
+        <div class="pace-figures" role="group" aria-label=move || t_string!(i18n, lists.figures_label)>
+            <div class="effort-figure">
+                <span class="effort-figure-value">{words::tenths(i18n, stretch.needed)}</span>
+                <span class="effort-figure-unit">{t!(i18n, lists.figure_needed, date)}</span>
+            </div>
+            {free}
+            <div class="effort-figure">
+                <span class="effort-figure-value">{words::per_day(i18n, stretch.needed_per_day)}</span>
+                <span class="effort-figure-unit">{t!(i18n, lists.figure_per_day)}</span>
+            </div>
+        </div>
+    }
+}
+
+/// Selects a task's row in the list: it scrolls into view and takes the focus.
+fn show_row(id: i64) {
+    use wasm_bindgen::JsCast as _;
+    let selector = format!(".task-list-row[data-id=\"{id}\"] input");
+    // after the row has redrawn as selected
+    request_animation_frame(move || {
+        if let Some(input) = document().query_selector(&selector).ok().flatten() {
+            input.scroll_into_view_with_bool(false);
+            if let Ok(input) = input.dyn_into::<web_sys::HtmlElement>() {
+                let _ = input.focus();
+            }
+        }
+    });
 }
 
 /// "I have: any length, 15 min, 30 min, 1 h, 2 h" and the category, kept in the page's query.

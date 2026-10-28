@@ -7,6 +7,7 @@ use crate::api::{self, ApiError};
 use crate::components::{ErrorLine, PageHead};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
+use crate::pages::settings_pacing::PacingSettings;
 use crate::pages::settings_ranking::{FreeTimeSection, QuickWinsSection};
 use crate::state::use_app;
 
@@ -115,6 +116,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
             </p>
         </form>
         <FreeTimeSection />
+        <PacingSettings />
         <QuickWinsSection />
         <AccountSection />
     }

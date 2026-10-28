@@ -6,3 +6,9 @@
   .page-head-part { & a { color: var(--ink); font-weight: 650; text-underline-offset: 3px; } & .action { margin-left: var(--gap-4); min-height: 0; } }
   .page-head-controls { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-4); flex-wrap: wrap; margin-top: var(--gap-3); }
 }
+
+/* A page head with figures beside the title, such as Next up's. */
+@layer components {
+  .page-head.has-figures { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap-3) var(--gap-6); align-items: end; }
+  @media (max-width: 760px) { .page-head.has-figures { grid-template-columns: minmax(0, 1fr); } }
+}

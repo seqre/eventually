@@ -7,6 +7,7 @@ mod lists;
 mod login;
 mod not_found;
 mod settings;
+mod settings_pacing;
 mod settings_ranking;
 mod task;
 mod task_family;

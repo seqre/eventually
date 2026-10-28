@@ -22,9 +22,18 @@ fn figure(value: f64, decimals: usize) -> String {
     }
 }
 
-/// "before Fri 30 Oct", or "before *next week* ends".
-fn before(deadline: Deadline, today: Date) -> AnyView {
+/// "before Fri 30 Oct", or "before *next week* ends"; or, where the reader's safety margin moves
+/// the deadline to `effective`, "before Sun 25 Oct, your own date".
+fn before(deadline: Deadline, effective: Option<Date>, today: Date) -> AnyView {
     let i18n = use_i18n();
+    let due = match deadline {
+        Deadline::Hard { date } => date,
+        Deadline::Soft { window, start } => crate::deadline::end(window, start),
+    };
+    if let Some(effective) = effective.filter(|&effective| effective != due) {
+        let date = format::date(effective, today, date_locale(i18n.get_locale_untracked()));
+        return t!(i18n, why.before_yours, date).into_any();
+    }
     match deadline {
         Deadline::Hard { date } => {
             let date = format::date(date, today, date_locale(i18n.get_locale_untracked()));
@@ -51,6 +60,9 @@ fn category_of(category_id: i64) -> String {
 pub(crate) fn WhyLine(
     why: Option<Why>,
     deadline: Option<Deadline>,
+    /// The reader's own date for `deadline`, after their safety margin (M8).
+    #[prop(default = None)]
+    effective: Option<Date>,
     category_id: i64,
     #[prop(optional)] tied_with: Vec<String>,
     /// For a sub-task that follows its parent: the parent's title, whose sub-tasks it is ordered
@@ -79,7 +91,7 @@ pub(crate) fn WhyLine(
             },
             Urgency::NoFreeTime { remaining, .. } => {
                 let left = words::exact(i18n, remaining);
-                let before = move || before(deadline, today);
+                let before = move || before(deadline, effective, today);
                 t!(i18n, why.no_free_time, <b> = <b />, left, before).into_any()
             }
             Urgency::Pressure {
@@ -90,7 +102,7 @@ pub(crate) fn WhyLine(
             } => {
                 let left = words::exact(i18n, remaining);
                 let free = words::exact(i18n, free);
-                let before = move || before(deadline, today);
+                let before = move || before(deadline, effective, today);
                 if pressure >= 1.0 {
                     t!(i18n, why.over, <b> = <b />, left, free, before).into_any()
                 } else if pressure < 0.05 {
@@ -238,10 +250,25 @@ fn DeadlineRows(task: Task) -> impl IntoView {
     else {
         return ().into_any();
     };
+    // the days and free time count to the reader's own date (M2)
     let due = task
-        .due
+        .effective_due
+        .or(task.due)
         .map(|due| format::date(due, today, locale))
         .unwrap_or_default();
+    let margin = match (task.due, task.effective_due) {
+        (Some(real), Some(effective)) if effective != real => {
+            let days = (real - effective).get_days();
+            let to = format::date(effective, today, locale);
+            Some(view! {
+                <Row label=move || t!(i18n, why.due).into_any()>{format::date(real, today, locale)}</Row>
+                <Row label=move || t!(i18n, pacing.margin_row, date = to.clone()).into_any()>
+                    {t!(i18n, why.days, count = move || days)}
+                </Row>
+            })
+        }
+        _ => None,
+    };
     let left = move |remaining: f64| words::exact(i18n, remaining);
     let weight = move || {
         let hard_weight = weights
@@ -265,7 +292,7 @@ fn DeadlineRows(task: Task) -> impl IntoView {
             <Row label=move || t!(i18n, why.score).into_any() result=true>{figure(score, 2)}</Row>
         }
     };
-    match urgency {
+    let rows = match urgency {
         Urgency::Overdue { days: count } => {
             let deadline = task.deadline;
             view! {
@@ -314,7 +341,8 @@ fn DeadlineRows(task: Task) -> impl IntoView {
             {score_rows}
         }
         .into_any(),
-    }
+    };
+    view! { {margin}{rows} }.into_any()
 }
 
 /// Where a task with a deadline stands: the rule for its kind of urgency, the tasks next to it,

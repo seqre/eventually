@@ -32,6 +32,21 @@ pub(crate) fn exact(i18n: I18nContext<Locale>, hours: f64) -> String {
     amount(i18n, effort::exact(effort::minutes(hours)))
 }
 
+/// Hours to one decimal, such as "2.4 h", for pacing's figures (F4).
+pub(crate) fn tenths(i18n: I18nContext<Locale>, hours: f64) -> String {
+    let n = format::tenths(hours, date_locale(i18n.get_locale_untracked()));
+    t_string!(i18n, effort.hours, n).to_string()
+}
+
+/// Hours a day, such as "2.4 h" or, under an hour, "20 min" to the nearest 5 minutes.
+pub(crate) fn per_day(i18n: I18nContext<Locale>, hours: f64) -> String {
+    if hours >= 1.0 {
+        return tenths(i18n, hours);
+    }
+    let n = ((effort::minutes(hours) + 2) / 5 * 5).max(5);
+    t_string!(i18n, effort.minutes, n).to_string()
+}
+
 /// A soft deadline as a phrase, such as "next week" or "in December".
 pub(crate) fn soft(
     i18n: I18nContext<Locale>,

@@ -1,0 +1,96 @@
+/* Pacing (F4, F5): Next up's figures, the profile of the next 14 days, Needs attention, the
+   status marks, and the task page's pacing with its numbers. */
+@layer components {
+  /* ---------- Next up's figures beside the title ---------- */
+  .pace-figures {
+    display: flex; gap: var(--gap-5);
+    & .effort-figure { border-left: 1px solid var(--rule); padding-left: var(--gap-3); }
+  }
+  @media (max-width: 760px) { .pace-figures { gap: var(--gap-4); } }
+
+  /* ---------- the profile: the next 14 days as terrain ---------- */
+  .profile { margin-top: var(--gap-4); border-top: 2px solid var(--rule-strong); border-bottom: 1px solid var(--rule); padding: var(--gap-2) 0; }
+  .profile > svg { display: block; width: 100%; height: auto; }
+  .profile .is-compact { display: none; }
+  @media (max-width: 760px) { .profile .is-wide { display: none; } .profile .is-compact { display: block; } }
+  .profile-band {
+    fill: var(--load); stroke: var(--load-edge); stroke-width: .75; transition: fill var(--ease);
+    &.is-preview { fill: var(--pink-soft); }
+    &.is-selected { fill: var(--pink); }
+  }
+  .profile-sep { stroke: var(--paper); stroke-width: 1.5; }
+  .profile-free { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .profile-hatch { stroke: var(--ink); stroke-width: 1; }
+  .profile-marker {
+    stroke: var(--ink); stroke-width: 1.2;
+    &.is-soft { stroke-dasharray: 3 3; }
+    &.is-yours { stroke-width: 1.5; stroke-dasharray: 7 3 1.5 3; }
+    &.is-selected { stroke: var(--pink); }
+  }
+  .profile-label {
+    font: 600 12px var(--font); font-stretch: 85%; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px;
+    &.is-selected { fill: var(--pink-ink); }
+  }
+  .profile-pin { fill: var(--paper); stroke: var(--ink); stroke-width: 1.2; &.is-yours { stroke-dasharray: 3 2; } &.is-selected { stroke: var(--pink); } }
+  .profile-pin-num { font: 700 11px var(--font); font-stretch: 80%; fill: var(--ink); text-anchor: middle; }
+  .profile-over-label { font: 700 12px var(--font); font-stretch: 80%; fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
+  .profile-day { font: 600 12px var(--font); font-stretch: 80%; fill: var(--ink-2); text-anchor: middle; &.is-weekend { fill: var(--ink); } }
+  .profile-hours { font: 500 12px var(--font); font-stretch: 80%; fill: var(--ink-2); text-anchor: middle; &.is-over { fill: var(--ink); font-weight: 700; } }
+  .profile-key {
+    display: flex; flex-wrap: wrap; gap: var(--gap-2) var(--gap-5); margin-top: var(--gap-2); font-size: var(--text-s); color: var(--ink-2);
+    & i { display: inline-block; width: 14px; height: 10px; vertical-align: -1px; margin-right: 6px; }
+    & .profile-key-selected { color: var(--ink); font-weight: 600; & i { background: var(--pink); } }
+    & .profile-key-load i { background: var(--load); }
+    & .profile-key-free i { height: 0; border-top: 1.5px dashed var(--ink); vertical-align: 3px; }
+    & .profile-key-over i {
+      background: repeating-linear-gradient(45deg, var(--ink) 0 1px, transparent 1px 4px), repeating-linear-gradient(-45deg, var(--ink) 0 1px, transparent 1px 4px);
+    }
+  }
+  .profile + .profile-key { margin-bottom: var(--gap-4); }
+  @media (prefers-reduced-motion: reduce) { .profile-band { transition: none; } }
+
+  /* ---------- Needs attention: what pacing nudges about, above the list ---------- */
+  .attention { margin-top: var(--gap-5); border-top: 2px solid var(--rule-strong); }
+  .attention-head {
+    display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0 4px;
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
+    & span { font-size: var(--text-s); font-weight: 400; font-stretch: 100%; text-transform: none; letter-spacing: 0; }
+  }
+  .attention-list { list-style: none; margin: 0; padding: 0; }
+  .attention-item {
+    display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--gap-3); align-items: baseline;
+    padding: 8px 0; border-top: 1px solid var(--rule);
+    & .pace-mark { margin: 0; }
+    & b { font-weight: 650; }
+    & .action { min-height: 28px; font-size: var(--text-s); }
+  }
+  @media (max-width: 760px) {
+    .attention-item { grid-template-columns: minmax(0, 1fr) auto; & .pace-mark { grid-column: 1 / -1; justify-self: start; } }
+  }
+
+  /* ---------- status marks: tight, over, stalled, told apart by their square ---------- */
+  .pace-mark {
+    display: inline-flex; align-items: center; gap: 5px; margin-left: var(--gap-2); vertical-align: 1px;
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; line-height: 18px;
+    color: var(--ink); white-space: nowrap; font-style: normal;
+    &::before { content: ""; width: 10px; height: 10px; box-sizing: border-box; border: 1px solid var(--ink); flex: none; }
+    /* over: the profile's cross-hatch */
+    &.is-over::before {
+      background: repeating-linear-gradient(45deg, var(--ink) 0 1px, transparent 1px 3.5px), repeating-linear-gradient(-45deg, var(--ink) 0 1px, transparent 1px 3.5px);
+    }
+    /* tight: half of it, one way */
+    &.is-tight::before { background: repeating-linear-gradient(45deg, var(--ink) 0 1px, transparent 1px 3.5px); }
+    /* stalled: an empty square, dashed */
+    &.is-stalled { color: var(--ink-2); &::before { border-style: dashed; border-color: var(--ink-2); } }
+  }
+  .pace-reason { color: var(--ink); & b { font-weight: 650; } }
+  .pace-reason + .task-list-why { margin-top: 2px; }
+
+  /* ---------- the task page: pacing, with its numbers ---------- */
+  .pacing { margin-top: var(--gap-5); max-width: 34rem; border-top: 2px solid var(--rule-strong); }
+  .pacing-head { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0 4px; }
+  .pacing-title { font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
+  .pacing-line { margin: 2px 0 var(--gap-2); & b { font-weight: 650; } }
+  .pacing .why-rows { border-bottom: 1px solid var(--rule); }
+  .pacing-foot { margin-top: var(--gap-2); font-size: var(--text-s); color: var(--ink-2); & a { color: var(--ink); } & b { color: var(--ink); font-weight: 650; } }
+}

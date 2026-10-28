@@ -220,3 +220,26 @@
     .task-list-add { flex-direction: column; gap: 0; align-self: stretch; }
   }
 }
+
+/* Next up: a Per day column after Left (F4), and the reader's own date under a deadline (M8). */
+@layer components {
+  .task-list.is-paced {
+    & .task-list-head, & .task-list-row { grid-template-columns: 32px minmax(0, 1fr) 176px 64px 76px; }
+    & .task-list-perday { grid-area: 1 / 5; text-align: right; font-weight: 600; font-stretch: 85%; white-space: nowrap; }
+    & .task-list-row.is-pace-over .task-list-perday { font-weight: 800; font-stretch: 80%; }
+  }
+  @media (max-width: 760px) {
+    .task-list.is-paced {
+      & .task-list-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+      & .task-list-perday { grid-area: 2 / 3; font-size: var(--text-s); color: var(--ink-2); &:not(.is-none)::after { content: " a day"; } }
+    }
+  }
+  .due-yours { color: var(--ink-2); white-space: nowrap; }
+  .task-list-due .due-yours { display: block; font-size: var(--text-s); & .due-yours-sep { display: none; } }
+  .task-list-row:has(.due-yours) .task-list-due { grid-row: 1 / span 2; }
+  .task-list-row.is-selected .due-yours { color: var(--pink-ink); }
+  @media (max-width: 760px) {
+    .task-list-due .due-yours { display: inline; font-size: inherit; & .due-yours-sep { display: inline; } }
+    .task-list-row:has(.due-yours) .task-list-due { grid-row: auto; }
+  }
+}

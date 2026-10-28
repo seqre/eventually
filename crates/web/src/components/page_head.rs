@@ -10,6 +10,9 @@ pub(crate) fn PageHead(
     title: Signal<String>,
     /// The line under the title.
     children: Children,
+    /// Figures beside the title, such as Next up's hours needed and free.
+    #[prop(default = None)]
+    figures: Option<ViewFn>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     Effect::new(move || {
@@ -22,10 +25,14 @@ pub(crate) fn PageHead(
         document().set_title(&document_title);
     });
 
+    let has_figures = figures.is_some();
     view! {
-        <div class="page-head">
-            <h1 class="page-head-title">{title}</h1>
-            <p class="page-head-lede">{children()}</p>
+        <div class="page-head" class:has-figures=has_figures>
+            <div class="page-head-text">
+                <h1 class="page-head-title">{title}</h1>
+                <p class="page-head-lede">{children()}</p>
+            </div>
+            {figures.map(|figures| figures.run())}
         </div>
     }
 }

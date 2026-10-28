@@ -9,14 +9,16 @@ use crate::api::{self, ApiError};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
 use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
-use crate::components::{ErrorLine, Icon, IconName, QuickAdd, WhyLine, WhyMath};
+use crate::components::{
+    DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, QuickAdd, WhyLine, WhyMath,
+};
 use crate::family::{self, Family};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::order::{self, Sections, Target};
 use crate::ranking::{self, Place as ListPlace};
 use crate::state::{AppState, category_name, date_locale, use_app};
-use crate::words::{self, DeadlineText};
+use crate::words;
 
 /// Which tasks a list shows; the columns and actions follow from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +85,8 @@ struct Rows {
     view: Signal<ListView>,
     sections: Memo<Sections>,
     selected: RwSignal<Option<i64>>,
+    /// The task under the pointer.
+    hovered: RwSignal<Option<i64>>,
     choosing: RwSignal<Option<i64>>,
     logged: RwSignal<Option<Logged>>,
     busy: RwSignal<bool>,
@@ -140,6 +144,12 @@ impl Rows {
 pub(crate) fn TaskList(
     #[prop(into)] tasks: Signal<Vec<Task>>,
     #[prop(into)] view: Signal<ListView>,
+    /// The selected task, for a page that shows it elsewhere too, such as Next up's profile.
+    #[prop(optional)]
+    selected: Option<RwSignal<Option<i64>>>,
+    /// The task under the pointer, for the same.
+    #[prop(optional)]
+    hovered: Option<RwSignal<Option<i64>>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let family = Memo::new(move |_| Family::of(tasks.get()));
@@ -156,7 +166,8 @@ pub(crate) fn TaskList(
     let rows = Rows {
         view,
         sections,
-        selected: RwSignal::new(None),
+        selected: selected.unwrap_or_else(|| RwSignal::new(None)),
+        hovered: hovered.unwrap_or_else(|| RwSignal::new(None)),
         choosing: RwSignal::new(None),
         logged: RwSignal::new(None),
         busy: RwSignal::new(false),
@@ -438,10 +449,17 @@ fn RankedSections(ranking: Ranking, rows: Rows) -> impl IntoView {
     let has_second = move || ranking != Ranking::NextUp && !part(false)().is_empty();
     let has_first = move || !part(true)().is_empty();
     let due = ranking != Ranking::Whenever;
+    let paced = ranking == Ranking::NextUp;
     view! {
         <Show when=has_first>
-            <section class="task-list" aria-label=label>
-                <RankedHead label=first_label due section=ranking != Ranking::NextUp numbered=true />
+            <section class="task-list" class:is-paced=paced aria-label=label>
+                <RankedHead
+                    label=first_label
+                    due
+                    section=ranking != Ranking::NextUp
+                    numbered=true
+                    per_day=paced
+                />
                 <ol class="task-list-rows">{part(true)}</ol>
             </section>
         </Show>
@@ -452,6 +470,7 @@ fn RankedSections(ranking: Ranking, rows: Rows) -> impl IntoView {
                     due=ranking == Ranking::QuickWins
                     section=true
                     numbered=ranking == Ranking::QuickWins
+                    per_day=false
                 />
                 <ol class="task-list-rows">{part(false)}</ol>
             </section>
@@ -486,9 +505,15 @@ fn grouped(tasks: Vec<Task>, rows: &Rows) -> Vec<AnyView> {
 }
 
 /// The head of a ranked list or one of its parts: the rank column, if the part is numbered, then
-/// the part's name.
+/// the part's name, and in Next up the hours a day each task needs (F4).
 #[component]
-fn RankedHead(label: &'static str, due: bool, section: bool, numbered: bool) -> impl IntoView {
+fn RankedHead(
+    label: &'static str,
+    due: bool,
+    section: bool,
+    numbered: bool,
+    per_day: bool,
+) -> impl IntoView {
     let i18n = use_i18n();
     view! {
         <div class="task-list-head" aria-hidden="true">
@@ -496,6 +521,7 @@ fn RankedHead(label: &'static str, due: bool, section: bool, numbered: bool) -> 
             <span class:task-list-section=section>{label}</span>
             <span>{due.then_some(t!(i18n, tasks.column_due))}</span>
             <span class="is-num">{t!(i18n, tasks.column_left)}</span>
+            {per_day.then(|| view! { <span class="is-num">{t!(i18n, pacing.column_per_day)}</span> })}
         </div>
     }
 }
@@ -639,9 +665,10 @@ fn TaskRow(
             .into_any()
         }),
         _ => task.deadline.map(|deadline| {
+            let (due, effective) = (task.due, task.effective_due);
             view! {
                 <span class="task-list-due-label">{t!(i18n, tasks.due)}" "</span>
-                <DeadlineText deadline today />
+                <DueText deadline due effective />
             }
             .into_any()
         }),
@@ -678,6 +705,7 @@ fn TaskRow(
         task.time_spent,
         task.deadline,
     );
+    let (due, effective) = (task.due, task.effective_due);
     let facts = move || {
         let spent = (time_spent > 0.0).then(|| words::exact(i18n, time_spent));
         let effort = match (estimate, remaining, spent) {
@@ -697,7 +725,7 @@ fn TaskRow(
         let due = deadline
             .filter(|_| view_kind == ListView::Upcoming)
             .map(|deadline| {
-                view! { " " {t!(i18n, tasks.due_on, due = move || view! { <DeadlineText deadline today /> })} }
+                view! { " " {t!(i18n, tasks.due_on, due = move || view! { <DueText deadline due effective /> })} }
             });
         view! { <p class="task-list-facts">{effort}{due}</p> }
     };
@@ -859,20 +887,29 @@ fn TaskRow(
             ..
         }) => rows.family.with_untracked(|family| {
             family.task(sub_task).and_then(|sub_task| {
-                Some((sub_task.title.clone(), sub_task.deadline?, sub_task.due))
+                Some((
+                    sub_task.title.clone(),
+                    sub_task.deadline?,
+                    sub_task.due,
+                    sub_task.effective_due,
+                ))
             })
         }),
         _ => None,
     };
     let mut math_task = task.clone();
-    if let Some((_, deadline, due)) = &ranked_by {
+    if let Some((_, deadline, due, effective)) = &ranked_by {
         math_task.deadline = Some(*deadline);
         math_task.due = *due;
+        math_task.effective_due = *effective;
     }
-    let (deadline, ranked_by) = match ranked_by {
-        Some((title, deadline, _)) => (Some(deadline), Some(title)),
-        None => (deadline, None),
+    let (deadline, effective, ranked_by) = match ranked_by {
+        Some((title, deadline, _, effective)) => (Some(deadline), effective, Some(title)),
+        None => (deadline, effective, None),
     };
+    // Next up says first why a task needs attention (F5)
+    let paced = view_kind == ListView::Ranked(Ranking::NextUp) && depth == 0;
+    let pacing = task.pacing.filter(|_| paced);
     let math = move || {
         (rows.why_open.get() == Some(id)).then(|| {
             let (above, below) = rows.tasks.with(|tasks| ranking::neighbours(tasks, id));
@@ -976,14 +1013,18 @@ fn TaskRow(
         }
         .into_any(),
         _ if matches!(view_kind, ListView::Ranked(_)) => view! {
-            <WhyLine
-                why=why
-                deadline
-                category_id
-                tied_with=tied_with.clone()
-                parent=parent_title.clone()
-                ranked_by=ranked_by.clone()
-            />
+            <div class="task-list-note-text">
+                {pacing.map(|pacing| view! { <PaceReason pacing /> })}
+                <WhyLine
+                    why=why
+                    deadline
+                    effective
+                    category_id
+                    tied_with=tied_with.clone()
+                    parent=parent_title.clone()
+                    ranked_by=ranked_by.clone()
+                />
+            </div>
         }
         .into_any(),
         _ if rows.moved.get() == Some(id) => view! {
@@ -1019,10 +1060,18 @@ fn TaskRow(
             class:is-rejected=task.state == TaskState::Rejected
             class:is-upcoming=view_kind == ListView::Upcoming
             class:is-overdue=task.due.is_some_and(|due| is_open && due < today)
+            class:is-pace-over=paced
+                && task.pacing.is_some_and(|pacing| pacing.status == Some(eventually_api::PacingStatus::Over))
             class:is-selected=move || rows.selected.get() == Some(id)
             class:is-sub={depth > 0}
             style:--depth=(depth > 0).then(|| depth.to_string())
             data-root=sub.map(|(root, _)| root)
+            on:pointerenter=move |_| rows.hovered.set(Some(id))
+            on:pointerleave=move |_| {
+                if rows.hovered.get_untracked() == Some(id) {
+                    rows.hovered.set(None);
+                }
+            }
         >
             <input
                 type="radio"
@@ -1040,11 +1089,16 @@ fn TaskRow(
             />
             {grip}
             {rank}
-            <span class="task-list-title">{task.title.clone()}{unestimated_tag}</span>
+            <span class="task-list-title">
+                {task.title.clone()}
+                {unestimated_tag}
+                {paced.then(|| view! { <PaceMarks pacing=task.pacing /> })}
+            </span>
             {category_line}
             {fold}
             <span class="task-list-due">{when}</span>
             <span class="task-list-left">{effort}</span>
+            {paced.then(|| per_day(i18n, task.pacing))}
             <div class="task-list-note">
                 {note_text}
                 {actions}
@@ -1052,6 +1106,23 @@ fn TaskRow(
                 {math}
             </div>
         </li>
+    }
+}
+
+/// Next up's Per day column: the hours a day a task needs to be done by its deadline (F4).
+fn per_day(
+    i18n: leptos_i18n::I18nContext<crate::i18n::Locale>,
+    pacing: Option<eventually_api::Pacing>,
+) -> impl IntoView {
+    let figure = match pacing {
+        Some(pacing) => words::per_day(i18n, pacing.needed_per_day).into_any(),
+        None => view! { <span aria-hidden="true">"—"</span> }.into_any(),
+    };
+    view! {
+        <span class="task-list-perday" class:is-none=pacing.is_none()>
+            <span class="sr-only">{t!(i18n, pacing.per_day_label)}" "</span>
+            {figure}
+        </span>
     }
 }
 

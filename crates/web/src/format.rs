@@ -90,6 +90,37 @@ pub(crate) fn time(timestamp: Timestamp, time_zone: &str, locale: &str) -> Strin
 }
 
 /// Noon of `date`, so the date is the same in every time zone the browser could be in.
+/// A day in the profile's axis, such as "Tue 27".
+pub(crate) fn weekday_day(date: Date, locale: &str) -> String {
+    let options = [("weekday", "short"), ("day", "numeric")];
+    noon(date)
+        .to_locale_date_string(locale, &object(&options))
+        .as_string()
+        .unwrap_or_default()
+}
+
+/// A day's initial, such as "T", for the profile's axis on a phone.
+pub(crate) fn weekday_letter(date: Date, locale: &str) -> String {
+    noon(date)
+        .to_locale_date_string(locale, &object(&[("weekday", "narrow")]))
+        .as_string()
+        .unwrap_or_default()
+}
+
+/// A number with at most one decimal, such as "2.4" or "3", in the locale's way of writing it.
+pub(crate) fn tenths(value: f64, locale: &str) -> String {
+    let format = Intl::NumberFormat::new(
+        &Array::of1(&locale.into()),
+        &object(&[("maximumFractionDigits", "1")]),
+    );
+    format
+        .format()
+        .call1(&format, &JsValue::from_f64(value))
+        .ok()
+        .and_then(|text| text.as_string())
+        .unwrap_or_else(|| format!("{value:.1}"))
+}
+
 fn noon(date: Date) -> js_sys::Date {
     js_sys::Date::new_with_year_month_day_hr_min(
         u32::try_from(date.year()).unwrap_or_default(),

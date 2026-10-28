@@ -15,7 +15,8 @@ use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use crate::api::{self, ApiError};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
 use crate::components::{
-    CategorySelect, DeadlineField, EffortField, ErrorLine, Icon, IconName, PageHead, ServerError,
+    CategorySelect, DeadlineField, EffortField, ErrorLine, Icon, IconName, PacingSection, PageHead,
+    ServerError,
 };
 use crate::effort;
 use crate::format;
@@ -23,7 +24,7 @@ use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
 use crate::pages::task_family::{EffortSplit, Parent, PartOfField, PartOfLine, SubTasksSection};
 use crate::state::{category_name, category_url, date_locale, use_app};
-use crate::words;
+use crate::words::{self, DeadlineText};
 
 /// The fields of the add and edit forms, as signals.
 #[derive(Clone, Copy)]
@@ -410,6 +411,27 @@ fn TaskEditor(task: Task) -> impl IntoView {
         (TaskState::Rejected, Some(on)) => t!(i18n, task_page.rejected_on, on).into_any(),
         _ => t!(i18n, task_page.added_on, on = added).into_any(),
     };
+    // the deadline, and the reader's own date where their safety margin moves it (M8)
+    let due_line = move || {
+        let task = live.get();
+        let deadline = task.deadline.filter(|_| task.state == TaskState::Open)?;
+        let due = move || view! { <DeadlineText deadline today /> };
+        Some(match (task.due, task.effective_due) {
+            (Some(real), Some(effective)) if effective != real => {
+                let date = format::date(effective, today, locale);
+                view! { " " {t!(i18n, task_page.due_yours, <b> = <b />, due, date)} }.into_any()
+            }
+            _ => view! { " " {t!(i18n, task_page.due_line, <b> = <b />, due)} }.into_any(),
+        })
+    };
+    let margin = Signal::derive(move || {
+        live.with(|task| match (task.due, task.effective_due) {
+            (Some(real), Some(effective)) if effective != real => {
+                Some((effective, (real - effective).get_days()))
+            }
+            _ => None,
+        })
+    });
     let is_open = task.state == TaskState::Open;
     let taken_out = move |task: Task| {
         live.set(task);
@@ -451,6 +473,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
         <PageHead title=Signal::derive(move || t_string!(i18n, task_page.edit_title).to_owned())>
             {category_line}
             {state_line}
+            {due_line}
         </PageHead>
         <Show when=move || live.with(|task| task.parent_id.is_some())>
             <PartOfLine task=live taken_out=Callback::new(taken_out) />
@@ -460,9 +483,13 @@ fn TaskEditor(task: Task) -> impl IntoView {
         <Show when=move || is_open && live.with(|task| task.sub_tasks == 0)>
             <WorkedOnIt live refreshed=Callback::new(refreshed) />
         </Show>
+        {move || {
+            let task = live.get();
+            view! { <PacingSection pacing=task.pacing due=task.due effective_due=task.effective_due /> }
+        }}
         <SubTasksSection task=live sub_tasks />
         <form class="form" on:submit=save>
-            <TaskFields fields estimate_hint left=Some(left_field) excluded />
+            <TaskFields fields estimate_hint left=Some(left_field) excluded margin=Some(margin) />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">{t!(i18n, task_page.save)}</button>
@@ -844,6 +871,10 @@ fn TaskFields(
     /// The tasks it can't be a sub-task of: itself and its own sub-tasks.
     #[prop(into)]
     excluded: Signal<HashSet<i64>>,
+    /// The reader's own date for the saved deadline and how many days earlier it is, where their
+    /// safety margin moves it (M8).
+    #[prop(default = None)]
+    margin: Option<Signal<Option<(Date, i32)>>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -913,7 +944,19 @@ fn TaskFields(
             hint=estimate_hint
         />
         {left_field}
-        <DeadlineField deadline=fields.deadline today />
+        <div class="form-field">
+            <DeadlineField deadline=fields.deadline today />
+            {move || {
+                margin.and_then(|margin| margin.get()).map(|(date, count)| {
+                    let date = format::date(date, today, locale);
+                    view! {
+                        <span class="form-hint">
+                            {t!(i18n, task_page.margin_hint, <b> = <b />, date, count = move || count)}
+                        </span>
+                    }
+                })
+            }}
+        </div>
         <div class="form-field" class:is-problem=move || fields.start_after_deadline().is_some()>
             <label class="form-label" for="task-start">
                 {t!(i18n, task_page.start_label)}
