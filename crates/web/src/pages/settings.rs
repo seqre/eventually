@@ -7,9 +7,11 @@ use crate::api::{self, ApiError};
 use crate::components::{ErrorLine, PageHead};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
+use crate::pages::settings_ranking::{FreeTimeSection, QuickWinsSection};
 use crate::state::use_app;
 
-/// The user's settings: the time zone their days follow (S8), and logging out.
+/// The user's settings: the time zone their days follow (S8), their free time (F1, F2), Quick
+/// wins (P12), and logging out.
 #[component]
 pub(crate) fn SettingsPage() -> impl IntoView {
     let i18n = use_i18n();
@@ -112,6 +114,8 @@ pub(crate) fn SettingsPage() -> impl IntoView {
                 </Show>
             </p>
         </form>
+        <FreeTimeSection />
+        <QuickWinsSection />
         <AccountSection />
     }
 }

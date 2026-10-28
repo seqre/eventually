@@ -11,6 +11,8 @@ pub(crate) enum IconName {
     Settings,
     Clock,
     Grip,
+    NextUp,
+    Whenever,
 }
 
 /// An inline SVG icon, hidden from screen readers: the text next to it names the action.
@@ -44,6 +46,10 @@ pub(crate) fn Icon(name: IconName) -> impl IntoView {
             <circle cx="15" cy="18" r="1.1" />
         }
         .into_any(),
+        // up to the top of the list
+        IconName::NextUp => view! { <path d="M5 4.5h14M12 20V9M7.5 13.5 12 9l4.5 4.5" /> }.into_any(),
+        // lines loosely stacked: one day, any order
+        IconName::Whenever => view! { <path d="M4 7h9M8 12h12M4 17h7" /> }.into_any(),
         IconName::Settings => view! {
             <circle cx="12" cy="8" r="3.75" />
             <path d="M4.5 20c.9-3.9 3.9-6 7.5-6s6.6 2.1 7.5 6" />

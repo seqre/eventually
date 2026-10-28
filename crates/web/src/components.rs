@@ -12,6 +12,7 @@ mod page_head;
 mod quick_add;
 mod shell;
 mod task_list;
+mod why;
 
 pub(crate) use category_select::CategorySelect;
 pub(crate) use deadline_field::DeadlineField;
@@ -21,4 +22,5 @@ pub(crate) use messages::{ErrorLine, ServerError};
 pub(crate) use page_head::PageHead;
 pub(crate) use quick_add::QuickAdd;
 pub(crate) use shell::Shell;
-pub(crate) use task_list::{ListView, TaskList};
+pub(crate) use task_list::{ListView, Ranking, TaskList};
+pub(crate) use why::{WhyLine, WhyMath};

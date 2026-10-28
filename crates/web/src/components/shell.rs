@@ -108,6 +108,12 @@ fn Sidebar() -> impl IntoView {
             .collect_view()
     };
 
+    // Quick wins is in the lists only while it's turned on (P12)
+    let quick_wins = move || {
+        app.user
+            .with(|user| user.as_ref().is_some_and(|user| user.quick_wins))
+    };
+
     view! {
         <nav class="sidebar" aria-label=move || t_string!(i18n, nav.label)>
             <a class="sidebar-mark" href="/">"eventually"</a>
@@ -116,6 +122,24 @@ fn Sidebar() -> impl IntoView {
                 label=Signal::derive(move || t_string!(i18n, nav.quick_add).to_owned())
                 syntax=false
             />
+            <section>
+                <h2 class="sidebar-heading">{t!(i18n, nav.lists)}</h2>
+                <a class="sidebar-item" href="/" aria-current=current("/", false)>
+                    {t!(i18n, nav.next_up)}
+                </a>
+                <a class="sidebar-item" href="/whenever" aria-current=current("/whenever", false)>
+                    {t!(i18n, nav.whenever)}
+                </a>
+                <Show when=quick_wins>
+                    <a
+                        class="sidebar-item"
+                        href="/quick-wins"
+                        aria-current=current("/quick-wins", false)
+                    >
+                        {t!(i18n, nav.quick_wins)}
+                    </a>
+                </Show>
+            </section>
             <section>
                 <h2 class="sidebar-heading">{t!(i18n, nav.categories)}</h2>
                 {items}
@@ -170,8 +194,12 @@ fn TabBar() -> impl IntoView {
     view! {
         <nav class="tabbar" aria-label=move || t_string!(i18n, nav.label)>
             <a class="tabbar-item" href="/" aria-current=current("/", false)>
-                <Icon name=IconName::Inbox />
-                {t!(i18n, category.inbox)}
+                <Icon name=IconName::NextUp />
+                {t!(i18n, nav.next_up)}
+            </a>
+            <a class="tabbar-item" href="/whenever" aria-current=current("/whenever", false)>
+                <Icon name=IconName::Whenever />
+                {t!(i18n, nav.whenever)}
             </a>
             <a
                 class="tabbar-item is-add"
@@ -180,6 +208,10 @@ fn TabBar() -> impl IntoView {
             >
                 <Icon name=IconName::Plus />
                 {t!(i18n, nav.add)}
+            </a>
+            <a class="tabbar-item" href="/inbox" aria-current=current("/inbox", false)>
+                <Icon name=IconName::Inbox />
+                {t!(i18n, category.inbox)}
             </a>
             <a class="tabbar-item" href="/categories" aria-current=current("/categories", true)>
                 <Icon name=IconName::Categories />

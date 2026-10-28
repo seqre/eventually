@@ -1,0 +1,20 @@
+/* The rail beside Next up: the top of Whenever (P8). Under 1280px it sits under the list. */
+@layer components {
+  .rail { display: grid; gap: var(--gap-6); align-content: start; }
+  .rail-heading {
+    display: flex; justify-content: space-between; align-items: baseline; gap: var(--gap-3); padding-bottom: var(--gap-2); border-bottom: 2px solid var(--rule-strong);
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em;
+    & span { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); font-size: var(--text-s); font-stretch: 100%; }
+  }
+  .rail-list { list-style: none; margin: 0; padding: 0; }
+  .rail-item {
+    display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: var(--gap-3); align-items: baseline;
+    padding: 10px 0; border-bottom: 1px solid var(--rule);
+  }
+  .rail-rank { font-weight: 800; font-stretch: var(--narrow); white-space: nowrap; }
+  .rail-text { display: flex; flex-direction: column; min-width: 0; }
+  .rail-title { font-weight: 600; text-wrap: pretty; overflow-wrap: anywhere; text-decoration: none; &:hover { text-decoration: underline; text-underline-offset: 3px; } }
+  .rail-meta { font-size: var(--text-s); color: var(--ink-2); }
+  .rail-num { text-align: right; white-space: nowrap; font-weight: 600; font-stretch: 85%; }
+  .rail-more { display: flex; flex-wrap: wrap; gap: 0 var(--gap-5); padding-top: var(--gap-1); font-size: var(--text-s); }
+}

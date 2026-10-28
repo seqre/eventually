@@ -11,7 +11,7 @@ use crate::state::{category_name, use_app};
 use crate::tree;
 use crate::words;
 
-/// The Inbox, at `/`.
+/// The Inbox, at `/inbox`.
 #[component]
 pub(crate) fn InboxPage() -> impl IntoView {
     let app = use_app();
@@ -26,8 +26,9 @@ pub(crate) fn CategoryPage() -> impl IntoView {
     view! { <CategoryView id /> }
 }
 
-/// The tasks of one category, with a field to add more. `?show=closed` shows the closed ones and
-/// `?show=upcoming` the ones that haven't started yet (T8).
+/// The tasks of one category, with a field to add more. `?show=closed` shows the closed ones,
+/// `?show=upcoming` the ones that haven't started yet (T8), and `?show=subtree` a parent
+/// category's open tasks merged with those of its sub-categories (C5).
 #[component]
 fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     let i18n = use_i18n();
@@ -39,31 +40,36 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     let view_kind = Signal::derive(move || match query.read().get("show").as_deref() {
         Some("closed") => ListView::Closed,
         Some("upcoming") => ListView::Upcoming,
+        Some("subtree") => ListView::Merged,
         _ => ListView::Open,
     });
     let category = Memo::new(move |_| id.get().and_then(|id| app.category(id)));
     Effect::new(move || app.current_category.set(id.get()));
     on_cleanup(move || app.current_category.set(None));
 
-    let fetch = move |state: TaskStateFilter| {
+    let fetch = move |state: TaskStateFilter, subtree: bool| {
         app.track_tasks();
         let id = id.get();
         async move {
             match id {
-                Some(id) => api::category_tasks(id, state).await.map(Some),
+                Some(id) => api::category_tasks(id, state, subtree).await.map(Some),
                 None => Ok(None),
             }
         }
     };
-    let tasks = LocalResource::new(move || {
-        fetch(match view_kind.get() {
-            ListView::Open => TaskStateFilter::Open,
-            ListView::Upcoming => TaskStateFilter::Upcoming,
-            ListView::Closed => TaskStateFilter::Closed,
-        })
+    let tasks = LocalResource::new(move || match view_kind.get() {
+        ListView::Upcoming => fetch(TaskStateFilter::Upcoming, false),
+        ListView::Closed => fetch(TaskStateFilter::Closed, false),
+        ListView::Merged => fetch(TaskStateFilter::Open, true),
+        ListView::Open | ListView::Ranked(_) => fetch(TaskStateFilter::Open, false),
     });
     // only counted, for the link under the open tasks
-    let upcoming = LocalResource::new(move || fetch(TaskStateFilter::Upcoming));
+    let upcoming = LocalResource::new(move || fetch(TaskStateFilter::Upcoming, false));
+    // only a parent category has a subtree to merge
+    let has_children = move || {
+        id.get()
+            .is_some_and(|id| app.category_list().iter().any(|c| c.parent_id == Some(id)))
+    };
     let task_list = Signal::derive(move || {
         tasks
             .get()
@@ -107,8 +113,10 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             (ListView::Open, 0) if is_inbox => {
                 t!(i18n, category_page.inbox_empty, <b> = <b />).into_any()
             }
-            (ListView::Open, 0) => t!(i18n, category_page.empty, <b> = <b />).into_any(),
-            (ListView::Open, _) => view! {
+            (ListView::Open | ListView::Merged | ListView::Ranked(_), 0) => {
+                t!(i18n, category_page.empty, <b> = <b />).into_any()
+            }
+            (ListView::Open | ListView::Merged | ListView::Ranked(_), _) => view! {
                 {t!(i18n, category_page.open_count, count = move || count)}
                 <WorkLeft tasks />
             }
@@ -120,9 +128,10 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     let url = move |show: ListView| {
         let path = location.pathname.get();
         match show {
-            ListView::Open => path,
+            ListView::Open | ListView::Ranked(_) => path,
             ListView::Upcoming => format!("{path}?show=upcoming"),
             ListView::Closed => format!("{path}?show=closed"),
+            ListView::Merged => format!("{path}?show=subtree"),
         }
     };
     let show = move |show: ListView| {
@@ -138,6 +147,7 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             );
         }
     };
+    let show_merged = Callback::new(show(ListView::Merged));
     let add_label = Signal::derive(move || {
         let name = name.get();
         t_string!(i18n, category_page.add_to, name)
@@ -175,7 +185,7 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             }
             .into_any(),
         ),
-        ListView::Closed => None,
+        ListView::Closed | ListView::Merged | ListView::Ranked(_) => None,
     };
 
     // a category that doesn't exist, once the categories are loaded
@@ -201,6 +211,16 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
                     >
                         {t!(i18n, category_page.open)}
                     </button>
+                    <Show when=has_children>
+                        <button
+                            type="button"
+                            class="filters-button"
+                            aria-pressed=move || (view_kind.get() == ListView::Merged).to_string()
+                            on:click=move |event| show_merged.run(event)
+                        >
+                            {t!(i18n, category_page.subtree)}
+                        </button>
+                    </Show>
                     // only while it's on screen; the way in is the link under the open tasks
                     <Show when=move || view_kind.get() == ListView::Upcoming>
                         <button type="button" class="filters-button" aria-pressed="true">

@@ -1,0 +1,35 @@
+/* Free time in the settings (F1, F2): the usual week's hours boxes and the dates that differ. */
+@layer components {
+  .free-time-week { display: flex; flex-wrap: wrap; gap: var(--gap-2) var(--gap-5); margin-top: var(--gap-2); }
+  .free-time-day { display: grid; gap: 4px; justify-items: start; & .form-hours { margin-left: 0; } }
+  .free-time-day-name { font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); &.is-weekend { color: var(--ink); } }
+  .free-time-days {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--gap-2); margin-top: var(--gap-2);
+    & .free-time-day { justify-items: stretch; }
+    & .form-hours { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+    & .form-hours input { width: 100%; }
+  }
+  .form-hours.is-problem input { border-color: var(--ink); border-style: dashed; }
+  .free-time-sum { margin-top: var(--gap-3); font-size: var(--text-s); color: var(--ink-2); & b { color: var(--ink); font-weight: 650; } }
+  .free-time-unset { margin-top: var(--gap-2); padding: 12px var(--gap-3); border: 1px dashed var(--ink-2); font-size: var(--text-s); color: var(--ink-2); & b { color: var(--ink); font-weight: 650; } }
+  .free-time-problem { margin-top: var(--gap-2); color: var(--ink); & b { font-weight: 650; } }
+
+  .free-time-overrides { list-style: none; margin: var(--gap-2) 0 0; padding: 0; border-top: 1px solid var(--rule); }
+  .free-time-override {
+    display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem auto; gap: var(--gap-4); align-items: center; min-height: var(--tap); border-bottom: 1px solid var(--rule);
+    & .action { min-height: 36px; }
+  }
+  .free-time-dates { font-weight: 600; }
+  .free-time-hours { text-align: right; font-weight: 600; font-stretch: 85%; &.is-off { font-weight: 500; font-stretch: 100%; color: var(--ink-2); } }
+  .free-time-add {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 6.5rem auto; gap: var(--gap-2) var(--gap-3); align-items: end; margin-top: var(--gap-3);
+    & .form-hours { margin-left: 0; & input { width: 100%; height: 40px; } }
+    &.is-problem .form-input { border-color: var(--ink); border-style: dashed; }
+  }
+
+  @media (max-width: 760px) {
+    .free-time-days { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: var(--gap-3); }
+    .free-time-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .free-time-override { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--gap-3); }
+  }
+}

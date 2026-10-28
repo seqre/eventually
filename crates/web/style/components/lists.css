@@ -1,0 +1,9 @@
+/* A list page across categories, with the Whenever rail beside it from 1280px and under it below that. */
+@layer layout {
+  .shell-main:has(> .lists-page) { max-width: 1400px; }
+  .lists-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-6); }
+  @media (min-width: 1280px) {
+    .lists-page:has(> .rail) { grid-template-columns: minmax(0, 1fr) var(--rail); gap: 0 var(--gap-6); align-items: start; }
+    .lists-page > .rail { position: sticky; top: var(--gap-5); border-left: 1px solid var(--rule); padding-left: var(--gap-5); }
+  }
+}

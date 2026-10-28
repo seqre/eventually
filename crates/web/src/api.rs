@@ -4,8 +4,9 @@
 //! ended; logging in itself is the exception.
 
 use eventually_api::{
-    Category, CheckIn, DeleteCategoryQuery, LoginRequest, NewCategory, NewCheckIn, NewTask, Place,
-    Problem, QuickAdd, Task, TaskStateFilter, UpdateCategory, UpdateProfile, UpdateTask, User,
+    Category, CheckIn, DeleteCategoryQuery, FreeTime, LoginRequest, NewCategory, NewCheckIn,
+    NewTask, Place, Problem, QuickAdd, RankedListQuery, RankingWeights, Task, TaskStateFilter,
+    UpdateCategory, UpdateProfile, UpdateTask, User,
 };
 use gloo_net::http::{Request, Response};
 use leptos::prelude::window;
@@ -83,11 +84,62 @@ pub(crate) async fn delete_category(id: i64, query: &DeleteCategoryQuery) -> Api
     Ok(())
 }
 
-/// The tasks of one category, without its sub-categories.
-pub(crate) async fn category_tasks(id: i64, state: TaskStateFilter) -> ApiResult<Vec<Task>> {
+/// The tasks of one category; with `subtree`, of its sub-categories too, merged (C5).
+pub(crate) async fn category_tasks(
+    id: i64,
+    state: TaskStateFilter,
+    subtree: bool,
+) -> ApiResult<Vec<Task>> {
     let url = format!("/api/v1/categories/{id}/tasks");
-    let query = [("state", query_value(&state))];
+    let mut query = vec![("state", query_value(&state))];
+    if subtree {
+        query.push(("subtree", "true".to_owned()));
+    }
     json(send(Request::get(&url).query(query).build(), true).await?).await
+}
+
+/// A list across categories.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RankedList {
+    /// Tasks with a deadline, ranked by deadline pressure (P7).
+    NextUp,
+    /// Tasks without a deadline, the categories' orders merged (P8).
+    Whenever,
+    /// Tasks with a small original estimate (P12).
+    QuickWins,
+}
+
+/// The user's tasks in a list across categories, filtered by available time and category (P13).
+pub(crate) async fn ranked_list(list: RankedList, query: &RankedListQuery) -> ApiResult<Vec<Task>> {
+    let url = match list {
+        RankedList::NextUp => "/api/v1/next-up",
+        RankedList::Whenever => "/api/v1/whenever",
+        RankedList::QuickWins => "/api/v1/quick-wins",
+    };
+    let mut pairs = Vec::new();
+    if let Some(available) = query.available {
+        pairs.push(("available", available.to_string()));
+    }
+    if let Some(category_id) = query.category_id {
+        pairs.push(("category_id", category_id.to_string()));
+    }
+    json(send(Request::get(url).query(pairs).build(), true).await?).await
+}
+
+/// The user's free time (F1, F2).
+pub(crate) async fn free_time() -> ApiResult<FreeTime> {
+    get("/api/v1/me/free-time").await
+}
+
+/// Replaces the user's free time.
+pub(crate) async fn set_free_time(free_time: &FreeTime) -> ApiResult<FreeTime> {
+    let response = send(Request::put("/api/v1/me/free-time").json(free_time), true).await?;
+    json(response).await
+}
+
+/// The ranking weights of the server (P4, P5).
+pub(crate) async fn ranking_weights() -> ApiResult<RankingWeights> {
+    get("/api/v1/ranking-weights").await
 }
 
 pub(crate) async fn task(id: i64) -> ApiResult<Task> {

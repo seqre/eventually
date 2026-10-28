@@ -95,6 +95,12 @@ pub(crate) fn parse_duration(text: &str) -> Option<i64> {
     (hours.is_finite() && minutes >= 1).then_some(minutes)
 }
 
+/// A day's free time typed in hours, with an optional fraction, from 0 to 24 (F1), as minutes.
+pub(crate) fn parse_day(text: &str) -> Option<i64> {
+    let hours: f64 = text.trim().replace(',', ".").parse().ok()?;
+    (hours.is_finite() && (0.0..=24.0).contains(&hours)).then(|| minutes(hours))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,5 +142,9 @@ mod tests {
         assert_eq!(parse_duration("0"), None);
         assert_eq!(parse_duration("soon"), None);
         assert_eq!(minutes(hours(95)), 95);
+        assert_eq!(parse_day("2,5"), Some(150));
+        assert_eq!(parse_day("0"), Some(0));
+        assert_eq!(parse_day("25"), None);
+        assert_eq!(parse_day(""), None);
     }
 }

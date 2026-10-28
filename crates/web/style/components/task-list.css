@@ -130,3 +130,29 @@
     .task-list-empty { padding-left: 44px; }
   }
 }
+
+/* Ranked lists across categories (P7, P8, P12) and a parent's merged list (C5): a rank where the grip goes, the category under the title, and the note says why the task is there. */
+@layer components {
+  .task-list-rank { grid-area: 1 / 1; font-weight: 800; font-stretch: var(--narrow); white-space: nowrap; }
+  .task-list-cat { grid-area: 2 / 2; font-size: var(--text-s); color: var(--ink-2); }
+  .task-list-row:has(> .task-list-cat) .task-list-note { grid-row: 3; }
+  .task-list-why { color: var(--ink); & b { font-weight: 650; } }
+  .task-list-note-text { flex: 1 1 22rem; min-width: 0; padding-block: 2px; }
+  /* an overdue date is told apart by weight, not colour */
+  .task-list-row.is-overdue .task-list-due { font-weight: 650; }
+  /* in a merged list, where each category's order is changed: in the category */
+  .task-list-aside {
+    margin: 0; padding: var(--gap-2) var(--gap-3) var(--gap-2) 56px; font-size: var(--text-s); color: var(--ink-2); border-bottom: 1px solid var(--rule);
+    & a { color: var(--ink); font-weight: 650; text-underline-offset: 3px; }
+  }
+
+  @media (max-width: 760px) {
+    .task-list-rank { grid-area: 1 / 1; }
+    /* category and date share the lines under the title */
+    .task-list-cat { grid-area: 2 / 2 / 3 / 4; }
+    .task-list-row:has(> .task-list-cat) .task-list-due { grid-area: 3 / 2 / 4 / 4; }
+    .task-list-row:has(> .task-list-cat) .task-list-note { grid-row: 4; }
+    .task-list-note-text { flex-basis: auto; }
+    .task-list-aside { padding-left: 44px; }
+  }
+}

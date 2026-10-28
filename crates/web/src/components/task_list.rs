@@ -1,4 +1,6 @@
-use eventually_api::{Place, Section, Task, TaskState};
+use std::collections::HashMap;
+
+use eventually_api::{Place, Section, Task, TaskState, Why};
 use leptos::html::Button;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -7,11 +9,12 @@ use crate::api::{self, ApiError};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
 use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
-use crate::components::{ErrorLine, Icon, IconName};
+use crate::components::{ErrorLine, Icon, IconName, WhyLine, WhyMath};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::order::{self, Sections, Target};
-use crate::state::{AppState, date_locale, use_app};
+use crate::ranking::{self, Place as ListPlace};
+use crate::state::{AppState, category_name, date_locale, use_app};
 use crate::words::{self, DeadlineText};
 
 /// Which tasks a list shows; the columns and actions follow from it.
@@ -23,6 +26,34 @@ pub(crate) enum ListView {
     Upcoming,
     /// Completed and rejected tasks: when they were closed and the time spent.
     Closed,
+    /// A parent category's whole subtree, merged (C5): its open tasks in the same sections, each
+    /// with its category, and the order only shown, since each category keeps its own.
+    Merged,
+    /// A list across categories, numbered, each task saying why it is where it is (P6–P8, P12).
+    Ranked(Ranking),
+}
+
+/// Which list across categories a ranked list is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ranking {
+    /// Tasks with a deadline, by deadline pressure (P7).
+    NextUp,
+    /// Tasks without a deadline, the categories' orders merged, Unranked last (P8).
+    Whenever,
+    /// Tasks with a small first estimate: with a deadline, then without (P12).
+    QuickWins,
+}
+
+impl ListView {
+    /// Whether rows say which category they're in: lists of more than one category.
+    fn shows_category(self) -> bool {
+        matches!(self, Self::Merged | Self::Ranked(_))
+    }
+
+    /// Whether open tasks can be logged on and closed from the list.
+    fn acts(self) -> bool {
+        !matches!(self, Self::Upcoming | Self::Closed)
+    }
 }
 
 /// What the last action on the list did, announced under it.
@@ -60,6 +91,12 @@ struct Rows {
     /// focus again then.
     pending_move: StoredValue<Option<(i64, Option<Move>)>>,
     drag: Drag,
+    /// The list as the server sent it, for the tasks ranked around one (P6).
+    tasks: Signal<Vec<Task>>,
+    /// The numbers in a ranked list's rank column.
+    places: Memo<HashMap<i64, ListPlace>>,
+    /// The task whose math is open under its note.
+    why_open: RwSignal<Option<i64>>,
 }
 
 /// The tasks of one category as a list (V1). Open tasks come in three sections (C4): those with a
@@ -97,6 +134,12 @@ pub(crate) fn TaskList(
             Signal::derive(move || sections.with(Sections::groups)),
             cancelled,
         ),
+        tasks,
+        places: Memo::new(move |_| {
+            let number_unranked = view.get() == ListView::Ranked(Ranking::QuickWins);
+            tasks.with(|tasks| ranking::places(tasks, number_unranked))
+        }),
+        why_open: RwSignal::new(None),
     };
     // once the list comes back after a move, the note says where the task went
     Effect::new(move || {
@@ -110,8 +153,9 @@ pub(crate) fn TaskList(
     });
 
     let body = move || match view.get() {
-        ListView::Open => view! { <OpenSections rows /> }.into_any(),
+        ListView::Open | ListView::Merged => view! { <OpenSections rows /> }.into_any(),
         ListView::Upcoming | ListView::Closed => view! { <FlatList tasks rows /> }.into_any(),
+        ListView::Ranked(ranking) => view! { <RankedSections ranking rows /> }.into_any(),
     };
     let done_news = move || {
         rows.done.get().map(|done| match done {
@@ -154,9 +198,9 @@ fn FlatList(tasks: Signal<Vec<Task>>, rows: Rows) -> impl IntoView {
             .collect_view()
     };
     let when_column = move || match view.get() {
-        ListView::Open => t!(i18n, tasks.column_due).into_any(),
         ListView::Upcoming => t!(i18n, tasks.column_starts).into_any(),
         ListView::Closed => t!(i18n, tasks.column_closed).into_any(),
+        _ => t!(i18n, tasks.column_due).into_any(),
     };
     let effort_column = move || match view.get() {
         ListView::Closed => t!(i18n, tasks.column_spent).into_any(),
@@ -224,6 +268,9 @@ fn OpenSections(rows: Rows) -> impl IntoView {
                 aria-label=move || section_label(i18n, Section::Ordered)
             >
                 <SectionHead section=Section::Ordered />
+                <Show when=move || rows.view.get() == ListView::Merged && !no_order()>
+                    <MergedOrder sections />
+                </Show>
                 <ol class="task-list-rows">{ordered_rows}</ol>
                 <Show when=no_order>
                     <p class="task-list-empty">{t!(i18n, order.empty_order, <b> = <b />)}</p>
@@ -256,15 +303,154 @@ fn Tie(group: Vec<Task>, rows: Rows) -> impl IntoView {
     let i18n = use_i18n();
     let ids: Vec<i64> = group.iter().map(|task| task.id).collect();
     let is_target = move || matches!(rows.drag.target.get(), Target::TieWith(with) if with.iter().any(|id| ids.contains(id)));
+    // a ranked list numbers the tie once, on its first task
     let tasks = group
         .into_iter()
-        .map(|task| view! { <TaskRow task rows tied=true /> })
+        .enumerate()
+        .map(|(index, task)| view! { <TaskRow task rows tied=true follows={index > 0} /> })
         .collect_view();
     view! {
         <li class="task-list-tie" class:is-tie-target=is_target>
             <span class="sr-only">{t!(i18n, order.tied)}</span>
             <ol>{tasks}</ol>
         </li>
+    }
+}
+
+/// In a merged list, where the order of each category is changed: in the category itself.
+#[component]
+fn MergedOrder(sections: Memo<Sections>) -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let links = move || {
+        let mut ids: Vec<i64> = sections.with(|sections| {
+            sections
+                .ordered
+                .iter()
+                .flatten()
+                .chain(&sections.unranked)
+                .map(|task| task.category_id)
+                .collect()
+        });
+        ids.dedup();
+        let mut seen = Vec::new();
+        ids.retain(|id| {
+            let new = !seen.contains(id);
+            seen.push(*id);
+            new
+        });
+        ids.into_iter()
+            .filter_map(|id| app.category(id))
+            .enumerate()
+            .map(|(index, category)| {
+                view! {
+                    {(index > 0).then_some(", ")}
+                    <a href=format!("/categories/{}", category.id)>{category_name(&category)}</a>
+                }
+            })
+            .collect_view()
+    };
+    view! {
+        <p class="task-list-aside">{t!(i18n, category_page.merged_order, names = links)}</p>
+    }
+}
+
+/// A list across categories (P7, P8, P12): one numbered list for Next up, and for Whenever and
+/// Quick wins the two parts the server sends them in, each under its own head.
+#[component]
+fn RankedSections(ranking: Ranking, rows: Rows) -> impl IntoView {
+    let i18n = use_i18n();
+    let tasks = rows.tasks;
+    let part = move |first: bool| {
+        move || {
+            tasks.with(|tasks| {
+                let in_part = |task: &&Task| match ranking {
+                    Ranking::NextUp => first,
+                    Ranking::Whenever => first == matches!(task.why, Some(Why::Ordered { .. })),
+                    Ranking::QuickWins => first == matches!(task.why, Some(Why::Deadline { .. })),
+                };
+                grouped(tasks.iter().filter(in_part).cloned().collect(), &rows)
+            })
+        }
+    };
+    let (first_label, second_label) = match ranking {
+        Ranking::NextUp => (t_string!(i18n, lists.task), ""),
+        Ranking::Whenever => (
+            t_string!(i18n, lists.in_order),
+            t_string!(i18n, lists.unranked),
+        ),
+        Ranking::QuickWins => (
+            t_string!(i18n, lists.with_deadline),
+            t_string!(i18n, lists.without_deadline),
+        ),
+    };
+    let label = match ranking {
+        Ranking::NextUp => t_string!(i18n, lists.next_up_label),
+        Ranking::Whenever => t_string!(i18n, lists.whenever_label),
+        Ranking::QuickWins => t_string!(i18n, lists.quick_wins_label),
+    };
+    let has_second = move || ranking != Ranking::NextUp && !part(false)().is_empty();
+    let has_first = move || !part(true)().is_empty();
+    let due = ranking != Ranking::Whenever;
+    view! {
+        <Show when=has_first>
+            <section class="task-list" aria-label=label>
+                <RankedHead label=first_label due section=ranking != Ranking::NextUp numbered=true />
+                <ol class="task-list-rows">{part(true)}</ol>
+            </section>
+        </Show>
+        <Show when=has_second>
+            <section class="task-list" aria-label=second_label id="unranked">
+                <RankedHead
+                    label=second_label
+                    due=ranking == Ranking::QuickWins
+                    section=true
+                    numbered=ranking == Ranking::QuickWins
+                />
+                <ol class="task-list-rows">{part(false)}</ol>
+            </section>
+        </Show>
+    }
+}
+
+/// Rows for these tasks, with tied runs held together by their bracket.
+fn grouped(tasks: Vec<Task>, rows: &Rows) -> Vec<AnyView> {
+    let rows = *rows;
+    let places = rows.places.get();
+    let mut views = Vec::new();
+    let mut run: Vec<Task> = Vec::new();
+    let flush = |run: &mut Vec<Task>, views: &mut Vec<AnyView>| match run.len() {
+        0 => {}
+        1 => views.push(view! { <TaskRow task=run.remove(0) rows /> }.into_any()),
+        _ => views.push(view! { <Tie group=std::mem::take(run) rows /> }.into_any()),
+    };
+    for task in tasks {
+        let place = places.get(&task.id).copied();
+        let continues = run.last().is_some_and(|last| {
+            place.is_some_and(|place| place.tied)
+                && places.get(&last.id).map(|last| last.number) == place.map(|place| place.number)
+        });
+        if !continues {
+            flush(&mut run, &mut views);
+        }
+        run.push(task);
+    }
+    flush(&mut run, &mut views);
+    views
+}
+
+/// The head of a ranked list or one of its parts: the rank column, if the part is numbered, then
+/// the part's name.
+#[component]
+fn RankedHead(label: &'static str, due: bool, section: bool, numbered: bool) -> impl IntoView {
+    let i18n = use_i18n();
+    view! {
+        <div class="task-list-head" aria-hidden="true">
+            <span>{numbered.then_some("#")}</span>
+            <span class:task-list-section=section>{label}</span>
+            <span>{due.then_some(t!(i18n, tasks.column_due))}</span>
+            <span class="is-num">{t!(i18n, tasks.column_left)}</span>
+        </div>
     }
 }
 
@@ -321,6 +507,9 @@ fn TaskRow(
     /// Part of a tie, whose bracket is drawn around the group.
     #[prop(optional)]
     tied: bool,
+    /// After the first task of a tie, so a ranked list doesn't number it again.
+    #[prop(optional)]
+    follows: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -485,7 +674,93 @@ fn TaskRow(
         });
     });
 
-    let can_log = is_open && view_kind == ListView::Open;
+    let ranked_or_dated =
+        matches!(view_kind, ListView::Ranked(_)) || matches!(task.why, Some(Why::Deadline { .. }));
+    let shows_why = is_open && ranked_or_dated && task.why.is_some();
+    let first = rows
+        .places
+        .with_untracked(|places| places.get(&id).map(|place| place.number))
+        == Some(1);
+    let why_toggle = move || {
+        let open = move || rows.why_open.get() == Some(id);
+        shows_why.then(|| view! {
+            <button
+                type="button"
+                class="action"
+                aria-expanded=move || open().to_string()
+                aria-controls=format!("why-{id}")
+                on:click=move |_| rows.why_open.update(|why| *why = if *why == Some(id) { None } else { Some(id) })
+            >
+                {move || {
+                    if open() {
+                        t!(i18n, why.hide).into_any()
+                    } else if first {
+                        t!(i18n, why.why_first).into_any()
+                    } else {
+                        t!(i18n, why.why_here).into_any()
+                    }
+                }}
+            </button>
+        })
+    };
+    let order_category = (view_kind == ListView::Merged
+        && is_open
+        && task.section != Some(Section::Deadline))
+    .then(|| {
+        let name = app
+            .category(task.category_id)
+            .map(|category| category_name(&category))
+            .unwrap_or_default();
+        (task.category_id, name)
+    });
+    let order_link = move || {
+        order_category.clone().map(|(category_id, category)| {
+            view! {
+                <a class="action" href=format!("/categories/{category_id}")>
+                    {t!(i18n, category_page.change_order, category)}
+                </a>
+            }
+        })
+    };
+    let (why, category_id) = (task.why, task.category_id);
+    let tied_with: Vec<String> = if tied {
+        rows.tasks.with_untracked(|tasks| {
+            let key = |other: &Task| match other.why {
+                Some(Why::Ordered { rank, .. }) => Some((other.category_id, rank)),
+                _ => None,
+            };
+            let mine = key(&task);
+            tasks
+                .iter()
+                .filter(|other| other.id != id && mine.is_some() && key(other) == mine)
+                .map(|other| other.title.clone())
+                .collect()
+        })
+    } else {
+        Vec::new()
+    };
+    let math_task = task.clone();
+    let math = move || {
+        (rows.why_open.get() == Some(id)).then(|| {
+            let (above, below) = rows.tasks.with(|tasks| ranking::neighbours(tasks, id));
+            view! { <WhyMath task=math_task.clone() above below tied /> }
+        })
+    };
+    let rank = matches!(view_kind, ListView::Ranked(_)).then(|| {
+        let number = rows
+            .places
+            .with_untracked(|places| places.get(&id).map(|place| place.number))
+            .filter(|_| !follows);
+        view! { <span class="task-list-rank">{number}</span> }
+    });
+    let category_line = view_kind.shows_category().then(|| {
+        let name = app
+            .category(task.category_id)
+            .map(|category| category_name(&category))
+            .unwrap_or_default();
+        view! { <span class="task-list-cat">{name}</span> }
+    });
+    let can_log = is_open && view_kind.acts();
     let edit_label = edit_label(i18n, &task.title);
     let actions = move || {
         if rows.choosing.get() == Some(id) {
@@ -520,6 +795,8 @@ fn TaskRow(
                 <a class="action" href=format!("/tasks/{id}") aria-label=edit_label.clone()>
                     {t!(i18n, tasks.edit)}
                 </a>
+                {why_toggle}
+                {order_link.clone()}
             </p>
         }
         .into_any()
@@ -527,6 +804,10 @@ fn TaskRow(
     let note_text = move || match rows.logged.get() {
         Some(logged) if logged.task.id == id => view! {
             <CheckInLogged logged on_undo=undo set_left_href=format!("/tasks/{id}") />
+        }
+        .into_any(),
+        _ if matches!(view_kind, ListView::Ranked(_)) => view! {
+            <WhyLine why=why deadline category_id tied_with=tied_with.clone() />
         }
         .into_any(),
         _ if rows.moved.get() == Some(id) => view! {
@@ -560,6 +841,7 @@ fn TaskRow(
             class:is-closed=!is_open
             class:is-rejected=task.state == TaskState::Rejected
             class:is-upcoming=view_kind == ListView::Upcoming
+            class:is-overdue=task.due.is_some_and(|due| is_open && due < today)
             class:is-selected=move || rows.selected.get() == Some(id)
         >
             <input
@@ -575,13 +857,16 @@ fn TaskRow(
                 }
             />
             {grip}
+            {rank}
             <span class="task-list-title">{task.title.clone()}{unestimated_tag}</span>
+            {category_line}
             <span class="task-list-due">{when}</span>
             <span class="task-list-left">{effort}</span>
             <div class="task-list-note">
                 {note_text}
                 {actions}
                 {order_actions}
+                {math}
             </div>
         </li>
     }

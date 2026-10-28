@@ -17,6 +17,15 @@ pub(crate) fn date(date: Date, today: Date, locale: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A date in full, such as "Tuesday 27 October", for the line under a page's title.
+pub(crate) fn long_date(date: Date, locale: &str) -> String {
+    let options = [("weekday", "long"), ("day", "numeric"), ("month", "long")];
+    noon(date)
+        .to_locale_date_string(locale, &object(&options))
+        .as_string()
+        .unwrap_or_default()
+}
+
 /// A date without its weekday, such as "16 Nov"; with the year when it isn't `today`'s.
 pub(crate) fn short_date(date: Date, today: Date, locale: &str) -> String {
     let mut options = vec![("day", "numeric"), ("month", "short")];

@@ -155,7 +155,7 @@ fn DeleteCategory(category: Category, own_tree: Signal<Vec<i64>>) -> impl IntoVi
         spawn_local(async move {
             let mut count = 0;
             for id in ids {
-                match api::category_tasks(id, TaskStateFilter::All).await {
+                match api::category_tasks(id, TaskStateFilter::All, false).await {
                     Ok(tasks) => count += tasks.len(),
                     Err(failure) => {
                         error.set(Some(failure));

@@ -102,10 +102,10 @@ pub(crate) fn date_locale(locale: Locale) -> &'static str {
     td_string!(locale, date_locale)
 }
 
-/// The URL of a category's list: the Inbox lives at `/`.
+/// The URL of a category's list: the Inbox lives at `/inbox`.
 pub(crate) fn category_url(category: &Category) -> String {
     if category.is_inbox {
-        "/".to_owned()
+        "/inbox".to_owned()
     } else {
         format!("/categories/{}", category.id)
     }

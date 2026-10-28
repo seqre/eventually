@@ -14,6 +14,7 @@ mod effort;
 mod format;
 mod order;
 mod pages;
+mod ranking;
 mod state;
 mod tree;
 mod words;
@@ -35,8 +36,8 @@ use leptos_router::path;
 use crate::components::Shell;
 use crate::i18n::I18nContextProvider;
 use crate::pages::{
-    CategoriesPage, CategoryPage, EditCategoryPage, InboxPage, LoginPage, NewTaskPage,
-    NotFoundPage, SettingsPage, TaskPage,
+    CategoriesPage, CategoryPage, EditCategoryPage, InboxPage, LoginPage, NewTaskPage, NextUpPage,
+    NotFoundPage, QuickWinsPage, SettingsPage, TaskPage, WheneverPage,
 };
 
 fn main() {
@@ -52,7 +53,10 @@ fn App() -> impl IntoView {
                 <Routes fallback=|| view! { <main class="shell-main"><NotFoundPage /></main> }>
                     <Route path=path!("/login") view=LoginPage />
                     <ParentRoute path=path!("") view=Shell>
-                        <Route path=path!("") view=InboxPage />
+                        <Route path=path!("") view=NextUpPage />
+                        <Route path=path!("/whenever") view=WheneverPage />
+                        <Route path=path!("/quick-wins") view=QuickWinsPage />
+                        <Route path=path!("/inbox") view=InboxPage />
                         <Route path=path!("/categories") view=CategoriesPage />
                         <Route path=path!("/categories/:id") view=CategoryPage />
                         <Route path=path!("/categories/:id/edit") view=EditCategoryPage />
