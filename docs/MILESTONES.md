@@ -211,17 +211,18 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M7a — Backend
 
-- The lists for a single category, a subtree, Next up and Whenever return everything the table and Gantt views need: start or creation date, real and effective deadlines, and dependencies (V2, V3).
+- The lists for a single category, a subtree, Next up and Whenever return everything the table and Gantt views need: start or creation date, real and effective deadlines, and sub-tasks with their parent (V2, V3).
+- On request, the lists also bring in the tasks whose start date is still to come, in their places among the others, since the table and Gantt chart show them (T8).
 
-**Done when:** one request per view returns everything needed to draw it.
+**Done when:** one request per view returns everything needed to draw it, including the tasks that haven't started yet.
 
 ### M7b — Frontend
 
-- Table view (V1).
-- Gantt chart with bars from start (or creation) date to deadline and dependency arrows; tasks without a deadline listed beside it (V1, V3).
-- Switching between list, table and Gantt for a single category, a subtree, Next up and Whenever (V2).
+- Table view, sortable by any column, with the tasks that haven't started yet (V1, T8).
+- Gantt chart with bars from start (or creation) date to the real and the effective deadline, sub-tasks under their parent, and tasks without a deadline listed beside it (V1, V3).
+- Switching between list, table and Gantt for a single category, a subtree, Next up and Whenever, kept in the link and remembered per page (V2).
 
-**Done when:** "University" opens as list, table and Gantt, and the Gantt chart shows the thesis chapters with their dependency arrows.
+**Done when:** "University" opens as list, table and Gantt, and the Gantt chart shows the thesis chapters under the thesis, including one that hasn't started yet.
 
 ---
 
@@ -353,7 +354,7 @@ These apply from the first milestone on, because adding them later means reworki
 
 ## Not scheduled yet
 
-- Dependencies between tasks: "blocked by" across categories, circular dependencies rejected, blocked tasks dimmed in Next up and Whenever (T10), the unblock-or-keep-blocked question when a blocking task is rejected or deleted (K5, K6), and the "tasks unblocked" part of the rankings (P3, P7, P8). The ranking already has an unblocking weight, which counts nothing until then.
+- Dependencies between tasks: "blocked by" across categories, circular dependencies rejected, blocked tasks dimmed in Next up and Whenever (T10), arrows between them in the Gantt chart (V3), the unblock-or-keep-blocked question when a blocking task is rejected or deleted (K5, K6), and the "tasks unblocked" part of the rankings (P3, P7, P8). The ranking already has an unblocking weight, which counts nothing until then.
 
 ---
 
@@ -365,7 +366,7 @@ These apply from the first milestone on, because adding them later means reworki
 | Tasks T1–T16 | T1–T5, T8, T9: M2 (hard deadlines M1) · T6, T7: M5 · T10: not scheduled yet · T11: M8 · T12–T15: M9 · T16: M1, M5, M8 |
 | Closing K1–K7 | K1, K4, K7: M1 · K2, K3: M5 · K5: not scheduled yet · K6: M1, M5 (blocking tasks: not scheduled yet) |
 | Ordering O1–O4 | O1, O2, O4: M3 · O3: M8 |
-| Views V1–V3 | V1: M1, M7 · V2: M4, M7 · V3: M7 |
+| Views V1–V3 | V1: M1, M7 · V2: M4, M7 · V3: M7 (dependencies: not scheduled yet) |
 | Prioritization P1–P13 | P1–P8, P10, P12, P13: M4 (unblocking: not scheduled yet) · P9: M4, M8 · P11: M8 |
 | Free time and pacing F1–F7 | F1–F3: M4 · F4, F5: M6, M10 · F6: M9, M10 · F7: M8, M10 |
 | Safety margin M1–M8 | M6 (recurring-task switch: M9) |

@@ -63,7 +63,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **T6.** A task with sub-tasks can have its own estimate. If the estimates of its sub-tasks that aren't rejected add up to more, that sum is shown and used as its estimate instead. Its remaining effort is the sum of its open sub-tasks' remaining effort, plus the part of its estimate that its sub-tasks don't cover yet. The inputs in T5 apply only to tasks without sub-tasks.
   *Example: "Thesis" is estimated at 20 h and has two sub-tasks of 6 h and 4 h. Its remaining effort is 6 + 4 + 10 = 20 h, and the 10 h stay counted until they are split into more sub-tasks or the estimate is lowered.*
 - **T7.** A sub-task is always in the same category as its parent. Otherwise it has no special limitations: it can have its own effort, start date, deadline, dependencies, recurrence and sub-tasks.
-- **T8.** A task can have a start date. Before that date, it doesn't appear in its category's list, Next up, Whenever, Up for grabs, Quick wins or due-task reminders, but it can still be viewed, and pacing counts only the days from the start date to the deadline.
+- **T8.** A task can have a start date. Before that date, it doesn't appear in the list view of its category, Next up or Whenever, nor in Up for grabs, Quick wins or due-task reminders, but it can still be viewed, the table and Gantt chart show it (V1, V3), and pacing counts only the days from the start date to the deadline.
 - **T9.** Deadlines are optional. A **hard** deadline is a specific date, without a time of day. A **soft** deadline is a window of a day, 3 days, a week or a month (e.g. "sometime next week"), and its last day counts as the deadline for urgency and pacing. Weeks run from Monday to Sunday, and months are calendar months.
 - **T10.** A task can depend on other tasks ("B is blocked by A"), including tasks in other categories. Blocked tasks are hidden or dimmed in Next up and Whenever. Circular dependencies are rejected.
 - **T11.** If a task in a shared category is blocked by a task in a category the viewer can't see, the viewer sees only "blocked by a private task of <owner>", with no title or details. The app offers no way to ask the owner to unblock it.
@@ -94,7 +94,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 
 - **V1.** Tasks can be shown as a **list** (the sections from C4), a **table** and a **Gantt chart**.
 - **V2.** Every view is available for a single category, for a parent category's subtree, and for Next up and Whenever.
-- **V3.** The Gantt chart shows each task with a deadline as a bar from its start date (or its creation date, if it has none) to its deadline, along with dependencies. Tasks without a deadline are listed next to the chart.
+- **V3.** The Gantt chart shows each task with a deadline as a bar from its start date (or its creation date, if it has none) to its deadline, with sub-tasks under their parent and, once dependencies exist, the dependencies between them. Tasks without a deadline are listed next to the chart.
 
 ### 3.6 Prioritization
 
