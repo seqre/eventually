@@ -11,7 +11,7 @@ use cot::request::extractors::State;
 use eventually_api as api;
 use eventually_core::effort::{hours_from_minutes, minutes_from_hours};
 use eventually_core::margin::{Margin, Range};
-use eventually_core::pacing::{self, Stretch};
+use eventually_core::pacing::{self, Planned, Stretch};
 
 use super::{ClockState, categories, user_id};
 use crate::access;
@@ -41,6 +41,7 @@ pub(super) async fn summary(
     let trees = ranking::trees(&db, &ids).await?;
 
     let mut due = Vec::new();
+    let mut planned = Vec::new();
     let mut unestimated = 0;
     for tree in &trees {
         for id in tree.ids().filter(|&id| tree.is_open(id)) {
@@ -48,7 +49,15 @@ pub(super) async fn summary(
                 continue;
             };
             match own_share(tree, id) {
-                Some(remaining) => due.push((remaining, effective)),
+                Some(remaining) => {
+                    due.push((remaining, effective));
+                    planned.push(Planned {
+                        id,
+                        remaining,
+                        start: tree.task(id).start_date,
+                        due: effective,
+                    });
+                }
                 None => unestimated += 1,
             }
         }
@@ -104,11 +113,47 @@ pub(super) async fn summary(
             }),
     );
 
+    let days = plan(planned, &arranged.deadline, &viewer);
     Ok(Json(api::PacingSummary {
         tightest: tightest.map(|stretch| stretch_view(&stretch)),
         unestimated,
         warnings,
+        days,
     }))
+}
+
+/// How many days the plan in the summary shows, today included.
+const PLANNED_DAYS: i64 = 14;
+
+/// The plan for the next [`PLANNED_DAYS`] days, with the tasks of each day in the order of
+/// `list`, the tasks ranked by a deadline as in Next up.
+fn plan(
+    mut planned: Vec<Planned<i64>>,
+    list: &[api::Task],
+    viewer: &Viewer,
+) -> Vec<api::PacingDay> {
+    let order: HashMap<i64, usize> = list
+        .iter()
+        .enumerate()
+        .map(|(index, task)| (task.id, index))
+        .collect();
+    planned.sort_by_key(|task| (order.get(&task.id).copied().unwrap_or(usize::MAX), task.id));
+    pacing::plan(&planned, viewer.today(), PLANNED_DAYS, viewer.free_time())
+        .into_iter()
+        .map(|day| api::PacingDay {
+            date: day.date,
+            free: day.free.map(hours_from_minutes),
+            planned: hours_from_minutes(day.planned()),
+            tasks: day
+                .shares
+                .iter()
+                .map(|&(task_id, minutes)| api::PlannedTask {
+                    task_id,
+                    hours: hours_from_minutes(minutes),
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 /// The remaining minutes the task `id` adds to all tasks together, by its own deadline: its

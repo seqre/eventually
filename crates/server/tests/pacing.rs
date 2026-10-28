@@ -179,6 +179,19 @@ async fn scenario() {
         warnings(&mut server, &mut bob).await,
         ["overall over", "Exam over"]
     );
+    // the plan puts 5 h of the exam on each day until Monday, and the thesis's 80 h over the
+    // 168 free hours through 8 December: 1.9 h a day, without the vacation after it
+    let days = &summary["days"];
+    assert_eq!(days.as_array().unwrap().len(), 14);
+    assert_eq!(days[0]["date"], "2026-10-28");
+    assert_eq!(days[0]["free"], 4.0);
+    assert_eq!(
+        days[0]["tasks"][0],
+        json!({ "task_id": exam["id"], "hours": 5.0 })
+    );
+    assert_eq!(days[0]["tasks"][1]["task_id"], thesis["id"]);
+    assert_eq!(days[0]["planned"], 6.9);
+    assert_eq!(days[6]["tasks"].as_array().unwrap().len(), 1);
 
     // with a lower tight limit, the thesis is tight too
     let limits = json!({ "tight_percent": 40, "stalled_effort": 8.0, "stalled_days": 7 });

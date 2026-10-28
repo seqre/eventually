@@ -255,6 +255,40 @@ expression: spec
         ],
         "type": "object"
       },
+      "PacingDay": {
+        "description": "A day of the user's plan (F4).",
+        "properties": {
+          "date": {
+            "description": "The day.",
+            "format": "date",
+            "type": "string"
+          },
+          "free": {
+            "description": "The free hours on it; `null` while the user hasn't set their free time.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "planned": {
+            "description": "The hours of all tasks that fall on it.",
+            "format": "double",
+            "type": "number"
+          },
+          "tasks": {
+            "description": "The hours of each task that fall on it, in the order of Next up. A task with sub-tasks\nthat have deadlines of their own counts here without their effort, which they count\nwith.",
+            "items": {
+              "$ref": "#/components/schemas/PlannedTask"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "planned",
+          "tasks"
+        ],
+        "type": "object"
+      },
       "PacingLimits": {
         "description": "The user's limits for pacing nudges (F5), part of their profile.",
         "properties": {
@@ -413,6 +447,26 @@ expression: spec
             "type": "object"
           }
         ]
+      },
+      "PlannedTask": {
+        "description": "The hours of a task that fall on a day.",
+        "properties": {
+          "hours": {
+            "description": "Its hours on the day.",
+            "format": "double",
+            "type": "number"
+          },
+          "task_id": {
+            "description": "The task.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "hours"
+        ],
+        "type": "object"
       },
       "Section": {
         "description": "The sections of a category's list (C4). A list returns them in this order.",
@@ -1956,6 +2010,13 @@ expression: spec
                 "schema": {
                   "description": "Response of `GET /api/v1/me/pacing`: how all of the user's tasks with a deadline are paced\ntogether, and what needs their attention (F4, F5).",
                   "properties": {
+                    "days": {
+                      "description": "Today and the 13 days after it, each with its free time and the hours of each task that\nfall on it: every task's remaining effort spread over the days from today, or its start\ndate, through its effective deadline, in proportion to the free time on each (F4).",
+                      "items": {
+                        "$ref": "#/components/schemas/PacingDay"
+                      },
+                      "type": "array"
+                    },
                     "tightest": {
                       "anyOf": [
                         {
@@ -1983,7 +2044,8 @@ expression: spec
                   },
                   "required": [
                     "unestimated",
-                    "warnings"
+                    "warnings",
+                    "days"
                   ],
                   "type": "object"
                 }

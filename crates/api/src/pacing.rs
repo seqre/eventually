@@ -112,6 +112,37 @@ pub struct PacingSummary {
     /// The nudges, most pressing first: all tasks together, then single tasks over and tight
     /// in the order of Next up, then stalled ones (F5).
     pub warnings: Vec<PacingWarning>,
+    /// Today and the 13 days after it, each with its free time and the hours of each task that
+    /// fall on it: every task's remaining effort spread over the days from today, or its start
+    /// date, through its effective deadline, in proportion to the free time on each (F4).
+    pub days: Vec<PacingDay>,
+}
+
+/// A day of the user's plan (F4).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct PacingDay {
+    /// The day.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
+    pub date: Date,
+    /// The free hours on it; `null` while the user hasn't set their free time.
+    pub free: Option<f64>,
+    /// The hours of all tasks that fall on it.
+    pub planned: f64,
+    /// The hours of each task that fall on it, in the order of Next up. A task with sub-tasks
+    /// that have deadlines of their own counts here without their effort, which they count
+    /// with.
+    pub tasks: Vec<PlannedTask>,
+}
+
+/// The hours of a task that fall on a day.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct PlannedTask {
+    /// The task.
+    pub task_id: i64,
+    /// Its hours on the day.
+    pub hours: f64,
 }
 
 /// A stretch from today through a deadline, with everything due by then (F4).

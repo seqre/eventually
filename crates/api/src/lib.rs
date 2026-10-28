@@ -21,8 +21,8 @@ pub use crate::categories::{
     Category, DeleteCategoryQuery, NewCategory, TaskDisposal, UpdateCategory,
 };
 pub use crate::pacing::{
-    Margin, MarginCategory, MarginRange, Pacing, PacingLimits, PacingStatus, PacingSummary,
-    PacingWarning, Stretch,
+    Margin, MarginCategory, MarginRange, Pacing, PacingDay, PacingLimits, PacingStatus,
+    PacingSummary, PacingWarning, PlannedTask, Stretch,
 };
 pub use crate::problem::Problem;
 pub use crate::ranking::{

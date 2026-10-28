@@ -197,6 +197,94 @@ fn tighter(a: &Stretch, b: &Stretch) -> bool {
     }
 }
 
+/// A day of a user's plan (F4): their free time on it and the share of each task's remaining
+/// effort that falls on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Day<T> {
+    /// The day.
+    pub date: Date,
+    /// The free minutes on it; `None` while the user hasn't set their free time.
+    pub free: Option<i64>,
+    /// The minutes of each task that fall on it, for the tasks with any, in the order given.
+    pub shares: Vec<(T, i64)>,
+}
+
+impl<T> Day<T> {
+    /// The minutes of all tasks on the day.
+    #[must_use]
+    pub fn planned(&self) -> i64 {
+        self.shares.iter().map(|&(_, minutes)| minutes).sum()
+    }
+}
+
+/// A task to spread over its days in a plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Planned<T> {
+    /// What the task is known by.
+    pub id: T,
+    /// The remaining effort in minutes.
+    pub remaining: i64,
+    /// The earliest day it can be worked on; `None` for any day.
+    pub start: Option<Date>,
+    /// The day it is due by.
+    pub due: Date,
+}
+
+/// The plan for `count` days from today (F4): each task's remaining effort spread over the days
+/// from today, or its start date, through its due date, in proportion to the free time on each
+/// of them. A task already overdue falls on today, and a task without any free time in its days,
+/// or every task while the user hasn't set their free time, is spread evenly over them.
+#[must_use]
+pub fn plan<T: Copy>(
+    tasks: &[Planned<T>],
+    today: Date,
+    count: i64,
+    free_time: Option<&FreeTime>,
+) -> Vec<Day<T>> {
+    let mut days: Vec<Day<T>> = (0..count.max(0))
+        .map(|offset| {
+            let date = today.saturating_add(jiff::Span::new().days(offset));
+            Day {
+                date,
+                free: free_time.map(|free_time| free_time.on(date)),
+                shares: Vec::new(),
+            }
+        })
+        .collect();
+    for task in tasks.iter().filter(|task| task.remaining > 0) {
+        let first = task.start.map_or(today, |start| start.max(today));
+        let last = task.due.max(first);
+        let total_free = free_time.map_or(0, |free_time| free_time.between(first, last));
+        let total_days = days_between(first, last).unwrap_or(1);
+        // the part of the task's days through `date`, as a numerator over `whole`
+        let through = |date: Date| match free_time {
+            Some(free_time) if total_free > 0 => free_time.between(first, date),
+            _ => days_between(first, date).unwrap_or(0),
+        };
+        let whole = if total_free > 0 {
+            total_free
+        } else {
+            total_days
+        };
+        // rounding the running total keeps the shares adding up to the remaining effort
+        let share_through = |date: Date| {
+            let part = i128::from(task.remaining) * i128::from(through(date)) / i128::from(whole);
+            i64::try_from(part).unwrap_or(i64::MAX)
+        };
+        for day in days
+            .iter_mut()
+            .filter(|day| first <= day.date && day.date <= last)
+        {
+            let before = share_through(day.date.saturating_sub(jiff::Span::new().days(1)));
+            let minutes = share_through(day.date) - before;
+            if minutes > 0 {
+                day.shares.push((task.id, minutes));
+            }
+        }
+    }
+    days
+}
+
 /// Whether a task with `remaining` minutes left and nothing logged for `idle_days` counts as
 /// stalled (F5).
 #[must_use]
@@ -313,6 +401,63 @@ mod tests {
         // 13 h over 2 days is more a day than 3 h over 1
         assert_eq!(stretch.until, TODAY + 1.days());
         assert_eq!(stretch.status, None);
+    }
+
+    #[test]
+    fn a_plan_spreads_tasks_by_free_time() {
+        // two hours on weekdays, five at the weekend; Saturday is the 31st
+        let week = Week::WeekdaysAndWeekend {
+            weekdays: hours(2),
+            weekend: hours(5),
+        };
+        let free = FreeTime::new(week, vec![]).unwrap();
+        let tasks = [
+            // 9 h through Saturday: 2 + 2 + 2 + 5 = 11 free hours
+            Planned {
+                id: 1,
+                remaining: hours(9),
+                start: None,
+                due: TODAY + 3.days(),
+            },
+            // overdue: all of it today
+            Planned {
+                id: 2,
+                remaining: 30,
+                start: None,
+                due: TODAY - 1.days(),
+            },
+            // starts on Saturday, due on Sunday
+            Planned {
+                id: 3,
+                remaining: hours(2),
+                start: Some(TODAY + 3.days()),
+                due: TODAY + 4.days(),
+            },
+        ];
+        let days = plan(&tasks, TODAY, 5, Some(&free));
+        assert_eq!(days.len(), 5);
+        assert_eq!(days[0].free, Some(hours(2)));
+        let shares = |id| -> Vec<i64> {
+            days.iter()
+                .map(|day| {
+                    day.shares
+                        .iter()
+                        .find(|&&(task, _)| task == id)
+                        .map_or(0, |&(_, minutes)| minutes)
+                })
+                .collect()
+        };
+        // 9 h × 2/11 a weekday and 9 h × 5/11 on Saturday, adding up to 9 h
+        assert_eq!(shares(1), [98, 98, 98, 246, 0]);
+        assert_eq!(shares(1).iter().sum::<i64>(), hours(9));
+        assert_eq!(shares(2), [30, 0, 0, 0, 0]);
+        assert_eq!(shares(3), [0, 0, 0, 60, 60]);
+        assert_eq!(days[0].planned(), 128);
+
+        // without free time, evenly over the days
+        let days = plan(&tasks[..1], TODAY, 2, None);
+        assert_eq!(days[0].free, None);
+        assert_eq!(days[0].shares, [(1, 135)]);
     }
 
     #[test]
