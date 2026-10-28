@@ -6,7 +6,9 @@
 mod clock;
 pub mod deadline;
 pub mod effort;
+pub mod free_time;
 pub mod order;
 pub mod quick_add;
+pub mod ranking;
 
 pub use clock::{Clock, FakeClock, SystemClock, today};
