@@ -5,27 +5,21 @@ A self-hosted, multi-user task manager that knows how big a task is, when it is 
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): what it does
 - [docs/MILESTONES.md](docs/MILESTONES.md): the order it is built in
 - [docs/STACK.md](docs/STACK.md): what it is built with
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): how to run it
 - [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md): who it is for and how it looks
 
 ## Running it
 
-eventually is one container with one volume. It is configured only through environment variables:
-
-| Variable | Default | |
-|---|---|---|
-| `EVENTUALLY_SECRET_KEY` | (required) | key for signing cookies; a long random value |
-| `EVENTUALLY_DATA_DIR` | `/data` | where the database and its backups live |
-| `EVENTUALLY_ADMIN_USERNAME`, `EVENTUALLY_ADMIN_PASSWORD` | | the admin account, created on the first start; the admin creates the other accounts |
-| `EVENTUALLY_PUBLIC_URL` | | the address people open, such as `https://tasks.example.com`; set it to an `http://` address, such as `http://192.168.1.10:8000`, when the server is reached without HTTPS, or browsers other than on `localhost` won't keep you logged in |
+eventually is one container with one volume, configured only through environment variables. From a checkout:
 
 ```sh
 EVENTUALLY_SECRET_KEY=$(openssl rand -hex 32) \
 EVENTUALLY_ADMIN_USERNAME=admin EVENTUALLY_ADMIN_PASSWORD=... docker compose up -d
 ```
 
-Then open http://localhost:8000. The API is under `/api/v1`, its OpenAPI spec at `/api/openapi.json` and Swagger UI at `/api/docs/`. Clients other than the browser authenticate with a personal API token (`POST /api/v1/tokens`), sent as `Authorization: Bearer <token>`.
+Then open http://localhost:8000 and log in as the admin. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) covers the rest: every setting, HTTPS with Caddy or nginx, the NixOS module, the static binary with systemd, backups, upgrades and releases.
 
-The database is backed up every night at 03:00 (UTC in the container) and before an upgrade applies migrations, into `backups/` in the data directory. The newest seven of each are kept. To roll back an upgrade, stop the container, replace `eventually.sqlite3` with the `pre-migration-*` backup and start the previous version.
+The API is under `/api/v1`, its OpenAPI spec at `/api/openapi.json` and Swagger UI at `/api/docs/`. Clients other than the browser authenticate with a personal API token (`POST /api/v1/tokens`), sent as `Authorization: Bearer <token>`.
 
 ## Development
 

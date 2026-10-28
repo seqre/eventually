@@ -142,9 +142,11 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 - One statically linked binary per target (`x86_64` and `aarch64`, musl) that contains backend and frontend.
 - The container image is based on `gcr.io/distroless/static`, which provides the CA certificates needed for push and webhooks. It has one volume, `/data`, for the database and backups.
-- Configuration comes from `EVENTUALLY_*` environment variables: data directory, secret key, public URL and the first admin account. `Project::config()` builds Cot's config from them, so the container needs no config file. `config/dev.toml` is for development.
+- Configuration comes from `EVENTUALLY_*` environment variables: data directory, secret key, public URL and the first admin account. `Project::config()` builds Cot's config from them, so the container needs no config file. The secret key and the admin's password can come from files instead (`EVENTUALLY_SECRET_KEY_FILE`, `EVENTUALLY_ADMIN_PASSWORD_FILE`), for Docker secrets and systemd credentials. `config/dev.toml` is for development.
 - Logs go to stdout through tracing.
-- The image is built by a multi-stage Dockerfile with cargo-chef. `flake.nix` provides the dev shell: the Rust toolchain with the wasm target, Trunk, wasm-bindgen-cli and cot-cli built from the same fork commit as the `cot` dependency (6.2).
+- The image is built by a multi-stage Dockerfile with cargo-chef; its `binary` target exports only the static binary. `flake.nix` provides the dev shell: the Rust toolchain with the wasm target, Trunk, wasm-bindgen-cli and cot-cli built from the same fork commit as the `cot` dependency (6.2).
+- The flake also packages eventually (`nix/package.nix`, which runs Trunk and then Cargo, fetching the Cot fork by the commit in `Cargo.lock`) and has a NixOS module (`nix/module.nix`) that runs it as a sandboxed systemd service with a dynamic user, the secrets passed as systemd credentials.
+- A version tag publishes the image for amd64 and arm64 to the GitHub container registry, and a GitHub release with the static binaries (`.github/workflows/release.yml`). `deploy/` has a systemd unit for the binary and a Compose file with Caddy for HTTPS; [DEPLOYMENT.md](DEPLOYMENT.md) is the guide for self-hosters.
 
 ---
 
@@ -154,7 +156,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 - **Server:** API tests with Cot's `TestDatabase::new_sqlite()` and test client, and a `FakeClock`. Each milestone's backend "done when" scenario is one of these tests.
 - **Raw SQL:** each query in the raw SQL module has its own test against a real database.
 - **Frontend:** Playwright runs the frontend "done when" scenarios at desktop and phone viewport sizes. It is the only tool outside the Rust toolchain, and it is used only in development and CI.
-- **CI:** rustfmt, clippy, cargo-nextest, cargo-deny, the Trunk build, the OpenAPI snapshot, and a container smoke test that starts the image and loads `/api/v1/health` and `/`.
+- **CI:** rustfmt, clippy, cargo-nextest, cargo-deny, the Trunk build, the OpenAPI snapshot, a container smoke test that starts the image and loads `/api/v1/health` and `/`, and `nix flake check`, which builds the Nix package and runs a NixOS VM test of the module (`nix/test.nix`).
 
 ---
 
