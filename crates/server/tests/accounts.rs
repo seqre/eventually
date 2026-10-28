@@ -113,7 +113,15 @@ async fn new_users_get_an_inbox() {
         .await;
     assert_eq!(
         categories,
-        json!([{ "id": categories[0]["id"], "name": "Inbox", "parent_id": null, "is_inbox": true }])
+        json!([{
+            "id": categories[0]["id"],
+            "name": "Inbox",
+            "parent_id": null,
+            "is_inbox": true,
+            "owner_id": categories[0]["owner_id"],
+            "shared": false,
+            "role": "owner",
+        }])
     );
 }
 

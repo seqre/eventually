@@ -63,6 +63,7 @@ async fn scenario() {
             "deadline": { "type": "soft", "window": "week", "start": "2026-11-02" },
             "start_date": null,
             "effort": 10.0,
+            "assignee_id": null,
         })
     );
     let task = bob

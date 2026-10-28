@@ -1,4 +1,5 @@
-//! Categories, nested to any depth, and each user's Inbox (C1–C3, K7).
+//! Categories, nested to any depth, and each user's Inbox (C1–C3, K7). Only a category's owner
+//! manages it (S5); its members see it and work with its tasks.
 
 use cot::auth::Auth;
 use cot::auth::db::DatabaseUser;
@@ -9,26 +10,48 @@ use eventually_api as api;
 
 use super::responses::{Created, NoContent};
 use super::{ClockState, user_id};
-use crate::access::{self, foreign_key_id};
+use crate::access::{self, Sharing, foreign_key_id};
 use crate::api::error::ApiError;
+use crate::assignment;
 use crate::events::{self, Change};
 use crate::models::{Category, Task};
 
-/// The API representation of a category.
-pub(crate) fn view(category: &Category) -> api::Category {
+/// The API representation of a private category, as its owner sees it.
+pub(crate) fn private_view(category: &Category) -> api::Category {
     api::Category {
         id: category.id.expect("stored categories have an ID"),
         name: category.name.clone(),
         parent_id: category.parent.as_ref().map(foreign_key_id),
         is_inbox: category.is_inbox,
+        owner_id: foreign_key_id(&category.owner),
+        shared: false,
+        role: api::Role::Owner,
     }
 }
 
-/// Lists the user's categories, the Inbox first and the others in the order they were created.
+/// The categories the user can see, as they see them (`Sharing::visible`), with who they are
+/// shared with.
+pub(crate) async fn visible<DB: DatabaseBackend>(
+    db: DB,
+    user_id: i64,
+) -> cot::Result<(Sharing, Vec<Category>)> {
+    let sharing = Sharing::of_user(db, user_id).await?;
+    let categories = sharing.visible(user_id);
+    Ok((sharing, categories))
+}
+
+/// Lists the categories the user owns or is a member of: the Inbox first and the others in the
+/// order they were created. A shared category whose parent the user can't see is top-level for
+/// them (S4).
 pub(super) async fn list(auth: Auth, db: Database) -> cot::Result<Json<Vec<api::Category>>> {
-    let mut categories = owned(&db, user_id(&auth)?).await?;
-    categories.sort_by_key(|category| (!category.is_inbox, category.id.expect("stored")));
-    Ok(Json(categories.iter().map(view).collect()))
+    let user_id = user_id(&auth)?;
+    let (sharing, categories) = visible(&db, user_id).await?;
+    Ok(Json(
+        categories
+            .iter()
+            .map(|category| sharing.view(user_id, category))
+            .collect(),
+    ))
 }
 
 /// Returns a category.
@@ -37,11 +60,14 @@ pub(super) async fn get(
     db: Database,
     Path(category_id): Path<i64>,
 ) -> cot::Result<Json<api::Category>> {
-    let category = access::category(&db, user_id(&auth)?, category_id).await?;
-    Ok(Json(view(&category)))
+    let user_id = user_id(&auth)?;
+    let category = access::category(&db, user_id, category_id).await?;
+    let sharing = Sharing::around(&db, &category).await?;
+    Ok(Json(sharing.view(user_id, &category)))
 }
 
-/// Creates a category, at the top level or inside another one (C3).
+/// Creates a category, at the top level or inside another one the user owns (C3, S5). One made in
+/// a shared category is shared with it.
 pub(super) async fn create(
     auth: Auth,
     db: Database,
@@ -55,6 +81,8 @@ pub(super) async fn create(
     let mut transaction = db.begin().await?;
     let parent = match request.parent_id {
         Some(parent_id) => {
+            // only the owner adds categories to a shared one (S5)
+            access::owned_category(&mut transaction, user_id, parent_id).await?;
             let categories = owned(&mut transaction, user_id).await?;
             Some(check_parent(&categories, None, parent_id)?)
         }
@@ -69,7 +97,9 @@ pub(super) async fn create(
         created: now,
     };
     category.insert(&mut transaction).await?;
-    let view = view(&category);
+    let view = Sharing::around(&mut transaction, &category)
+        .await?
+        .view(user_id, &category);
     events::record(
         &mut transaction,
         Some(user_id),
@@ -82,7 +112,9 @@ pub(super) async fn create(
     Ok(Created(view))
 }
 
-/// Renames a category or moves it into another one.
+/// Renames a category or moves it into another one; only its owner can (S5). Moving it into or out
+/// of a shared category shares it or stops sharing it, with what that means for who its tasks are
+/// assigned to (S7, T16).
 pub(super) async fn update(
     auth: Auth,
     db: Database,
@@ -92,9 +124,12 @@ pub(super) async fn update(
 ) -> cot::Result<Json<api::Category>> {
     let user_id = user_id(&auth)?;
 
+    let now = clock.now();
     let mut transaction = db.begin().await?;
-    let mut category = access::category(&mut transaction, user_id, category_id).await?;
-    let before = view(&category);
+    let mut category = access::owned_category(&mut transaction, user_id, category_id).await?;
+    let before = Sharing::around(&mut transaction, &category)
+        .await?
+        .view(user_id, &category);
     if category.is_inbox && request != api::UpdateCategory::default() {
         return Err(ApiError::conflict("the Inbox can't be renamed or moved").into());
     }
@@ -104,6 +139,7 @@ pub(super) async fn update(
     }
     match request.parent_id {
         api::Update::Set(parent_id) => {
+            access::owned_category(&mut transaction, user_id, parent_id).await?;
             let categories = owned(&mut transaction, user_id).await?;
             category.parent = Some(check_parent(&categories, Some(category_id), parent_id)?);
         }
@@ -112,7 +148,12 @@ pub(super) async fn update(
     }
     category.update(&mut transaction).await?;
 
-    let after = view(&category);
+    let sharing = Sharing::around(&mut transaction, &category).await?;
+    let after = sharing.view(user_id, &category);
+    if after.parent_id != before.parent_id {
+        let moved = sharing.subtree(category_id);
+        assignment::settle(&mut transaction, user_id, now, &moved).await?;
+    }
     if after != before {
         let action = if after.parent_id == before.parent_id {
             "category.renamed"
@@ -122,7 +163,7 @@ pub(super) async fn update(
         events::record(
             &mut transaction,
             Some(user_id),
-            clock.now(),
+            now,
             Change::updated(action, "category", category_id, &before, &after),
         )
         .await?;
@@ -132,8 +173,8 @@ pub(super) async fn update(
     Ok(Json(after))
 }
 
-/// Deletes a category with its sub-categories. Their tasks are deleted or moved to another
-/// category, as the caller chooses (K7).
+/// Deletes a category with its sub-categories, for everyone it is shared with; only its owner can
+/// (S5). Their tasks are deleted or moved to another category, as the caller chooses (K7).
 pub(super) async fn delete(
     auth: Auth,
     db: Database,
@@ -145,10 +186,11 @@ pub(super) async fn delete(
     let now = clock.now();
 
     let mut transaction = db.begin().await?;
-    let category = access::category(&mut transaction, user_id, category_id).await?;
+    let category = access::owned_category(&mut transaction, user_id, category_id).await?;
     if category.is_inbox {
         return Err(ApiError::conflict("the Inbox can't be deleted").into());
     }
+    let sharing = Sharing::around(&mut transaction, &category).await?;
     let categories = owned(&mut transaction, user_id).await?;
     let deleted = subtree(&categories, category_id);
 
@@ -198,12 +240,13 @@ pub(super) async fn delete(
             .iter()
             .find(|category| category.id == Auto::fixed(id))
             .expect("the subtree is made of these categories");
+        let view = sharing.view(user_id, category);
         query!(Category, $id == id).delete(&mut transaction).await?;
         events::record(
             &mut transaction,
             Some(user_id),
             now,
-            Change::deleted("category.deleted", "category", id, &view(category)),
+            Change::deleted("category.deleted", "category", id, &view),
         )
         .await?;
     }

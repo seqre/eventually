@@ -16,6 +16,9 @@ pub struct Task {
     pub title: String,
     /// The category the task belongs to (C1).
     pub category_id: i64,
+    /// Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up
+    /// for grabs (P11). A task in a private category is always its owner's (P9).
+    pub assignee_id: Option<i64>,
     /// The task this one is a sub-task of (T7); `null` for a top-level task.
     pub parent_id: Option<i64>,
     /// The deadline, if the task has one (T9).
@@ -203,6 +206,10 @@ pub struct NewTask {
     /// The estimated effort in hours; unestimated when left out (T1, T3).
     #[serde(default)]
     pub effort: Option<f64>,
+    /// The member to assign the task to, in a shared category (S6); unassigned when left out. A
+    /// task in a private category is always its owner's (P9).
+    #[serde(default)]
+    pub assignee_id: Option<i64>,
 }
 
 /// Request of `PATCH /api/v1/tasks/{id}`: edits or moves a task (T16). Fields left out stay as
@@ -243,6 +250,10 @@ pub struct UpdateTask {
     /// Applied after `effort`; only for a task with an estimate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remaining_effort: Option<f64>,
+    /// The member to assign the task to, or `null` to unassign it, in a shared category (S6).
+    #[serde(default, skip_serializing_if = "Update::is_keep")]
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<i64>"))]
+    pub assignee_id: Update<i64>,
 }
 
 /// Query of `GET /api/v1/categories/{id}/tasks`.

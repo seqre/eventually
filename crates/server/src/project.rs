@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use cot::auth::AuthBackend;
 use cot::auth::db::DatabaseUserApp;
 use cot::cli::CliMetadata;
 use cot::config::ProjectConfig;
@@ -7,8 +8,8 @@ use cot::error::handler::{DynErrorPageHandler, RequestError};
 use cot::middleware::{AuthMiddleware, SessionMiddleware};
 use cot::openapi::swagger_ui::SwaggerUi;
 use cot::project::{
-    AppState, MiddlewareContext, RegisterAppsContext, RegisterStateContext, RootHandler,
-    RootHandlerBuilder,
+    AppState, AuthBackendContext, MiddlewareContext, RegisterAppsContext, RegisterStateContext,
+    RootHandler, RootHandlerBuilder,
 };
 use cot::response::{IntoResponse, Response};
 use cot::session::db::SessionApp;
@@ -17,6 +18,7 @@ use cot::{AppBuilder, Project};
 use eventually_api::Problem;
 use eventually_core::Clock;
 
+use crate::accounts;
 use crate::api::ApiApp;
 use crate::app::EventuallyApp;
 use crate::backup::BackupApp;
@@ -80,6 +82,10 @@ impl Project for EventuallyProject {
         apps.register_with_views(ApiApp, "/api");
         apps.register_with_views(SwaggerUi::with_api_at("/api/openapi.json"), "/api/docs");
         apps.register_with_views(WebApp, "");
+    }
+
+    fn auth_backend(&self, context: &AuthBackendContext) -> Arc<dyn AuthBackend> {
+        Arc::new(accounts::ActiveUsers::new(context.database().clone()))
     }
 
     fn register_state(&self, state: &mut AppState, _context: &RegisterStateContext) {

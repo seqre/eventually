@@ -4,7 +4,9 @@ pub(crate) mod categories;
 mod check_ins;
 pub(crate) mod error;
 mod free_time;
-mod lists;
+mod invitations;
+pub(crate) mod lists;
+mod members;
 mod pacing;
 mod responses;
 mod session;
@@ -18,7 +20,7 @@ use cot::json::Json;
 use cot::request::extractors::{State, UrlQuery};
 use cot::request::{Request, RequestExt};
 use cot::response::{IntoResponse, Response};
-use cot::router::method::openapi::{api_delete, api_get, api_post};
+use cot::router::method::openapi::{api_delete, api_get, api_patch, api_post};
 use cot::router::{Route, Router};
 use cot::{App, StatusCode};
 use eventually_api::{HealthResponse, HelloQuery, HelloResponse};
@@ -59,12 +61,34 @@ impl App for ApiApp {
             Route::with_api_handler("/v1/next-up", api_get(lists::next_up)),
             Route::with_api_handler("/v1/whenever", api_get(lists::whenever)),
             Route::with_api_handler("/v1/quick-wins", api_get(lists::quick_wins)),
+            Route::with_api_handler("/v1/up-for-grabs", api_get(lists::up_for_grabs)),
             Route::with_api_handler(
                 "/v1/tokens",
                 api_get(session::tokens).post(session::create_token),
             ),
             Route::with_api_handler("/v1/tokens/{id}", api_delete(session::delete_token)),
-            Route::with_api_handler("/v1/users", api_post(users::create)),
+            Route::with_api_handler("/v1/users", api_get(users::list).post(users::create)),
+            Route::with_api_handler(
+                "/v1/users/{id}",
+                api_patch(users::update).delete(users::delete),
+            ),
+            Route::with_api_handler(
+                "/v1/users/{id}/password-reset",
+                api_post(invitations::create_reset),
+            ),
+            Route::with_api_handler(
+                "/v1/invitations",
+                api_get(invitations::list).post(invitations::create),
+            ),
+            Route::with_api_handler("/v1/invitations/{id}", api_delete(invitations::revoke)),
+            Route::with_api_handler(
+                "/v1/join/{token}",
+                api_get(invitations::check).post(invitations::join),
+            ),
+            Route::with_api_handler(
+                "/v1/password-reset/{token}",
+                api_get(invitations::check_reset).post(invitations::reset),
+            ),
             Route::with_api_handler(
                 "/v1/categories",
                 api_get(categories::list).post(categories::create),
@@ -76,6 +100,15 @@ impl App for ApiApp {
                     .delete(categories::delete),
             ),
             Route::with_api_handler("/v1/categories/{id}/tasks", api_get(tasks::list)),
+            Route::with_api_handler(
+                "/v1/categories/{id}/members",
+                api_get(members::list).post(members::add),
+            ),
+            Route::with_api_handler(
+                "/v1/categories/{id}/members/{user_id}",
+                api_delete(members::remove),
+            ),
+            Route::with_api_handler("/v1/categories/{id}/owner", api_post(members::hand_over_to)),
             Route::with_api_handler("/v1/tasks", api_post(tasks::create)),
             Route::with_api_handler("/v1/tasks/parse", api_post(tasks::parse)),
             Route::with_api_handler(
@@ -86,6 +119,7 @@ impl App for ApiApp {
             ),
             Route::with_api_handler("/v1/tasks/{id}/complete", api_post(tasks::complete)),
             Route::with_api_handler("/v1/tasks/{id}/reject", api_post(tasks::reject)),
+            Route::with_api_handler("/v1/tasks/{id}/claim", api_post(tasks::claim)),
             Route::with_api_handler("/v1/tasks/{id}/place", api_post(tasks::place)),
             Route::with_api_handler("/v1/tasks/{id}/sub-tasks", api_get(tasks::sub_tasks)),
             Route::with_api_handler(

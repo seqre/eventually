@@ -1,5 +1,5 @@
-//! The lists across categories (P7–P9, P12, P13): Next up, Whenever and Quick wins, and the
-//! ranking weights they use (P4, P5).
+//! The lists across categories (P7–P9, P11–P13): Next up, Whenever, Quick wins and Up for grabs,
+//! and the ranking weights they use (P4, P5).
 
 use cot::auth::Auth;
 use cot::db::{Auto, Database, Model};
@@ -11,9 +11,10 @@ use eventually_core::effort::minutes_from_hours;
 use eventually_core::ranking::Weights;
 
 use super::{ClockState, categories, user_id};
-use crate::access;
+use crate::access::{self, Sharing, foreign_key_id};
 use crate::accounts;
 use crate::api::error::ApiError;
+use crate::assignment;
 use crate::events::{self, Change};
 use crate::models::{Profile, RankingWeights};
 use crate::ranking::{self, Arranged};
@@ -100,7 +101,15 @@ pub(super) async fn next_up(
     State(clock): ClockState,
     UrlQuery(query): UrlQuery<api::RankedListQuery>,
 ) -> cot::Result<Json<Vec<api::Task>>> {
-    let arranged = arranged(&db, &auth, clock.as_ref(), &query, |_, _, _| true).await?;
+    let arranged = arranged(
+        &db,
+        &auth,
+        clock.as_ref(),
+        &query,
+        Whose::Mine,
+        |_, _, _| true,
+    )
+    .await?;
     Ok(Json(arranged.deadline))
 }
 
@@ -112,7 +121,15 @@ pub(super) async fn whenever(
     State(clock): ClockState,
     UrlQuery(query): UrlQuery<api::RankedListQuery>,
 ) -> cot::Result<Json<Vec<api::Task>>> {
-    let arranged = arranged(&db, &auth, clock.as_ref(), &query, |_, _, _| true).await?;
+    let arranged = arranged(
+        &db,
+        &auth,
+        clock.as_ref(),
+        &query,
+        Whose::Mine,
+        |_, _, _| true,
+    )
+    .await?;
     Ok(Json(arranged.undated))
 }
 
@@ -130,21 +147,76 @@ pub(super) async fn quick_wins(
             .estimate()
             .is_some_and(|estimate| estimate <= profile.quick_win_limit)
     };
-    let arranged = arranged(&db, &auth, clock.as_ref(), &query, small).await?;
+    let arranged = arranged(&db, &auth, clock.as_ref(), &query, Whose::Mine, small).await?;
     let mut list = arranged.deadline;
     list.extend(arranged.undated);
     Ok(Json(list))
 }
 
-/// The user's open tasks that have started (or all of them, when asked) and that `fits` lets in, across their categories or
-/// in the asked-for category's subtree, ranked for them (P9, P13). A sub-task follows its parent
-/// when both are let in, and is ranked on its own otherwise. Until sharing comes in M8, all of a user's
-/// categories are private, so every task in them counts as assigned to the user.
+/// Up for grabs: the unassigned tasks of the user's shared categories, with a deadline as in Next
+/// up and then without one as in Whenever (P11). Claiming one assigns it to the user.
+pub(super) async fn up_for_grabs(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    UrlQuery(query): UrlQuery<api::RankedListQuery>,
+) -> cot::Result<Json<Vec<api::Task>>> {
+    let arranged = arranged(
+        &db,
+        &auth,
+        clock.as_ref(),
+        &query,
+        Whose::UpForGrabs,
+        |_, _, _| true,
+    )
+    .await?;
+    let mut list = arranged.deadline;
+    list.extend(arranged.undated);
+    Ok(Json(list))
+}
+
+/// Whose tasks a list across categories holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Whose {
+    /// The user's: those assigned to them, and every task of their private categories (P9).
+    Mine,
+    /// Nobody's yet: the unassigned tasks of shared categories (P11).
+    UpForGrabs,
+    /// The user's, and the unassigned tasks of shared categories, whose pacing every member is
+    /// told about until someone claims them (F7).
+    MineOrUnclaimed,
+}
+
+impl Whose {
+    /// Whether the task belongs in the list of `user_id`.
+    pub(crate) fn holds(self, sharing: &Sharing, user_id: i64, tree: &Tree, id: i64) -> bool {
+        let task = tree.task(id);
+        let category_id = foreign_key_id(&task.category);
+        let shared = sharing.is_shared(category_id);
+        let assignee = assignment::of(task);
+        let mine = if shared {
+            assignee == Some(user_id)
+        } else {
+            sharing.owner(category_id) == Some(user_id)
+        };
+        let unclaimed = shared && assignee.is_none();
+        match self {
+            Self::Mine => mine,
+            Self::UpForGrabs => unclaimed,
+            Self::MineOrUnclaimed => mine || unclaimed,
+        }
+    }
+}
+
+/// The open tasks of `whose` that have started (or all of them, when asked) and that `fits` lets
+/// in, across the user's categories or in the asked-for category's subtree, ranked for them (P9,
+/// P13). A sub-task follows its parent when both are let in, and is ranked on its own otherwise.
 async fn arranged(
     db: &Database,
     auth: &Auth,
     clock: &dyn Clock,
     query: &api::RankedListQuery,
+    whose: Whose,
     fits: impl Fn(&Profile, &Tree, i64) -> bool,
 ) -> cot::Result<Arranged> {
     let user_id = user_id(auth)?;
@@ -158,7 +230,7 @@ async fn arranged(
                 .ok_or_else(|| ApiError::invalid("available time is given in hours, from 0"))
         })
         .transpose()?;
-    let categories = categories::owned(db, user_id).await?;
+    let (sharing, categories) = categories::visible(db, user_id).await?;
     let ids = match query.category_id {
         Some(category_id) => {
             access::category(db, user_id, category_id).await?;
@@ -179,7 +251,11 @@ async fn arranged(
                 .remaining()
                 .is_some_and(|remaining| remaining <= available)
         });
-        tree.is_open(id) && started && fits_in && fits(&profile, tree, id)
+        tree.is_open(id)
+            && started
+            && fits_in
+            && whose.holds(&sharing, user_id, tree, id)
+            && fits(&profile, tree, id)
     };
     let tree = ranking::tree_order(&categories);
     Ok(ranking::arrange(&trees, include, &tree, &viewer))

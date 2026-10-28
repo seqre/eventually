@@ -14,6 +14,12 @@ pub(crate) const MAX_WINDOW_LENGTH: u32 = 16;
 /// Room for the name of a kind of week of free time, such as `weekdays_and_weekend`.
 pub(crate) const MAX_WEEK_KIND_LENGTH: u32 = 32;
 
+/// Room for the kind of a one-time link, such as `password_reset`.
+pub(crate) const MAX_LINK_KIND_LENGTH: u32 = 16;
+
+/// A BLAKE3 hash in hex.
+pub(crate) const HASH_LENGTH: u32 = 64;
+
 /// Settings of a user that Cot's `DatabaseUser` doesn't hold (docs/STACK.md 2.6).
 #[derive(Debug, Clone)]
 #[model]
@@ -24,8 +30,15 @@ pub(crate) struct Profile {
     pub(crate) user: ForeignKey<DatabaseUser>,
     /// IANA time zone name, such as `Europe/Warsaw` (S8).
     pub(crate) time_zone: LimitedString<MAX_TIME_ZONE_LENGTH>,
-    /// The server admin, who creates the other accounts (S2).
+    /// An admin of the server, who creates the other accounts (S2).
     pub(crate) is_admin: bool,
+    /// The name other users see; empty for the username.
+    #[model(default = "")]
+    pub(crate) display_name: String,
+    /// Whether the user can log in (S2); an admin deactivates an account instead of deleting it
+    /// to keep its data.
+    #[model(default = true)]
+    pub(crate) active: bool,
     /// Whether the user has turned on the Quick wins list (P12).
     #[model(default = false)]
     pub(crate) quick_wins: bool,
@@ -134,17 +147,43 @@ pub(crate) struct Category {
     pub(crate) created: Timestamp,
 }
 
-/// A user a category is shared with. Sharing comes in M8; until then the table stays empty, and
-/// access is checked against the owner alone (`access`).
+/// A user a category is shared with, and with it its whole subtree (S4). The category's owner
+/// isn't a member: a category without members is private.
 #[derive(Debug, Clone)]
 #[model]
-pub(crate) struct CategoryMember {
+pub(crate) struct Membership {
     #[model(primary_key)]
     pub(crate) id: Auto<i64>,
     #[model(foreign_key(on_delete = "cascade"))]
     pub(crate) category: ForeignKey<Category>,
     #[model(foreign_key(on_delete = "cascade"))]
     pub(crate) user: ForeignKey<DatabaseUser>,
+    /// When they became a member; the longest-standing member takes over when the owner leaves
+    /// (S7).
+    pub(crate) joined: Timestamp,
+}
+
+/// A one-time link the admin sends: an invitation to set up an account, or a password reset
+/// (S2). Only the hash of its secret is stored.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct AccountLink {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    /// `invitation` or `password_reset`.
+    pub(crate) kind: LimitedString<MAX_LINK_KIND_LENGTH>,
+    #[model(unique)]
+    pub(crate) token_hash: LimitedString<HASH_LENGTH>,
+    /// The user whose password it resets, or the account an invitation set up once used.
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) user: Option<ForeignKey<DatabaseUser>>,
+    /// Who an invitation is for, as the admin noted.
+    pub(crate) note: Option<String>,
+    /// ID of the admin who made it.
+    pub(crate) created_by: i64,
+    pub(crate) created: Timestamp,
+    pub(crate) expires: Timestamp,
+    pub(crate) used: Option<Timestamp>,
 }
 
 /// A task.
@@ -174,7 +213,9 @@ pub(crate) struct Task {
     pub(crate) position: Option<String>,
     /// When the task last went into Unranked (O4); `None` when that was when it was created.
     pub(crate) unranked_since: Option<Timestamp>,
-    /// Who the task is for. Set to the creator until assignees can be chosen (M8).
+    /// Who the task is assigned to (S6): in a shared category a member, or `None` for a task up
+    /// for grabs (P11); in a private category its owner, or `None`, which counts as the owner too
+    /// (P9).
     #[model(foreign_key(on_delete = "set_none"))]
     pub(crate) assignee: Option<ForeignKey<DatabaseUser>>,
     pub(crate) created: Timestamp,

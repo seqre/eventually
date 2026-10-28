@@ -3,7 +3,7 @@
 //! effective deadlines and pacing are computed when a task is read, for the user reading it, and
 //! never stored on the task (ground rules in docs/MILESTONES.md).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, DatabaseBackend, ForeignKey, query};
@@ -73,10 +73,12 @@ pub(crate) async fn margin_settings<DB: DatabaseBackend>(
 pub(crate) struct Viewer {
     today: Date,
     time_zone: TimeZone,
-    /// The reader's free time: deadline pressure is measured against it, since until sharing
-    /// comes in M8 every category a reader sees is their own (P3), and their margin and pacing
-    /// count through it (M2, F4).
+    /// The reader's free time: deadline pressure in their private categories is measured against
+    /// it (P3), and their margin and pacing count through it (M2, F4).
     free_time: Option<FreeTime>,
+    /// The shared categories the reader sees, where deadline pressure compares the remaining
+    /// effort with the calendar days left instead (P3).
+    shared: HashSet<i64>,
     weights: Weights,
     margin: Margin,
     margin_soft_deadlines: bool,
@@ -94,7 +96,12 @@ impl Viewer {
     ) -> cot::Result<Self> {
         let (_, profile) = accounts::get(&mut db, user_id).await?;
         let settings = margin_settings(&mut db, user_id, profile.margin_soft_deadlines).await?;
-        let categories = categories::owned(&mut db, user_id).await?;
+        let (sharing, categories) = categories::visible(&mut db, user_id).await?;
+        let shared = categories
+            .iter()
+            .map(|category| category.id.expect("stored categories have an ID"))
+            .filter(|&id| sharing.is_shared(id))
+            .collect();
         let parents: HashMap<i64, Option<i64>> = categories
             .iter()
             .map(|category| {
@@ -118,6 +125,7 @@ impl Viewer {
             today: accounts::today(&profile, clock),
             time_zone: accounts::time_zone_of(&profile),
             free_time: free_time(&mut db, user_id).await?,
+            shared,
             weights: weights(&mut db).await?,
             margin: settings.margin,
             margin_soft_deadlines: settings.soft_deadlines,
@@ -164,13 +172,16 @@ impl Viewer {
     }
 
     /// Why a task of the tree ranks where it does by the deadline of the task `id`, its own or
-    /// one of its sub-tasks', counting with the effective deadline (P1–P3, M7).
+    /// one of its sub-tasks', counting with the effective deadline (P1–P3, M7). In a shared
+    /// category, the pressure ignores the reader's free time (P3).
     fn deadline(&self, tree: &Tree, id: i64, deadline: Deadline) -> ranking::Why {
-        let capacity = self
-            .free_time
-            .as_ref()
-            .map_or(Capacity::Calendar, Capacity::FreeTime);
         let task = tree.task(id);
+        let capacity = match &self.free_time {
+            Some(free_time) if !self.shared.contains(&foreign_key_id(&task.category)) => {
+                Capacity::FreeTime(free_time)
+            }
+            _ => Capacity::Calendar,
+        };
         let remaining = tree.effort(id).remaining();
         let task = DeadlineTask {
             due: self.effective_due(foreign_key_id(&task.category), deadline, remaining),

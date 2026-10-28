@@ -1,6 +1,10 @@
 //! User accounts: creating them with their profile and Inbox, and the first admin (S1, S2).
 
-use cot::auth::db::DatabaseUser;
+use std::any::Any;
+
+use async_trait::async_trait;
+use cot::auth::db::{DatabaseUser, DatabaseUserBackend};
+use cot::auth::{AuthBackend, AuthError, BearerToken, User, UserId};
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, LimitedString, Model, query};
 use eventually_api as api;
 use eventually_core::Clock;
@@ -24,6 +28,8 @@ pub(crate) const INBOX_NAME: &str = "Inbox";
 pub(crate) struct NewAccount<'a> {
     pub(crate) username: &'a str,
     pub(crate) password: &'a str,
+    /// The name others see; the username when `None` or empty.
+    pub(crate) display_name: Option<&'a str>,
     pub(crate) time_zone: &'a str,
     pub(crate) is_admin: bool,
 }
@@ -42,6 +48,23 @@ pub(crate) async fn create(
     now: Timestamp,
     account: NewAccount<'_>,
 ) -> cot::Result<api::User> {
+    let mut transaction = db.begin().await?;
+    let user = create_in(&mut transaction, actor, now, account).await?;
+    transaction.commit().await?;
+    Ok(user)
+}
+
+/// Creates a user like [`create`], as part of a larger change.
+///
+/// # Errors
+///
+/// As [`create`].
+pub(crate) async fn create_in<DB: DatabaseBackend>(
+    mut transaction: DB,
+    actor: Option<i64>,
+    now: Timestamp,
+    account: NewAccount<'_>,
+) -> cot::Result<api::User> {
     let username = account.username.trim();
     if username.is_empty() {
         return Err(ApiError::invalid("the username can't be empty").into());
@@ -50,8 +73,8 @@ pub(crate) async fn create(
         return Err(ApiError::invalid("the password can't be empty").into());
     }
     let time_zone = time_zone(account.time_zone)?;
+    let display_name = account.display_name.map_or("", str::trim).to_owned();
 
-    let mut transaction = db.begin().await?;
     if DatabaseUser::get_by_username(&mut transaction, username)
         .await?
         .is_some()
@@ -68,6 +91,8 @@ pub(crate) async fn create(
         user: ForeignKey::from(&user),
         time_zone,
         is_admin: account.is_admin,
+        display_name,
+        active: true,
         quick_wins: false,
         quick_win_limit: 30,
         margin_soft_deadlines: false,
@@ -102,11 +127,10 @@ pub(crate) async fn create(
             "category.created",
             "category",
             inbox.id.expect("the Inbox was just stored"),
-            &crate::api::categories::view(&inbox),
+            &crate::api::categories::private_view(&inbox),
         ),
     )
     .await?;
-    transaction.commit().await?;
 
     Ok(user_view)
 }
@@ -136,11 +160,32 @@ pub(crate) fn today(profile: &Profile, clock: &dyn Clock) -> Date {
     eventually_core::today(clock, &time_zone_of(profile))
 }
 
+/// The name others see: the one the user chose, or else their username.
+pub(crate) fn display_name(user: &DatabaseUser, profile: &Profile) -> String {
+    if profile.display_name.is_empty() {
+        user.username().to_owned()
+    } else {
+        profile.display_name.clone()
+    }
+}
+
+/// The API representation of an account, as the admin manages it.
+pub(crate) fn account_view(user: &DatabaseUser, profile: &Profile) -> api::Account {
+    api::Account {
+        id: user.id(),
+        username: user.username().to_owned(),
+        display_name: display_name(user, profile),
+        is_admin: profile.is_admin,
+        active: profile.active,
+    }
+}
+
 /// The API representation of a user.
 pub(crate) fn view(user: &DatabaseUser, profile: &Profile) -> api::User {
     api::User {
         id: user.id(),
         username: user.username().to_owned(),
+        display_name: display_name(user, profile),
         time_zone: profile.time_zone.to_string(),
         is_admin: profile.is_admin,
         quick_wins: profile.quick_wins,
@@ -209,6 +254,7 @@ pub(crate) async fn ensure_admin(
         NewAccount {
             username: &credentials.username,
             password: &credentials.password,
+            display_name: None,
             time_zone: "UTC",
             is_admin: true,
         },
@@ -216,4 +262,66 @@ pub(crate) async fn ensure_admin(
     .await?;
     info!(username = credentials.username, "created the admin account");
     Ok(true)
+}
+
+/// Cot's database users, without the deactivated ones (S2): a deactivated user can't log in, and
+/// their sessions and API tokens stop working until their account is reactivated.
+pub(crate) struct ActiveUsers {
+    users: DatabaseUserBackend,
+    db: Database,
+}
+
+impl ActiveUsers {
+    pub(crate) fn new(db: Database) -> Self {
+        Self {
+            users: DatabaseUserBackend::new(db.clone()),
+            db,
+        }
+    }
+
+    async fn active(
+        &self,
+        user: Option<Box<dyn User + Send + Sync>>,
+    ) -> Result<Option<Box<dyn User + Send + Sync>>, AuthError> {
+        let Some(user) = user else {
+            return Ok(None);
+        };
+        let Some(UserId::Int(id)) = user.id() else {
+            return Ok(None);
+        };
+        let key = ForeignKey::<DatabaseUser>::PrimaryKey(Auto::fixed(id));
+        let active = query!(Profile, $user == key)
+            .get(&self.db)
+            .await
+            .map_err(AuthError::backend_error)?
+            .is_some_and(|profile| profile.active);
+        Ok(active.then_some(user))
+    }
+}
+
+#[async_trait]
+impl AuthBackend for ActiveUsers {
+    async fn authenticate(
+        &self,
+        credentials: &(dyn Any + Send + Sync),
+    ) -> Result<Option<Box<dyn User + Send + Sync>>, AuthError> {
+        let user = self.users.authenticate(credentials).await?;
+        self.active(user).await
+    }
+
+    async fn get_by_id(
+        &self,
+        id: UserId,
+    ) -> Result<Option<Box<dyn User + Send + Sync>>, AuthError> {
+        let user = self.users.get_by_id(id).await?;
+        self.active(user).await
+    }
+
+    async fn get_by_token(
+        &self,
+        token: &BearerToken,
+    ) -> Result<Option<Box<dyn User + Send + Sync>>, AuthError> {
+        let user = self.users.get_by_token(token).await?;
+        self.active(user).await
+    }
 }

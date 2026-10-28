@@ -11,9 +11,12 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+blake3.workspace = true
 cot = { workspace = true, features = ["sqlite", "json", "openapi", "swagger-ui"] }
 eventually-api = { workspace = true, features = ["schemars"] }
 eventually-core.workspace = true
+getrandom.workspace = true
+hex.workspace = true
 jiff.workspace = true
 schemars.workspace = true
 serde.workspace = true

@@ -114,6 +114,7 @@ mod tests {
             id,
             title: format!("task {id}"),
             category_id: 1,
+            assignee_id: None,
             parent_id,
             deadline: None,
             due: None,

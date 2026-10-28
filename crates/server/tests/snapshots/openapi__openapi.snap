@@ -5,6 +5,40 @@ expression: spec
 {
   "components": {
     "schemas": {
+      "Account": {
+        "description": "An account as the admin manages it (S2): `GET /api/v1/users`.",
+        "properties": {
+          "active": {
+            "description": "Whether the user can log in; a deactivated account keeps its data.",
+            "type": "boolean"
+          },
+          "display_name": {
+            "description": "The name other users see.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID of the user.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "is_admin": {
+            "description": "Whether the user is an admin.",
+            "type": "boolean"
+          },
+          "username": {
+            "description": "The username, used to log in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "is_admin",
+          "active"
+        ],
+        "type": "object"
+      },
       "Category": {
         "description": "A category: a list of tasks that can be nested in another category (C3).",
         "properties": {
@@ -21,17 +55,37 @@ expression: spec
             "description": "The name, such as \"University\".",
             "type": "string"
           },
+          "owner_id": {
+            "description": "The owner of the category (S5).",
+            "format": "int64",
+            "type": "integer"
+          },
           "parent_id": {
-            "description": "The category this one is nested in; `null` for a top-level category.",
+            "description": "The category this one is nested in; `null` for a top-level category, and for a shared\ncategory whose parent the reader can't see (S4).",
             "format": "int64",
             "nullable": true,
             "type": "integer"
+          },
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ],
+            "description": "The reader's role in the category (S5)."
+          },
+          "shared": {
+            "description": "Whether the category is shared, on its own or through a category it is in (S4).",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "name",
-          "is_inbox"
+          "is_inbox",
+          "owner_id",
+          "shared",
+          "role"
         ],
         "type": "object"
       },
@@ -123,6 +177,25 @@ expression: spec
           }
         ]
       },
+      "ExistingTasks": {
+        "description": "Who the open tasks of a category are for once it is shared.",
+        "oneOf": [
+          {
+            "description": "They stay assigned to the owner.",
+            "enum": [
+              "owner"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "They become unassigned, up for grabs (P11).",
+            "enum": [
+              "unassigned"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "FreeTimeOverride": {
         "description": "Free time for specific dates instead of the usual, such as a vacation or a busy day (F2).",
         "properties": {
@@ -148,6 +221,78 @@ expression: spec
           "hours"
         ],
         "type": "object"
+      },
+      "Invitation": {
+        "description": "An invitation to set up an account (S2). It can be used once, within 7 days.",
+        "properties": {
+          "created": {
+            "description": "When it was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires": {
+            "description": "When it stops working.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID of the invitation.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "description": "Who it is for, as the admin noted.",
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkState"
+              }
+            ],
+            "description": "Whether it is still waiting, was used or ran out."
+          },
+          "user_id": {
+            "description": "The account set up with it, once used.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "expires",
+          "state"
+        ],
+        "type": "object"
+      },
+      "LinkState": {
+        "description": "Whether a one-time link still works.",
+        "oneOf": [
+          {
+            "description": "It can still be used.",
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "It was used.",
+            "enum": [
+              "used"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "It ran out unused.",
+            "enum": [
+              "expired"
+            ],
+            "type": "string"
+          }
+        ]
       },
       "MarginCategory": {
         "description": "The margin turned off or back on for a category and its sub-categories (M5).",
@@ -186,6 +331,51 @@ expression: spec
         "required": [
           "from",
           "percent"
+        ],
+        "type": "object"
+      },
+      "Member": {
+        "description": "A member of a shared category (S4, S5), from `GET /api/v1/categories/{id}/members`.",
+        "properties": {
+          "display_name": {
+            "description": "The name others see.",
+            "type": "string"
+          },
+          "joined": {
+            "description": "When they became a member.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ],
+            "description": "Their role."
+          },
+          "shared_on": {
+            "description": "The category they were added to: this one, or a category it is in, whose whole subtree\nthey share (S4). The owner's is the top category they own of the shared ones.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "description": "ID of the user.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "description": "Their username.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "display_name",
+          "role",
+          "shared_on",
+          "joined"
         ],
         "type": "object"
       },
@@ -467,6 +657,25 @@ expression: spec
         ],
         "type": "object"
       },
+      "Role": {
+        "description": "A member's role in a shared category (S5).",
+        "oneOf": [
+          {
+            "description": "Manages the members and the category itself, and works with its tasks.",
+            "enum": [
+              "owner"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Works with the tasks: creates, edits, orders, assigns, claims, closes and deletes them.",
+            "enum": [
+              "editor"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "Section": {
         "description": "The sections of a category's list (C4). A list returns them in this order.",
         "oneOf": [
@@ -595,6 +804,12 @@ expression: spec
       "Task": {
         "description": "A task.",
         "properties": {
+          "assignee_id": {
+            "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
           "category_id": {
             "description": "The category the task belongs to (C1).",
             "format": "int64",
@@ -1279,19 +1494,35 @@ expression: spec
                       "description": "The name, such as \"University\".",
                       "type": "string"
                     },
+                    "owner_id": {
+                      "description": "The owner of the category (S5).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
                     "parent_id": {
-                      "description": "The category this one is nested in; `null` for a top-level category.",
+                      "description": "The category this one is nested in; `null` for a top-level category, and for a shared\ncategory whose parent the reader can't see (S4).",
                       "format": "int64",
                       "type": [
                         "integer",
                         "null"
                       ]
+                    },
+                    "role": {
+                      "$ref": "#/components/schemas/Role",
+                      "description": "The reader's role in the category (S5)."
+                    },
+                    "shared": {
+                      "description": "Whether the category is shared, on its own or through a category it is in (S4).",
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "name",
-                    "is_inbox"
+                    "is_inbox",
+                    "owner_id",
+                    "shared",
+                    "role"
                   ],
                   "type": "object"
                 }
@@ -1386,19 +1617,35 @@ expression: spec
                       "description": "The name, such as \"University\".",
                       "type": "string"
                     },
+                    "owner_id": {
+                      "description": "The owner of the category (S5).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
                     "parent_id": {
-                      "description": "The category this one is nested in; `null` for a top-level category.",
+                      "description": "The category this one is nested in; `null` for a top-level category, and for a shared\ncategory whose parent the reader can't see (S4).",
                       "format": "int64",
                       "type": [
                         "integer",
                         "null"
                       ]
+                    },
+                    "role": {
+                      "$ref": "#/components/schemas/Role",
+                      "description": "The reader's role in the category (S5)."
+                    },
+                    "shared": {
+                      "description": "Whether the category is shared, on its own or through a category it is in (S4).",
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "name",
-                    "is_inbox"
+                    "is_inbox",
+                    "owner_id",
+                    "shared",
+                    "role"
                   ],
                   "type": "object"
                 }
@@ -1469,21 +1716,247 @@ expression: spec
                       "description": "The name, such as \"University\".",
                       "type": "string"
                     },
+                    "owner_id": {
+                      "description": "The owner of the category (S5).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
                     "parent_id": {
-                      "description": "The category this one is nested in; `null` for a top-level category.",
+                      "description": "The category this one is nested in; `null` for a top-level category, and for a shared\ncategory whose parent the reader can't see (S4).",
                       "format": "int64",
                       "type": [
                         "integer",
                         "null"
                       ]
+                    },
+                    "role": {
+                      "$ref": "#/components/schemas/Role",
+                      "description": "The reader's role in the category (S5)."
+                    },
+                    "shared": {
+                      "description": "Whether the category is shared, on its own or through a category it is in (S4).",
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "name",
-                    "is_inbox"
+                    "is_inbox",
+                    "owner_id",
+                    "shared",
+                    "role"
                   ],
                   "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}/members": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/categories/{id}/members`: the owner shares the category, with its\nsubtree, with another user (S4).",
+                "properties": {
+                  "existing_tasks": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ExistingTasks"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "What happens to the open tasks already in the category and its subtree, when this first\nmember shares it: required then, ignored after (S6)."
+                  },
+                  "username": {
+                    "description": "The username of the user to add.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A member of a shared category (S4, S5), from `GET /api/v1/categories/{id}/members`.",
+                  "properties": {
+                    "display_name": {
+                      "description": "The name others see.",
+                      "type": "string"
+                    },
+                    "joined": {
+                      "description": "When they became a member.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "role": {
+                      "$ref": "#/components/schemas/Role",
+                      "description": "Their role."
+                    },
+                    "shared_on": {
+                      "description": "The category they were added to: this one, or a category it is in, whose whole subtree\nthey share (S4). The owner's is the top category they own of the shared ones.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "user_id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "username": {
+                      "description": "Their username.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "user_id",
+                    "username",
+                    "display_name",
+                    "role",
+                    "shared_on",
+                    "joined"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}/members/{user_id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}/owner": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/categories/{id}/owner`: the owner hands the category over to another\nmember and becomes an editor (S5).",
+                "properties": {
+                  "user_id": {
+                    "description": "The member who becomes the owner.",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "user_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  },
+                  "type": "array"
                 }
               }
             },
@@ -1633,15 +2106,197 @@ expression: spec
         }
       }
     },
-    "/api/v1/me": {
+    "/api/v1/invitations": {
       "get": {
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Invitation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/invitations`: the admin invites someone (S2).",
+                "properties": {
+                  "note": {
+                    "default": null,
+                    "description": "Who the invitation is for, such as \"Anna\", to tell invitations apart.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `POST /api/v1/invitations`: the invitation and its secret.",
+                  "properties": {
+                    "invitation": {
+                      "$ref": "#/components/schemas/Invitation",
+                      "description": "The new invitation."
+                    },
+                    "token": {
+                      "description": "The secret of the link `/join/<token>` the admin sends to the person. It is shown only\nonce: the server stores just its hash.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "invitation",
+                    "token"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/join/{token}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/join/{token}`: the invitation still works.",
+                  "properties": {
+                    "expires": {
+                      "description": "When it stops working.",
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "expires"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/join/{token}`: sets up an account with an invitation, and logs in.",
+                "properties": {
+                  "display_name": {
+                    "default": null,
+                    "description": "The name other users see; the username when not given.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "password": {
+                    "description": "The password.",
+                    "type": "string"
+                  },
+                  "time_zone": {
+                    "default": null,
+                    "description": "IANA time zone of the user; `UTC` when not given.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "username": {
+                    "description": "The username, used to log in.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "display_name": {
+                      "description": "The name other users see, such as \"Anna\".",
+                      "type": "string"
+                    },
                     "id": {
                       "description": "ID of the user.",
                       "format": "int64",
@@ -1676,6 +2331,70 @@ expression: spec
                   "required": [
                     "id",
                     "username",
+                    "display_name",
+                    "time_zone",
+                    "is_admin",
+                    "quick_wins",
+                    "quick_win_limit",
+                    "pacing_limits"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A user account, as its owner and the admin see it.",
+                  "properties": {
+                    "display_name": {
+                      "description": "The name other users see, such as \"Anna\".",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_admin": {
+                      "description": "Whether the user is the server admin, who creates the other accounts (S2).",
+                      "type": "boolean"
+                    },
+                    "pacing_limits": {
+                      "$ref": "#/components/schemas/PacingLimits",
+                      "description": "The user's limits for pacing nudges (F5)."
+                    },
+                    "quick_win_limit": {
+                      "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "quick_wins": {
+                      "description": "Whether the user has turned on the Quick wins list (P12).",
+                      "type": "boolean"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The username, used to log in.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "display_name",
                     "time_zone",
                     "is_admin",
                     "quick_wins",
@@ -1697,6 +2416,13 @@ expression: spec
               "schema": {
                 "description": "Request of `PATCH /api/v1/me`: changes the user's own settings. Fields left out stay as they are.",
                 "properties": {
+                  "display_name": {
+                    "description": "New name other users see.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "pacing_limits": {
                     "anyOf": [
                       {
@@ -1744,6 +2470,10 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "display_name": {
+                      "description": "The name other users see, such as \"Anna\".",
+                      "type": "string"
+                    },
                     "id": {
                       "description": "ID of the user.",
                       "format": "int64",
@@ -1778,6 +2508,7 @@ expression: spec
                   "required": [
                     "id",
                     "username",
+                    "display_name",
                     "time_zone",
                     "is_admin",
                     "quick_wins",
@@ -2124,6 +2855,141 @@ expression: spec
         }
       }
     },
+    "/api/v1/password-reset/{token}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/password-reset/{token}`: the link still works.",
+                  "properties": {
+                    "expires": {
+                      "description": "When it stops working.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The username whose password it resets.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "username",
+                    "expires"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/password-reset/{token}`: sets a new password, logs out the user's\nother sessions, and logs in.",
+                "properties": {
+                  "password": {
+                    "description": "The new password.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A user account, as its owner and the admin see it.",
+                  "properties": {
+                    "display_name": {
+                      "description": "The name other users see, such as \"Anna\".",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_admin": {
+                      "description": "Whether the user is the server admin, who creates the other accounts (S2).",
+                      "type": "boolean"
+                    },
+                    "pacing_limits": {
+                      "$ref": "#/components/schemas/PacingLimits",
+                      "description": "The user's limits for pacing nudges (F5)."
+                    },
+                    "quick_win_limit": {
+                      "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "quick_wins": {
+                      "description": "Whether the user has turned on the Quick wins list (P12).",
+                      "type": "boolean"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The username, used to log in.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "display_name",
+                    "time_zone",
+                    "is_admin",
+                    "quick_wins",
+                    "quick_win_limit",
+                    "pacing_limits"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/quick-wins": {
       "get": {
         "parameters": [
@@ -2332,6 +3198,10 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "display_name": {
+                      "description": "The name other users see, such as \"Anna\".",
+                      "type": "string"
+                    },
                     "id": {
                       "description": "ID of the user.",
                       "format": "int64",
@@ -2366,6 +3236,7 @@ expression: spec
                   "required": [
                     "id",
                     "username",
+                    "display_name",
                     "time_zone",
                     "is_admin",
                     "quick_wins",
@@ -2389,6 +3260,15 @@ expression: spec
               "schema": {
                 "description": "Request of `POST /api/v1/tasks`, and response of `POST /api/v1/tasks/parse`.",
                 "properties": {
+                  "assignee_id": {
+                    "default": null,
+                    "description": "The member to assign the task to, in a shared category (S6); unassigned when left out. A\ntask in a private category is always its owner's (P9).",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
                   "category_id": {
                     "default": null,
                     "description": "The category; the user's Inbox when left out (C2), or the parent's category for a\nsub-task.",
@@ -2458,6 +3338,14 @@ expression: spec
                 "schema": {
                   "description": "A task.",
                   "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "category_id": {
                       "description": "The category the task belongs to (C1).",
                       "format": "int64",
@@ -2673,6 +3561,15 @@ expression: spec
                 "schema": {
                   "description": "Request of `POST /api/v1/tasks`, and response of `POST /api/v1/tasks/parse`.",
                   "properties": {
+                    "assignee_id": {
+                      "default": null,
+                      "description": "The member to assign the task to, in a shared category (S6); unassigned when left out. A\ntask in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "category_id": {
                       "default": null,
                       "description": "The category; the user's Inbox when left out (C2), or the parent's category for a\nsub-task.",
@@ -2789,6 +3686,14 @@ expression: spec
                 "schema": {
                   "description": "A task.",
                   "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "category_id": {
                       "description": "The category the task belongs to (C1).",
                       "format": "int64",
@@ -2984,6 +3889,14 @@ expression: spec
               "schema": {
                 "description": "Request of `PATCH /api/v1/tasks/{id}`: edits or moves a task (T16). Fields left out stay as\nthey are.",
                 "properties": {
+                  "assignee_id": {
+                    "description": "The member to assign the task to, or `null` to unassign it, in a shared category (S6).",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
                   "category_id": {
                     "description": "The category to move the task to, with its sub-tasks (T16). A sub-task moves only with\nits parent, or when it is taken out of it with `parent_id`.",
                     "format": "int64",
@@ -3056,6 +3969,14 @@ expression: spec
                 "schema": {
                   "description": "A task.",
                   "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "category_id": {
                       "description": "The category the task belongs to (C1).",
                       "format": "int64",
@@ -3374,6 +4295,212 @@ expression: spec
         }
       }
     },
+    "/api/v1/tasks/{id}/claim": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "open_sub_tasks": {
+                      "description": "How many of those are open. A task can be completed only when none are (K2).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "own_effort": {
+                      "description": "The task's own estimate in hours, as set on it: the same as `effort` for a task without\nsub-tasks.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+                    },
+                    "parent_id": {
+                      "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. Sub-tasks are ordered among the sub-tasks of their parent. `null` outside the\nordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4), or of its parent's sub-tasks;\n`null` for a closed task. A task with an open sub-task that has a deadline is in the\ndeadline section even without a deadline of its own."
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "sub_tasks": {
+                      "description": "How many sub-tasks the task has directly, open or closed. Check-ins and setting the\nremaining effort are only for tasks without any (T6).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5), including the time logged on\nthe task's sub-tasks.",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "time_spent",
+                    "sub_tasks",
+                    "open_sub_tasks",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{id}/complete": {
       "post": {
         "parameters": [
@@ -3406,6 +4533,14 @@ expression: spec
                 "schema": {
                   "description": "A task.",
                   "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "category_id": {
                       "description": "The category the task belongs to (C1).",
                       "format": "int64",
@@ -3699,6 +4834,14 @@ expression: spec
                 "schema": {
                   "description": "A task.",
                   "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "category_id": {
                       "description": "The category the task belongs to (C1).",
                       "format": "int64",
@@ -3908,6 +5051,14 @@ expression: spec
                 "schema": {
                   "description": "A task.",
                   "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "category_id": {
                       "description": "The category the task belongs to (C1).",
                       "format": "int64",
@@ -4223,7 +5374,82 @@ expression: spec
         }
       }
     },
+    "/api/v1/up-for-grabs": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "available",
+            "schema": {
+              "default": null,
+              "description": "Only tasks whose remaining effort fits in this many hours, such as `0.25` for \"I have 15\nminutes\". Unestimated tasks are left out.",
+              "format": "double",
+              "type": [
+                "number"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "schema": {
+              "default": null,
+              "description": "Only tasks in this category and its sub-categories.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "upcoming",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Whether to list the tasks whose start date is still to come as well, ranked among the\nothers (T8), as the table and Gantt chart show them (V1, V3).",
+              "type": "boolean"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Task"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/users": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Account"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
       "post": {
         "requestBody": {
           "content": {
@@ -4231,6 +5457,14 @@ expression: spec
               "schema": {
                 "description": "Request of `POST /api/v1/users`: the admin creates an account (S2).",
                 "properties": {
+                  "display_name": {
+                    "default": null,
+                    "description": "The name other users see; the username when not given.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "password": {
                     "description": "The initial password.",
                     "type": "string"
@@ -4265,6 +5499,10 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "display_name": {
+                      "description": "The name other users see, such as \"Anna\".",
+                      "type": "string"
+                    },
                     "id": {
                       "description": "ID of the user.",
                       "format": "int64",
@@ -4299,11 +5537,167 @@ expression: spec
                   "required": [
                     "id",
                     "username",
+                    "display_name",
                     "time_zone",
                     "is_admin",
                     "quick_wins",
                     "quick_win_limit",
                     "pacing_limits"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `PATCH /api/v1/users/{id}`: the admin makes a user an admin or not, or deactivates\nor reactivates their account. Fields left out stay as they are. There is always at least one\nactive admin.",
+                "properties": {
+                  "active": {
+                    "description": "Deactivates the account (`false`): the user can't log in, and their sessions and API tokens\nstop working until it is reactivated (`true`).",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "is_admin": {
+                    "description": "Makes the user an admin, or not.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "An account as the admin manages it (S2): `GET /api/v1/users`.",
+                  "properties": {
+                    "active": {
+                      "description": "Whether the user can log in; a deactivated account keeps its data.",
+                      "type": "boolean"
+                    },
+                    "display_name": {
+                      "description": "The name other users see.",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_admin": {
+                      "description": "Whether the user is an admin.",
+                      "type": "boolean"
+                    },
+                    "username": {
+                      "description": "The username, used to log in.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "display_name",
+                    "is_admin",
+                    "active"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/password-reset": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `POST /api/v1/users/{id}/password-reset`: a one-time link that lets the user set\na new password, within 7 days.",
+                  "properties": {
+                    "expires": {
+                      "description": "When it stops working.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "token": {
+                      "description": "The secret of the link `/reset-password/<token>` the admin sends to the user. It is shown\nonly once.",
+                      "type": "string"
+                    },
+                    "user_id": {
+                      "description": "The user whose password it resets.",
+                      "format": "int64",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "user_id",
+                    "expires",
+                    "token"
                   ],
                   "type": "object"
                 }

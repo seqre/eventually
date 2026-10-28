@@ -1327,9 +1327,12 @@ name = "eventually"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "blake3",
  "cot",
  "eventually-api",
  "eventually-core",
+ "getrandom 0.4.3",
+ "hex",
  "insta",
  "jiff",
  "schemars",

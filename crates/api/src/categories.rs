@@ -1,5 +1,6 @@
-//! Categories (C1–C3).
+//! Categories (C1–C3) and sharing them (S3–S5, S7).
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::Update;
@@ -12,11 +13,82 @@ pub struct Category {
     pub id: i64,
     /// The name, such as "University".
     pub name: String,
-    /// The category this one is nested in; `null` for a top-level category.
+    /// The category this one is nested in; `null` for a top-level category, and for a shared
+    /// category whose parent the reader can't see (S4).
     pub parent_id: Option<i64>,
     /// Whether this is the user's Inbox, which holds tasks created without a category (C2). The
     /// Inbox is always top-level and can't be deleted.
     pub is_inbox: bool,
+    /// The owner of the category (S5).
+    pub owner_id: i64,
+    /// Whether the category is shared, on its own or through a category it is in (S4).
+    pub shared: bool,
+    /// The reader's role in the category (S5).
+    pub role: Role,
+}
+
+/// A member's role in a shared category (S5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// Manages the members and the category itself, and works with its tasks.
+    Owner,
+    /// Works with the tasks: creates, edits, orders, assigns, claims, closes and deletes them.
+    Editor,
+}
+
+/// A member of a shared category (S4, S5), from `GET /api/v1/categories/{id}/members`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct Member {
+    /// ID of the user.
+    pub user_id: i64,
+    /// Their username.
+    pub username: String,
+    /// The name others see.
+    pub display_name: String,
+    /// Their role.
+    pub role: Role,
+    /// The category they were added to: this one, or a category it is in, whose whole subtree
+    /// they share (S4). The owner's is the top category they own of the shared ones.
+    pub shared_on: i64,
+    /// When they became a member.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
+    pub joined: Timestamp,
+}
+
+/// Request of `POST /api/v1/categories/{id}/members`: the owner shares the category, with its
+/// subtree, with another user (S4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct NewMember {
+    /// The username of the user to add.
+    pub username: String,
+    /// What happens to the open tasks already in the category and its subtree, when this first
+    /// member shares it: required then, ignored after (S6).
+    #[serde(default)]
+    pub existing_tasks: Option<ExistingTasks>,
+}
+
+/// Who the open tasks of a category are for once it is shared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ExistingTasks {
+    /// They stay assigned to the owner.
+    Owner,
+    /// They become unassigned, up for grabs (P11).
+    Unassigned,
+}
+
+/// Request of `POST /api/v1/categories/{id}/owner`: the owner hands the category over to another
+/// member and becomes an editor (S5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct Handover {
+    /// The member who becomes the owner.
+    pub user_id: i64,
 }
 
 /// Request of `POST /api/v1/categories`.

@@ -23,6 +23,8 @@ pub struct User {
     pub id: i64,
     /// The username, used to log in.
     pub username: String,
+    /// The name other users see, such as "Anna".
+    pub display_name: String,
     /// IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).
     pub time_zone: String,
     /// Whether the user is the server admin, who creates the other accounts (S2).
@@ -44,6 +46,9 @@ pub struct NewUser {
     pub username: String,
     /// The initial password.
     pub password: String,
+    /// The name other users see; the username when not given.
+    #[serde(default)]
+    pub display_name: Option<String>,
     /// IANA time zone of the user; `UTC` when not given.
     #[serde(default)]
     pub time_zone: Option<String>,
@@ -53,6 +58,9 @@ pub struct NewUser {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct UpdateProfile {
+    /// New name other users see.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
     /// New IANA time zone, such as `Europe/Warsaw`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
@@ -97,4 +105,148 @@ pub struct CreatedToken {
     /// The secret to send as `Authorization: Bearer <secret>`. It is shown only once: the server
     /// stores just its hash.
     pub secret: String,
+}
+
+/// An account as the admin manages it (S2): `GET /api/v1/users`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct Account {
+    /// ID of the user.
+    pub id: i64,
+    /// The username, used to log in.
+    pub username: String,
+    /// The name other users see.
+    pub display_name: String,
+    /// Whether the user is an admin.
+    pub is_admin: bool,
+    /// Whether the user can log in; a deactivated account keeps its data.
+    pub active: bool,
+}
+
+/// Request of `PATCH /api/v1/users/{id}`: the admin makes a user an admin or not, or deactivates
+/// or reactivates their account. Fields left out stay as they are. There is always at least one
+/// active admin.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct UpdateAccount {
+    /// Makes the user an admin, or not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_admin: Option<bool>,
+    /// Deactivates the account (`false`): the user can't log in, and their sessions and API tokens
+    /// stop working until it is reactivated (`true`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+}
+
+/// Request of `POST /api/v1/invitations`: the admin invites someone (S2).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct NewInvitation {
+    /// Who the invitation is for, such as "Anna", to tell invitations apart.
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// An invitation to set up an account (S2). It can be used once, within 7 days.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct Invitation {
+    /// ID of the invitation.
+    pub id: i64,
+    /// Who it is for, as the admin noted.
+    pub note: Option<String>,
+    /// When it was created.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
+    pub created: Timestamp,
+    /// When it stops working.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
+    pub expires: Timestamp,
+    /// Whether it is still waiting, was used or ran out.
+    pub state: LinkState,
+    /// The account set up with it, once used.
+    pub user_id: Option<i64>,
+}
+
+/// Whether a one-time link still works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum LinkState {
+    /// It can still be used.
+    Pending,
+    /// It was used.
+    Used,
+    /// It ran out unused.
+    Expired,
+}
+
+/// Response of `POST /api/v1/invitations`: the invitation and its secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct CreatedInvitation {
+    /// The new invitation.
+    pub invitation: Invitation,
+    /// The secret of the link `/join/<token>` the admin sends to the person. It is shown only
+    /// once: the server stores just its hash.
+    pub token: String,
+}
+
+/// Response of `GET /api/v1/join/{token}`: the invitation still works.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct InvitationCheck {
+    /// When it stops working.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
+    pub expires: Timestamp,
+}
+
+/// Request of `POST /api/v1/join/{token}`: sets up an account with an invitation, and logs in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct Join {
+    /// The username, used to log in.
+    pub username: String,
+    /// The name other users see; the username when not given.
+    #[serde(default)]
+    pub display_name: Option<String>,
+    /// The password.
+    pub password: String,
+    /// IANA time zone of the user; `UTC` when not given.
+    #[serde(default)]
+    pub time_zone: Option<String>,
+}
+
+/// Response of `POST /api/v1/users/{id}/password-reset`: a one-time link that lets the user set
+/// a new password, within 7 days.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct CreatedPasswordReset {
+    /// The user whose password it resets.
+    pub user_id: i64,
+    /// When it stops working.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
+    pub expires: Timestamp,
+    /// The secret of the link `/reset-password/<token>` the admin sends to the user. It is shown
+    /// only once.
+    pub token: String,
+}
+
+/// Response of `GET /api/v1/password-reset/{token}`: the link still works.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct PasswordResetCheck {
+    /// The username whose password it resets.
+    pub username: String,
+    /// When it stops working.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
+    pub expires: Timestamp,
+}
+
+/// Request of `POST /api/v1/password-reset/{token}`: sets a new password, logs out the user's
+/// other sessions, and logs in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct NewPassword {
+    /// The new password.
+    pub password: String,
 }

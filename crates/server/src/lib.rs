@@ -4,6 +4,7 @@ mod access;
 mod accounts;
 mod api;
 mod app;
+mod assignment;
 mod backup;
 pub mod config;
 pub mod events;

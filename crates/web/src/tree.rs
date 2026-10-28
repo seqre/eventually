@@ -64,6 +64,8 @@ pub(crate) fn path(categories: &[Category], id: i64) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use eventually_api::Role;
+
     use super::*;
 
     fn category(id: i64, name: &str, parent_id: Option<i64>) -> Category {
@@ -72,6 +74,9 @@ mod tests {
             name: name.to_owned(),
             parent_id,
             is_inbox: id == 1,
+            owner_id: 1,
+            shared: false,
+            role: Role::Owner,
         }
     }
 

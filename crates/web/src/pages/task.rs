@@ -119,6 +119,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
             deadline: fields.deadline.get_untracked(),
             start_date: fields.start_date(),
             effort: fields.estimate.get_untracked().map(effort::hours),
+            assignee_id: None,
         };
         let navigate = navigate.clone();
         spawn_local(async move {
@@ -328,6 +329,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
                     .then(|| estimate.and(left.get_untracked()))
                     .flatten()
                     .map(effort::hours),
+                assignee_id: Update::Keep,
             };
             let back = back.clone();
             spawn_local(async move {

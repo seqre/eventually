@@ -11,6 +11,8 @@ pub(crate) enum ApiError {
     WrongCredentials,
     #[error("only the admin can do this")]
     AdminOnly,
+    #[error("only the category's owner can do this")]
+    OwnerOnly,
     #[error("{0} not found")]
     NotFound(&'static str),
     #[error("{0}")]
@@ -31,7 +33,7 @@ impl ApiError {
     fn status(&self) -> StatusCode {
         match self {
             Self::Unauthenticated | Self::WrongCredentials => StatusCode::UNAUTHORIZED,
-            Self::AdminOnly => StatusCode::FORBIDDEN,
+            Self::AdminOnly | Self::OwnerOnly => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Invalid(_) => StatusCode::BAD_REQUEST,
             Self::Conflict(_) => StatusCode::CONFLICT,

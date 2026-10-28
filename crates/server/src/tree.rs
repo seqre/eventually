@@ -263,6 +263,7 @@ impl Tree {
             id,
             title: task.title.clone(),
             category_id: foreign_key_id(&task.category),
+            assignee_id: task.assignee.as_ref().map(foreign_key_id),
             parent_id,
             deadline: deadline.map(deadline_view),
             due: deadline.map(Deadline::due),

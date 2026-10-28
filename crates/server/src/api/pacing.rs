@@ -13,6 +13,7 @@ use eventually_core::effort::{hours_from_minutes, minutes_from_hours};
 use eventually_core::margin::{Margin, Range};
 use eventually_core::pacing::{self, Planned, Stretch};
 
+use super::lists::Whose;
 use super::{ClockState, categories, user_id};
 use crate::access;
 use crate::accounts;
@@ -25,7 +26,9 @@ use crate::tree::Tree;
 use crate::viewer::{self, MarginSettings, Viewer};
 
 /// Returns how all of the user's open tasks with a deadline are paced together, with their
-/// effective deadlines, and the nudges for what needs attention (F4, F5).
+/// effective deadlines, and the nudges for what needs attention (F4, F5). The user's tasks are
+/// those of `Whose::Mine`; the unassigned tasks of their shared categories are not part of their
+/// load, but warn them too until someone claims them (F7).
 pub(super) async fn summary(
     auth: Auth,
     db: Database,
@@ -33,7 +36,7 @@ pub(super) async fn summary(
 ) -> cot::Result<Json<api::PacingSummary>> {
     let user_id = user_id(&auth)?;
     let viewer = Viewer::load(&db, user_id, clock.as_ref()).await?;
-    let categories = categories::owned(&db, user_id).await?;
+    let (sharing, categories) = categories::visible(&db, user_id).await?;
     let ids: Vec<i64> = categories
         .iter()
         .map(|category| category.id.expect("stored categories have an ID"))
@@ -44,7 +47,10 @@ pub(super) async fn summary(
     let mut planned = Vec::new();
     let mut unestimated = 0;
     for tree in &trees {
-        for id in tree.ids().filter(|&id| tree.is_open(id)) {
+        let mine = tree
+            .ids()
+            .filter(|&id| tree.is_open(id) && Whose::Mine.holds(&sharing, user_id, tree, id));
+        for id in mine {
             let Some(effective) = viewer.effective_due_of(tree, id) else {
                 continue;
             };
@@ -65,11 +71,18 @@ pub(super) async fn summary(
     let today = viewer.today();
     let tightest = pacing::tightest(&due, today, viewer.free_time(), viewer.limits());
 
-    // every open task, started or not, in the order of Next up
-    let arranged = ranking::arrange(
+    // every open task of the user's or up for grabs, started or not, in the order of Next up
+    let order = ranking::tree_order(&categories);
+    let warned = ranking::arrange(
         &trees,
-        Tree::is_open,
-        &ranking::tree_order(&categories),
+        |tree, id| tree.is_open(id) && Whose::MineOrUnclaimed.holds(&sharing, user_id, tree, id),
+        &order,
+        &viewer,
+    );
+    let mine = ranking::arrange(
+        &trees,
+        |tree, id| tree.is_open(id) && Whose::Mine.holds(&sharing, user_id, tree, id),
+        &order,
         &viewer,
     );
     let mut warnings: Vec<api::PacingWarning> = tightest
@@ -83,7 +96,7 @@ pub(super) async fn summary(
         .collect();
     let mut over = Vec::new();
     let mut tight = Vec::new();
-    for task in outermost(&arranged.deadline, |pacing| {
+    for task in outermost(&warned.deadline, |pacing| {
         matches!(
             pacing.status,
             Some(api::PacingStatus::Tight | api::PacingStatus::Over)
@@ -104,7 +117,7 @@ pub(super) async fn summary(
     warnings.extend(over);
     warnings.extend(tight);
     warnings.extend(
-        outermost(&arranged.deadline, |pacing| pacing.stalled)
+        outermost(&warned.deadline, |pacing| pacing.stalled)
             .into_iter()
             .map(|task| api::PacingWarning::Stalled {
                 task_id: task.id,
@@ -113,7 +126,7 @@ pub(super) async fn summary(
             }),
     );
 
-    let days = plan(planned, &arranged.deadline, &viewer);
+    let days = plan(planned, &mine.deadline, &viewer);
     Ok(Json(api::PacingSummary {
         tightest: tightest.map(|stretch| stretch_view(&stretch)),
         unestimated,

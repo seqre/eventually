@@ -1,11 +1,10 @@
 //! Tasks: creating, editing, moving, closing and deleting them, with their effort, deadlines and
 //! start dates (T1–T5, T8, T9, T16, K1, K4, K6), their sub-tasks (T6, T7, K2, K3), their place in
-//! the category's order (C4, O1, O2, O4), and quick-add (A5).
+//! the category's order (C4, O1, O2, O4), who they are assigned to (S6, P11), and quick-add (A5).
 
 use std::collections::HashSet;
 
 use cot::auth::Auth;
-use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, LimitedString, Model, query};
 use cot::json::Json;
 use cot::request::extractors::{Path, State, UrlQuery};
@@ -20,9 +19,10 @@ use jiff::civil::Date;
 
 use super::responses::{Created, NoContent};
 use super::{ClockState, categories, user_id};
-use crate::access::{self, foreign_key_id};
+use crate::access::{self, Sharing, foreign_key_id};
 use crate::accounts;
 use crate::api::error::ApiError;
+use crate::assignment;
 use crate::events::{self, Change};
 use crate::models::{Category, Task};
 use crate::ranking;
@@ -102,7 +102,7 @@ pub(super) async fn list(
     access::category(&db, user_id, category_id).await?;
     let viewer = Viewer::load(&db, user_id, clock.as_ref()).await?;
     let today = viewer.today();
-    let categories = categories::owned(&db, user_id).await?;
+    let (_, categories) = categories::visible(&db, user_id).await?;
     let ids = if query.subtree {
         categories::subtree(&categories, category_id)
     } else {
@@ -160,7 +160,7 @@ pub(super) async fn get(
 }
 
 /// Creates a task, in the Inbox unless a category is given (C2), or as a sub-task of an open task
-/// in its category (T7).
+/// in its category (T7). In a shared category it is unassigned unless a member is given (S6).
 pub(super) async fn create(
     auth: Auth,
     db: Database,
@@ -188,6 +188,12 @@ pub(super) async fn create(
         ),
         (None, None) => (categories::inbox(&mut transaction, user_id).await?, None),
     };
+    let sharing = Sharing::around(&mut transaction, &category).await?;
+    let assignee = assignment::checked(
+        &sharing,
+        category.id.expect("stored categories have an ID"),
+        request.assignee_id,
+    )?;
     let mut task = Task {
         id: Auto::auto(),
         category: ForeignKey::from(&category),
@@ -200,7 +206,7 @@ pub(super) async fn create(
         remaining_effort: None,
         position: None,
         unranked_since: None,
-        assignee: Some(ForeignKey::<DatabaseUser>::PrimaryKey(Auto::fixed(user_id))),
+        assignee: assignment::user_key(assignee),
         created: now,
         completed: None,
         rejected: None,
@@ -237,8 +243,10 @@ fn check_parent(parent: &Task, category_id: Option<i64>) -> Result<(), ApiError>
     Ok(())
 }
 
-/// Edits a task, makes it a sub-task of another or a top-level task, or moves it to another
-/// category with its sub-tasks (T7, T16).
+/// Edits a task, assigns it (S6), makes it a sub-task of another or a top-level task, or moves it
+/// to another category with its sub-tasks (T7, T16). A task moved keeps its assignee if they are
+/// a member of the new category, and is unassigned otherwise; in a private category it is the
+/// owner's.
 pub(super) async fn update(
     auth: Auth,
     db: Database,
@@ -297,9 +305,16 @@ pub(super) async fn update(
         moved || reparented,
         now,
     );
+    assign(&mut transaction, &mut task, &request.assignee_id).await?;
     task.update(&mut transaction).await?;
     if moved {
         move_sub_tasks(&mut transaction, user_id, now, &tree, &task).await?;
+        let category_id = foreign_key_id(&task.category);
+        assignment::settle(&mut transaction, user_id, now, &[category_id]).await?;
+        task = query!(Task, $id == task_id)
+            .get(&mut transaction)
+            .await?
+            .expect("the task was just stored");
     }
 
     let after = load_view(&mut transaction, &task).await?;
@@ -317,6 +332,36 @@ pub(super) async fn update(
     transaction.commit().await?;
 
     Ok(Json(after))
+}
+
+/// Assigns the task as the request asks (S6), checking that the assignee can be assigned the
+/// tasks of the category the task is going to be in. When the task moves and the request doesn't
+/// say, the assignee is settled after the move instead (`assignment::settle`).
+async fn assign<DB: DatabaseBackend>(
+    mut db: DB,
+    task: &mut Task,
+    request: &api::Update<i64>,
+) -> cot::Result<()> {
+    let wanted = match request {
+        api::Update::Keep => return Ok(()),
+        api::Update::Clear => None,
+        api::Update::Set(user_id) => Some(*user_id),
+    };
+    let category_id = foreign_key_id(&task.category);
+    let category = query!(Category, $id == category_id)
+        .get(&mut db)
+        .await?
+        .expect("the task's category exists");
+    let sharing = Sharing::around(&mut db, &category).await?;
+    if wanted.is_none() && !sharing.is_shared(category_id) {
+        return Err(ApiError::conflict(
+            "a task in a private category is its owner's; it can be unassigned only in a shared \
+             category",
+        )
+        .into());
+    }
+    task.assignee = assignment::user_key(assignment::checked(&sharing, category_id, wanted)?);
+    Ok(())
 }
 
 /// Sets the parent the request asks for on the task (T7), and returns the category the task is
@@ -408,6 +453,49 @@ pub(super) async fn reject(
     .await
 }
 
+/// Claims an open, unassigned task of a shared category: assigns it to the user (P11).
+pub(super) async fn claim(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Path(task_id): Path<i64>,
+) -> cot::Result<Json<api::Task>> {
+    let user_id = user_id(&auth)?;
+    let now = clock.now();
+    let mut transaction = db.begin().await?;
+    let (mut task, category) = access::task(&mut transaction, user_id, task_id).await?;
+    if !tree::is_open(&task) {
+        return Err(ApiError::conflict("the task is closed").into());
+    }
+    let sharing = Sharing::around(&mut transaction, &category).await?;
+    let category_id = foreign_key_id(&task.category);
+    if !sharing.is_shared(category_id) {
+        return Err(ApiError::conflict("only tasks of shared categories can be claimed").into());
+    }
+    match assignment::of(&task) {
+        Some(assignee) if assignee == user_id => {}
+        Some(_) => {
+            return Err(ApiError::conflict("the task is already assigned to someone else").into());
+        }
+        None => {
+            let before = load_view(&mut transaction, &task).await?;
+            task.assignee = assignment::user_key(Some(user_id));
+            task.update(&mut transaction).await?;
+            let after = load_view(&mut transaction, &task).await?;
+            events::record(
+                &mut transaction,
+                Some(user_id),
+                now,
+                Change::updated("task.claimed", "task", task_id, &before, &after),
+            )
+            .await?;
+        }
+    }
+    let view = personal_view(&mut transaction, user_id, clock.as_ref(), &task).await?;
+    transaction.commit().await?;
+    Ok(Json(view))
+}
+
 /// Deletes a task (K6). A task with sub-tasks can be deleted only together with them.
 pub(super) async fn delete(
     auth: Auth,
@@ -469,13 +557,14 @@ pub(super) async fn parse(
         parent_id: None,
         start_date: parsed.start,
         effort: parsed.effort.map(hours_from_minutes),
+        assignee_id: None,
     }))
 }
 
 /// Finds the category a quick-add tag such as `university/course-x` refers to: the last segment
 /// names the category, and the ones before it name its parents, nearest last.
 async fn tagged_category(db: &Database, user_id: i64, path: &[String]) -> cot::Result<i64> {
-    let categories = categories::owned(db, user_id).await?;
+    let (_, categories) = categories::visible(db, user_id).await?;
     let matches: Vec<&Category> = categories
         .iter()
         .filter(|category| {
@@ -646,7 +735,8 @@ pub(super) async fn move_task<DB: DatabaseBackend>(
         now,
         Change::updated("task.moved", "task", id, &before, &after),
     )
-    .await
+    .await?;
+    assignment::settle(&mut db, user_id, now, &[target.id.expect("stored")]).await
 }
 
 /// Moves the sub-tasks of `task`, at any depth, into the category it was just moved to, and
