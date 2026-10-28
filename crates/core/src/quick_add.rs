@@ -3,6 +3,7 @@
 //! Words that mean something are taken out of the line, and the rest is the title:
 //!
 //! - `#name` picks the category, and `#parent/name` a category inside another one
+//! - `@name` assigns the task to the member with that username, and `@me` to yourself
 //! - `~2h`, `~30min` or `~1h30m` is the effort
 //! - `today`, `tomorrow`, `on <day>`, `this week`, `next week`, `this month`, `next month` and
 //!   `next 3 days` are soft deadlines
@@ -30,6 +31,8 @@ pub struct QuickAdd {
     pub title: String,
     /// The category tag split at `/`: the category's name last, preceded by its parents' names.
     pub category: Option<Vec<String>>,
+    /// The username after `@`: who the task is assigned to.
+    pub assignee: Option<String>,
     /// The effort in minutes.
     pub effort: Option<i64>,
     /// The deadline.
@@ -43,6 +46,8 @@ pub struct QuickAdd {
 pub enum Part {
     /// `#category`
     Category,
+    /// `@assignee`
+    Assignee,
     /// `~effort`
     Effort,
     /// A deadline.
@@ -55,6 +60,7 @@ impl std::fmt::Display for Part {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Category => "category",
+            Self::Assignee => "assignee",
             Self::Effort => "effort",
             Self::Deadline => "deadline",
             Self::Start => "start date",
@@ -89,6 +95,7 @@ pub fn parse(text: &str, today: Date) -> Result<QuickAdd, QuickAddError> {
     let mut input = text;
     let mut title = Vec::new();
     let mut category = None;
+    let mut assignee = None;
     let mut effort = None;
     let mut deadline = None;
     let mut start = None;
@@ -102,6 +109,7 @@ pub fn parse(text: &str, today: Date) -> Result<QuickAdd, QuickAddError> {
         match item {
             Item::Word(word) => title.push(word),
             Item::Category(tag) => set_once(&mut category, Part::Category, category_path(tag)?)?,
+            Item::Assignee(name) => set_once(&mut assignee, Part::Assignee, name.to_owned())?,
             Item::Effort(raw) => set_once(&mut effort, Part::Effort, effort_minutes(raw)?)?,
             Item::Deadline(value) => set_once(&mut deadline, Part::Deadline, value)?,
             Item::Start(date) => set_once(&mut start, Part::Start, date)?,
@@ -114,6 +122,7 @@ pub fn parse(text: &str, today: Date) -> Result<QuickAdd, QuickAddError> {
     Ok(QuickAdd {
         title: title.join(" "),
         category,
+        assignee,
         effort,
         deadline,
         start,
@@ -171,6 +180,7 @@ fn effort_minutes(raw: &str) -> Result<i64, QuickAddError> {
 enum Item<'i> {
     Word(&'i str),
     Category(&'i str),
+    Assignee(&'i str),
     Effort(&'i str),
     Deadline(Deadline),
     Start(Date),
@@ -195,6 +205,7 @@ fn item<'i>(today: Date) -> impl Parser<&'i str, Item<'i>, ContextError> {
         window(today).map(|(window, start)| Item::Deadline(Deadline::Soft { window, start })),
         relative_day(today).map(move |date| Item::Deadline(soft_day(date))),
         preceded('#', word).map(Item::Category),
+        preceded('@', word).map(Item::Assignee),
         preceded('~', word).map(Item::Effort),
         word.map(Item::Word),
     ))
@@ -303,6 +314,7 @@ mod tests {
             QuickAdd {
                 title: "read chapter 3".to_owned(),
                 category: Some(vec!["course-x".to_owned()]),
+                assignee: None,
                 effort: Some(120),
                 deadline: None,
                 start: None,
@@ -358,6 +370,23 @@ mod tests {
         );
         // a lone `#` is just a word
         assert_eq!(quick_add("issue # 4").title, "issue # 4");
+    }
+
+    #[test]
+    fn assignees() {
+        let parsed = quick_add("mow the lawn @Ben #house");
+        assert_eq!(parsed.title, "mow the lawn");
+        assert_eq!(parsed.assignee.as_deref(), Some("Ben"));
+        assert_eq!(
+            parse("x @ben @anna", TODAY),
+            Err(QuickAddError::Repeated(Part::Assignee))
+        );
+        // a lone `@` and an `@` inside a word are just words
+        assert_eq!(quick_add("meet @ 5").title, "meet @ 5");
+        assert_eq!(
+            quick_add("write to ben@example.com").title,
+            "write to ben@example.com"
+        );
     }
 
     #[test]

@@ -107,6 +107,19 @@ pub struct CreatedToken {
     pub secret: String,
 }
 
+/// Someone the user shares a category with, or the user themselves: `GET /api/v1/people`, for
+/// showing who tasks are assigned to (S6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct Person {
+    /// ID of the user.
+    pub id: i64,
+    /// Their username, as `@username` in quick-add.
+    pub username: String,
+    /// The name others see.
+    pub display_name: String,
+}
+
 /// An account as the admin manages it (S2): `GET /api/v1/users`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

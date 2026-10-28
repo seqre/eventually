@@ -62,6 +62,7 @@ impl App for ApiApp {
             Route::with_api_handler("/v1/whenever", api_get(lists::whenever)),
             Route::with_api_handler("/v1/quick-wins", api_get(lists::quick_wins)),
             Route::with_api_handler("/v1/up-for-grabs", api_get(lists::up_for_grabs)),
+            Route::with_api_handler("/v1/people", api_get(members::people)),
             Route::with_api_handler(
                 "/v1/tokens",
                 api_get(session::tokens).post(session::create_token),

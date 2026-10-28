@@ -637,6 +637,30 @@ expression: spec
           }
         ]
       },
+      "Person": {
+        "description": "Someone the user shares a category with, or the user themselves: `GET /api/v1/people`, for\nshowing who tasks are assigned to (S6).",
+        "properties": {
+          "display_name": {
+            "description": "The name others see.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID of the user.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "description": "Their username, as `@username` in quick-add.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name"
+        ],
+        "type": "object"
+      },
       "PlannedTask": {
         "description": "The hours of a task that fall on a day.",
         "properties": {
@@ -2990,6 +3014,25 @@ expression: spec
         }
       }
     },
+    "/api/v1/people": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Person"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/quick-wins": {
       "get": {
         "parameters": [
@@ -3541,7 +3584,7 @@ expression: spec
                     ]
                   },
                   "text": {
-                    "description": "The text, such as `read chapter 3 #course-x ~2h next week`.",
+                    "description": "The text, such as `read chapter 3 #course-x ~2h next week` or `mow @ben #house`.",
                     "type": "string"
                   }
                 },

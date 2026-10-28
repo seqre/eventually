@@ -337,7 +337,7 @@ pub struct NewCheckIn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct QuickAdd {
-    /// The text, such as `read chapter 3 #course-x ~2h next week`.
+    /// The text, such as `read chapter 3 #course-x ~2h next week` or `mow @ben #house`.
     pub text: String,
     /// The category to use when the text has no `#category`; the Inbox when left out.
     #[serde(default)]

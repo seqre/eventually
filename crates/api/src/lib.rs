@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 pub use crate::accounts::{
     Account, CreatedInvitation, CreatedPasswordReset, CreatedToken, Invitation, InvitationCheck,
     Join, LinkState, LoginRequest, NewInvitation, NewPassword, NewToken, NewUser,
-    PasswordResetCheck, Token, UpdateAccount, UpdateProfile, User,
+    PasswordResetCheck, Person, Token, UpdateAccount, UpdateProfile, User,
 };
 pub use crate::categories::{
     Category, DeleteCategoryQuery, ExistingTasks, Handover, Member, NewCategory, NewMember, Role,

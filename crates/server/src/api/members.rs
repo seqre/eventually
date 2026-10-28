@@ -33,6 +33,36 @@ pub(super) async fn list(
     Ok(Json(members(&db, &sharing, category_id).await?))
 }
 
+/// Lists the user and everyone they share a category with, as owner or member, for showing who
+/// tasks are assigned to (S6).
+pub(super) async fn people(auth: Auth, db: Database) -> cot::Result<Json<Vec<api::Person>>> {
+    let user_id = user_id(&auth)?;
+    let sharing = Sharing::of_user(&db, user_id).await?;
+    let mut ids = vec![user_id];
+    for category in sharing.visible(user_id) {
+        let id = category.id.expect("stored categories have an ID");
+        ids.extend(sharing.owner(id));
+        ids.extend(
+            sharing
+                .members(id)
+                .iter()
+                .map(|membership| foreign_key_id(&membership.user)),
+        );
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    let mut people = Vec::with_capacity(ids.len());
+    for id in ids {
+        let (user, profile) = accounts::get(&db, id).await?;
+        people.push(api::Person {
+            id,
+            username: user.username().to_owned(),
+            display_name: accounts::display_name(&user, &profile),
+        });
+    }
+    Ok(Json(people))
+}
+
 async fn members<DB: DatabaseBackend>(
     mut db: DB,
     sharing: &Sharing,

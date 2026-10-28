@@ -549,6 +549,10 @@ pub(super) async fn parse(
     if let (Some(start), Some(deadline)) = (parsed.start, parsed.deadline) {
         check_start(start, deadline.due())?;
     }
+    let assignee_id = match &parsed.assignee {
+        Some(name) => Some(tagged_assignee(&db, user_id, category_id, name).await?),
+        None => None,
+    };
 
     Ok(Json(api::NewTask {
         title: parsed.title,
@@ -557,8 +561,48 @@ pub(super) async fn parse(
         parent_id: None,
         start_date: parsed.start,
         effort: parsed.effort.map(hours_from_minutes),
-        assignee_id: None,
+        assignee_id,
     }))
+}
+
+/// Finds who a quick-add `@name` refers to: `@me` is the user, and any other name the username,
+/// regardless of case, of the owner or a member of the category the task goes to (S6).
+async fn tagged_assignee(
+    db: &Database,
+    user_id: i64,
+    category_id: Option<i64>,
+    name: &str,
+) -> cot::Result<i64> {
+    let category = match category_id {
+        Some(category_id) => access::category(db, user_id, category_id).await?,
+        None => categories::inbox(db, user_id).await?,
+    };
+    if name.eq_ignore_ascii_case("me") {
+        return Ok(user_id);
+    }
+    let id = category.id.expect("stored categories have an ID");
+    let sharing = Sharing::around(db, &category).await?;
+    let candidates = sharing.owner(id).into_iter().chain(
+        sharing
+            .members(id)
+            .into_iter()
+            .map(|membership| foreign_key_id(&membership.user)),
+    );
+    for candidate in candidates {
+        let (user, _) = accounts::get(db, candidate).await?;
+        if user.username().to_lowercase() == name.to_lowercase() {
+            return Ok(candidate);
+        }
+    }
+    let message = if sharing.is_shared(id) {
+        format!("@{name} isn't a member of {}", category.name)
+    } else {
+        format!(
+            "{} isn't shared, so its tasks are its owner's; share it to assign @{name}",
+            category.name
+        )
+    };
+    Err(ApiError::invalid(message).into())
 }
 
 /// Finds the category a quick-add tag such as `university/course-x` refers to: the last segment

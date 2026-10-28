@@ -624,3 +624,56 @@ async fn shared_deadlines_count_calendar_days_and_warn_everyone() {
     let summary = get(&mut server, &mut ben, "/api/v1/me/pacing").await;
     assert_eq!(summary["tightest"]["status"], "over");
 }
+
+#[cot::test]
+async fn quick_add_assigns_with_at_name() {
+    let mut server = TestServer::new(NOW).await;
+    let mut anna = server.user("anna").await;
+    let mut ben = server.user("ben").await;
+    server.user("carol").await;
+    let house = category(&mut server, &mut anna, json!({ "name": "House" })).await;
+    let (status, _) = share(&mut server, &mut anna, &house, "ben", None).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let ben_id = get(&mut server, &mut ben, "/api/v1/me").await["id"].clone();
+
+    let parsed = send(
+        &mut server,
+        &mut anna,
+        "POST",
+        "/api/v1/tasks/parse",
+        Some(json!({ "text": "mow the lawn @Ben #house" })),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(parsed["title"], "mow the lawn");
+    assert_eq!(parsed["assignee_id"], ben_id);
+    assert_eq!(parsed["category_id"], house["id"]);
+    let parsed = send(
+        &mut server,
+        &mut ben,
+        "POST",
+        "/api/v1/tasks/parse",
+        Some(json!({ "text": "rake @me", "category_id": house["id"] })),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(parsed["assignee_id"], ben_id);
+
+    // carol isn't a member, and the Inbox is anna's alone
+    for text in ["x @carol #house", "x @ben"] {
+        let (status, problem) = anna
+            .post(&mut server, "/api/v1/tasks/parse", json!({ "text": text }))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{text}: {problem}");
+    }
+
+    // everyone anna shares with, for showing who tasks are assigned to
+    let people = get(&mut server, &mut anna, "/api/v1/people").await;
+    let usernames: Vec<&str> = people
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|person| person["username"].as_str().unwrap())
+        .collect();
+    assert_eq!(usernames, ["anna", "ben"]);
+}
