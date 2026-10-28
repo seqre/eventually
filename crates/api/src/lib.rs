@@ -6,6 +6,7 @@
 mod accounts;
 mod categories;
 mod problem;
+mod ranking;
 mod tasks;
 mod update;
 
@@ -19,6 +20,9 @@ pub use crate::categories::{
     Category, DeleteCategoryQuery, NewCategory, TaskDisposal, UpdateCategory,
 };
 pub use crate::problem::Problem;
+pub use crate::ranking::{
+    FreeTime, FreeTimeOverride, RankedListQuery, RankingWeights, Urgency, Week, Why,
+};
 pub use crate::tasks::{
     CheckIn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow, Task,
     TaskListQuery, TaskState, TaskStateFilter, UpdateTask,

@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::Update;
+use crate::{Update, Why};
 
 /// A task.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -44,6 +44,8 @@ pub struct Task {
     /// tasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,
     /// so the ranks in a list can skip a number (T8).
     pub rank: Option<u32>,
+    /// Why the task is where it is in the list it came in (P6); `null` outside lists.
+    pub why: Option<Why>,
     /// When the task was created.
     #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
     pub created: Timestamp,
@@ -110,7 +112,7 @@ pub enum TaskState {
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Section {
-    /// Tasks with a deadline, sorted by the day that counts as the deadline.
+    /// Tasks with a deadline, ranked by deadline pressure for the user reading the list (P3).
     Deadline,
     /// Tasks without a deadline, in their manual order with ties (O1).
     Ordered,
@@ -210,6 +212,10 @@ pub struct TaskListQuery {
     /// Which tasks to list; open ones when left out (K4).
     #[serde(default)]
     pub state: Option<TaskStateFilter>,
+    /// Whether to list the tasks of the category's sub-categories too, merged into the same
+    /// sections (C5).
+    #[serde(default)]
+    pub subtree: bool,
 }
 
 /// Which tasks a list includes.

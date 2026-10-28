@@ -22,7 +22,7 @@ use crate::accounts;
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
 use crate::models::{Category, CheckIn, Task};
-use crate::queries;
+use crate::ranking::{self, Ranker};
 
 /// The API representation of a task, with its time spent in minutes and its category's order.
 pub(crate) fn view(task: &Task, time_spent: i64, order: &Order) -> api::Task {
@@ -54,6 +54,7 @@ pub(crate) fn view(task: &Task, time_spent: i64, order: &Order) -> api::Task {
         state,
         section,
         rank,
+        why: None,
         created: task.created,
         closed: task.completed.or(task.rejected),
     }
@@ -78,7 +79,7 @@ pub(crate) async fn order<DB: DatabaseBackend>(db: DB, task: &Task) -> cot::Resu
 }
 
 /// The order of these tasks: the keys of the open ones without a deadline that have been placed.
-fn order_of(tasks: &[Task]) -> Order {
+pub(crate) fn order_of(tasks: &[Task]) -> Order {
     Order::new(
         tasks
             .iter()
@@ -112,10 +113,12 @@ pub(crate) fn set_effort(task: &mut Task, effort: Effort) {
     task.remaining_effort = effort.remaining();
 }
 
-/// Lists the tasks of a category: the open ones whose start date has come, unless asked
-/// otherwise (T8, K4). Open tasks come in the list's sections (C4): those with a deadline by the
-/// day that counts as it, then the ordered ones by rank, then Unranked ones, longest waiting
-/// first. Closed tasks follow in the order they were created.
+/// Lists the tasks of a category, or of its whole subtree (C5): the open ones whose start date
+/// has come, unless asked otherwise (T8, K4). Open tasks come in the list's sections (C4): those
+/// with a deadline ranked by deadline pressure for the reader (P3), then the ones without, in
+/// their category's order and Unranked last, merged across sub-categories as in Whenever (P8).
+/// Closed tasks follow in the order they were created. Every open task says why it is where it
+/// is (P6).
 pub(super) async fn list(
     auth: Auth,
     db: Database,
@@ -127,20 +130,16 @@ pub(super) async fn list(
     let category = access::category(&db, user_id, category_id).await?;
     let (_, profile) = accounts::get(&db, user_id).await?;
     let today = accounts::today(&profile, clock.as_ref());
-    let time_spent = queries::time_spent_in_category(&db, category_id).await?;
+    let categories = categories::owned(&db, user_id).await?;
+    let ids = if query.subtree {
+        categories::subtree(&categories, category_id)
+    } else {
+        vec![category_id]
+    };
 
-    let key = ForeignKey::from(&category);
-    let tasks = query!(Task, $category == key).all(&db).await?;
-    let order = order_of(&tasks);
-    let mut tasks: Vec<(&Task, api::Task)> = tasks
-        .iter()
-        .map(|task| {
-            let id = task.id.expect("stored tasks have an ID");
-            (
-                task,
-                view(task, time_spent.get(&id).copied().unwrap_or(0), &order),
-            )
-        })
+    let rows = ranking::rows(&db, &ids)
+        .await?
+        .into_iter()
         .filter(|(_, task)| {
             let open = task.state == api::TaskState::Open;
             let started = task.start_date.is_none_or(|start| start <= today);
@@ -152,29 +151,10 @@ pub(super) async fn list(
             }
         })
         .collect();
-    tasks.sort_by_key(|(task, view)| list_position(task, view));
-    Ok(Json(tasks.into_iter().map(|(_, view)| view).collect()))
-}
-
-/// Where a task goes in a category's list, before its ID breaks ties.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum ListPosition {
-    Deadline(Date),
-    Ordered(u32),
-    Unranked(Timestamp),
-    Closed,
-}
-
-fn list_position(task: &Task, view: &api::Task) -> (ListPosition, i64) {
-    let position = match (view.section, view.due, view.rank) {
-        (Some(api::Section::Deadline), Some(due), _) => ListPosition::Deadline(due),
-        (Some(api::Section::Ordered), _, Some(rank)) => ListPosition::Ordered(rank),
-        (Some(api::Section::Unranked), ..) => {
-            ListPosition::Unranked(task.unranked_since.unwrap_or(task.created))
-        }
-        _ => ListPosition::Closed,
-    };
-    (position, view.id)
+    // a private category ranks by its owner's free time (P3)
+    let ranker = Ranker::load(&db, today, foreign_key_id(&category.owner)).await?;
+    let tree = ranking::tree_order(&categories);
+    Ok(Json(ranking::arrange(rows, &tree, &ranker).into_list()))
 }
 
 /// Returns a task, open or closed.
@@ -671,7 +651,7 @@ fn estimate(hours: f64) -> Result<i64, ApiError> {
 }
 
 /// The task's deadline (T9).
-fn deadline(task: &Task) -> Option<Deadline> {
+pub(crate) fn deadline(task: &Task) -> Option<Deadline> {
     let due = task.deadline?;
     let window = task
         .deadline_window

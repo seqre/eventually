@@ -14,7 +14,7 @@ pub struct LoginRequest {
 }
 
 /// A user account, as its owner and the admin see it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct User {
     /// ID of the user.
@@ -25,6 +25,11 @@ pub struct User {
     pub time_zone: String,
     /// Whether the user is the server admin, who creates the other accounts (S2).
     pub is_admin: bool,
+    /// Whether the user has turned on the Quick wins list (P12).
+    pub quick_wins: bool,
+    /// The longest original estimate a quick win can have, in hours; 0.5 unless the user
+    /// changed it (P12).
+    pub quick_win_limit: f64,
 }
 
 /// Request of `POST /api/v1/users`: the admin creates an account (S2).
@@ -41,12 +46,18 @@ pub struct NewUser {
 }
 
 /// Request of `PATCH /api/v1/me`: changes the user's own settings. Fields left out stay as they are.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct UpdateProfile {
     /// New IANA time zone, such as `Europe/Warsaw`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
+    /// Turns the Quick wins list on or off (P12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_wins: Option<bool>,
+    /// New limit for quick wins, in hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_win_limit: Option<f64>,
 }
 
 /// Request of `POST /api/v1/tokens`: creates a personal API token.

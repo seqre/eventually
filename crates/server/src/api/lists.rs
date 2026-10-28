@@ -1,0 +1,187 @@
+//! The lists across categories (P7–P9, P12, P13): Next up, Whenever and Quick wins, and the
+//! ranking weights they use (P4, P5).
+
+use cot::auth::Auth;
+use cot::db::{Auto, Database, Model};
+use cot::json::Json;
+use cot::request::extractors::{State, UrlQuery};
+use eventually_api as api;
+use eventually_core::Clock;
+use eventually_core::effort::minutes_from_hours;
+use eventually_core::ranking::Weights;
+
+use super::{ClockState, categories, user_id};
+use crate::access;
+use crate::accounts;
+use crate::api::error::ApiError;
+use crate::api::tasks;
+use crate::events::{self, Change};
+use crate::models::{Profile, RankingWeights};
+use crate::ranking::{self, Arranged, Ranker};
+
+/// Returns the ranking weights of the server.
+pub(super) async fn weights(auth: Auth, db: Database) -> cot::Result<Json<api::RankingWeights>> {
+    user_id(&auth)?;
+    Ok(Json(weights_view(ranking::weights(&db).await?)))
+}
+
+/// Sets the ranking weights of the server. Only the admin can do this (P5, S2).
+pub(super) async fn set_weights(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Json(request): Json<api::RankingWeights>,
+) -> cot::Result<Json<api::RankingWeights>> {
+    let id = user_id(&auth)?;
+    let (_, profile) = accounts::get(&db, id).await?;
+    if !profile.is_admin {
+        return Err(ApiError::AdminOnly.into());
+    }
+    let weights = [
+        request.deadline_pressure,
+        request.hard_deadline,
+        request.unblocking,
+    ];
+    if !weights
+        .iter()
+        .all(|weight| weight.is_finite() && *weight >= 0.0)
+    {
+        return Err(ApiError::invalid("ranking weights are numbers of 0 or more").into());
+    }
+
+    let mut transaction = db.begin().await?;
+    let before = weights_view(ranking::weights(&mut transaction).await?);
+    let mut stored = RankingWeights::objects()
+        .get(&mut transaction)
+        .await?
+        .unwrap_or(RankingWeights {
+            id: Auto::auto(),
+            deadline_pressure: 0.0,
+            hard_deadline: 0.0,
+            unblocking: 0.0,
+        });
+    stored.deadline_pressure = request.deadline_pressure;
+    stored.hard_deadline = request.hard_deadline;
+    stored.unblocking = request.unblocking;
+    stored.save(&mut transaction).await?;
+    if request != before {
+        events::record(
+            &mut transaction,
+            Some(id),
+            clock.now(),
+            Change::updated(
+                "ranking_weights.updated",
+                "ranking_weights",
+                stored.id.expect("the weights were just stored"),
+                &before,
+                &request,
+            ),
+        )
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(Json(request))
+}
+
+fn weights_view(weights: Weights) -> api::RankingWeights {
+    api::RankingWeights {
+        deadline_pressure: weights.deadline_pressure,
+        hard_deadline: weights.hard_deadline,
+        unblocking: weights.unblocking,
+    }
+}
+
+/// Next up: the user's tasks with a deadline across all categories, ranked by deadline pressure
+/// with the user's own free time (P7, P10).
+pub(super) async fn next_up(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    UrlQuery(query): UrlQuery<api::RankedListQuery>,
+) -> cot::Result<Json<Vec<api::Task>>> {
+    let (_, arranged) = arranged(&db, &auth, clock.as_ref(), &query).await?;
+    Ok(Json(arranged.deadline))
+}
+
+/// Whenever: the user's tasks without a deadline across all categories, each category's order
+/// kept, the categories interleaved and Unranked tasks last (P8).
+pub(super) async fn whenever(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    UrlQuery(query): UrlQuery<api::RankedListQuery>,
+) -> cot::Result<Json<Vec<api::Task>>> {
+    let (_, arranged) = arranged(&db, &auth, clock.as_ref(), &query).await?;
+    Ok(Json(arranged.undated))
+}
+
+/// Quick wins: the user's tasks whose original estimate is at most their limit, with a deadline
+/// as in Next up and then without one as in Whenever (P12). The list is there whether or not the
+/// user has turned it on; the setting says whether the app shows it.
+pub(super) async fn quick_wins(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    UrlQuery(query): UrlQuery<api::RankedListQuery>,
+) -> cot::Result<Json<Vec<api::Task>>> {
+    let (profile, arranged) = arranged(&db, &auth, clock.as_ref(), &query).await?;
+    let limit = profile.quick_win_limit;
+    let small = |task: &api::Task| {
+        task.effort
+            .and_then(minutes_from_hours)
+            .is_some_and(|estimate| estimate <= limit)
+    };
+    let mut list: Vec<api::Task> = arranged.deadline.into_iter().filter(small).collect();
+    list.extend(arranged.undated.into_iter().filter(small));
+    Ok(Json(list))
+}
+
+/// The user's open tasks that have started, across their categories or in the asked-for
+/// category's subtree, ranked for them (P9, P13). Until sharing comes in M8, all of a user's
+/// categories are private, so every task in them counts as assigned to the user.
+async fn arranged(
+    db: &Database,
+    auth: &Auth,
+    clock: &dyn Clock,
+    query: &api::RankedListQuery,
+) -> cot::Result<(Profile, Arranged)> {
+    let user_id = user_id(auth)?;
+    let (_, profile) = accounts::get(db, user_id).await?;
+    let today = accounts::today(&profile, clock);
+    let available = query
+        .available
+        .map(|hours| {
+            minutes_from_hours(hours)
+                .ok_or_else(|| ApiError::invalid("available time is given in hours, from 0"))
+        })
+        .transpose()?;
+    let categories = categories::owned(db, user_id).await?;
+    let ids = match query.category_id {
+        Some(category_id) => {
+            access::category(db, user_id, category_id).await?;
+            categories::subtree(&categories, category_id)
+        }
+        None => categories
+            .iter()
+            .map(|category| category.id.expect("stored categories have an ID"))
+            .collect(),
+    };
+
+    let rows = ranking::rows(db, &ids)
+        .await?
+        .into_iter()
+        .filter(|(task, view)| {
+            let started = view.start_date.is_none_or(|start| start <= today);
+            // "I have 15 minutes": only tasks known to fit
+            let fits = available.is_none_or(|available| {
+                tasks::effort(task)
+                    .remaining()
+                    .is_some_and(|remaining| remaining <= available)
+            });
+            view.state == api::TaskState::Open && started && fits
+        })
+        .collect();
+    let ranker = Ranker::load(db, today, user_id).await?;
+    let tree = ranking::tree_order(&categories);
+    Ok((profile, ranking::arrange(rows, &tree, &ranker)))
+}

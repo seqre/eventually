@@ -1,0 +1,54 @@
+---
+source: crates/server/tests/ranking.rs
+expression: "explained(&mut server, &mut bob, \"/api/v1/whenever\").await"
+---
+[
+  {
+    "title": "Fix the tap",
+    "why": {
+      "rank": 1,
+      "type": "ordered",
+      "unblocks": 0
+    }
+  },
+  {
+    "title": "Read the papers",
+    "why": {
+      "rank": 1,
+      "type": "ordered",
+      "unblocks": 0
+    }
+  },
+  {
+    "title": "Sort the garage",
+    "why": {
+      "rank": 2,
+      "type": "ordered",
+      "unblocks": 0
+    }
+  },
+  {
+    "title": "Make the figures",
+    "why": {
+      "rank": 2,
+      "type": "ordered",
+      "unblocks": 0
+    }
+  },
+  {
+    "title": "Descale the kettle",
+    "why": {
+      "since": "2026-10-28T10:00:00Z",
+      "type": "unranked",
+      "unblocks": 0
+    }
+  },
+  {
+    "title": "Email the supervisor",
+    "why": {
+      "since": "2026-10-28T10:00:00Z",
+      "type": "unranked",
+      "unblocks": 0
+    }
+  }
+]

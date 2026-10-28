@@ -123,11 +123,37 @@ expression: spec
           }
         ]
       },
+      "FreeTimeOverride": {
+        "description": "Free time for specific dates instead of the usual, such as a vacation or a busy day (F2).",
+        "properties": {
+          "first": {
+            "description": "The first day.",
+            "format": "date",
+            "type": "string"
+          },
+          "hours": {
+            "description": "Hours on each of these days; 0 for none.",
+            "format": "double",
+            "type": "number"
+          },
+          "last": {
+            "description": "The last day, included; the same as `first` for a single day.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "hours"
+        ],
+        "type": "object"
+      },
       "Section": {
         "description": "The sections of a category's list (C4). A list returns them in this order.",
         "oneOf": [
           {
-            "description": "Tasks with a deadline, sorted by the day that counts as the deadline.",
+            "description": "Tasks with a deadline, ranked by deadline pressure for the user reading the list (P3).",
             "enum": [
               "deadline"
             ],
@@ -281,6 +307,20 @@ expression: spec
           "title": {
             "description": "The title.",
             "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Why"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
           }
         },
         "required": [
@@ -395,6 +435,337 @@ expression: spec
           "created"
         ],
         "type": "object"
+      },
+      "Urgency": {
+        "description": "How urgent a task with a deadline is (P1). Overdue tasks rank first, then those without free\ntime left, then the others by score, and unestimated ones last.",
+        "oneOf": [
+          {
+            "description": "The deadline has passed.",
+            "properties": {
+              "days": {
+                "description": "Days since the due date.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "overdue"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "days"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "There's effort left but no free time before the deadline.",
+            "properties": {
+              "days_left": {
+                "description": "Days from today, or the start date if it's later, through the due date.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "remaining": {
+                "description": "The remaining effort in hours.",
+                "format": "double",
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "no_free_time"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "remaining",
+              "days_left"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The share of the time left that the remaining effort needs.",
+            "properties": {
+              "days_left": {
+                "description": "Days from today, or the start date if it's later, through the due date.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "free": {
+                "description": "The free hours in those days; `null` when calendar days are counted instead, in a\nshared category or while the user hasn't set their free time (P3).",
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              "pressure": {
+                "description": "The remaining effort divided by the free hours, such as 2.5 for needing two and a\nhalf times the free time; counting calendar days, the hours a day it needs.",
+                "format": "double",
+                "type": "number"
+              },
+              "remaining": {
+                "description": "The remaining effort in hours.",
+                "format": "double",
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "pressure"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "remaining",
+              "days_left",
+              "pressure"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The task has no estimate, so it ranks after the estimated ones, by its due date.",
+            "properties": {
+              "days_left": {
+                "description": "Days from today, or the start date if it's later, through the due date.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "unestimated"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "days_left"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Week": {
+        "description": "The usual free time in a week, in hours per day (F1).",
+        "oneOf": [
+          {
+            "description": "The same every day.",
+            "properties": {
+              "hours": {
+                "description": "Hours on each day.",
+                "format": "double",
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "every_day"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "hours"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One amount on weekdays, Monday to Friday, and another on Saturday and Sunday.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "weekdays_and_weekend"
+                ],
+                "type": "string"
+              },
+              "weekdays": {
+                "description": "Hours on each weekday.",
+                "format": "double",
+                "type": "number"
+              },
+              "weekend": {
+                "description": "Hours on each weekend day.",
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "weekdays",
+              "weekend"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Set for each day of the week.",
+            "properties": {
+              "friday": {
+                "description": "Hours on Fridays.",
+                "format": "double",
+                "type": "number"
+              },
+              "monday": {
+                "description": "Hours on Mondays.",
+                "format": "double",
+                "type": "number"
+              },
+              "saturday": {
+                "description": "Hours on Saturdays.",
+                "format": "double",
+                "type": "number"
+              },
+              "sunday": {
+                "description": "Hours on Sundays.",
+                "format": "double",
+                "type": "number"
+              },
+              "thursday": {
+                "description": "Hours on Thursdays.",
+                "format": "double",
+                "type": "number"
+              },
+              "tuesday": {
+                "description": "Hours on Tuesdays.",
+                "format": "double",
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "per_weekday"
+                ],
+                "type": "string"
+              },
+              "wednesday": {
+                "description": "Hours on Wednesdays.",
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday",
+              "saturday",
+              "sunday"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Why": {
+        "description": "Why a task is where it is in a list (P6).",
+        "oneOf": [
+          {
+            "description": "Ranked by deadline pressure and the tasks it unblocks (P1–P3, P7).",
+            "properties": {
+              "hard": {
+                "description": "Whether the deadline is hard, which weighs its pressure more (P2).",
+                "type": "boolean"
+              },
+              "score": {
+                "description": "What tasks of the same urgency kind are sorted by, higher first: the weighted\npressure and tasks unblocked.",
+                "format": "double",
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "deadline"
+                ],
+                "type": "string"
+              },
+              "unblocks": {
+                "description": "How many tasks it unblocks.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "urgency": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Urgency"
+                  }
+                ],
+                "description": "How urgent it is."
+              }
+            },
+            "required": [
+              "type",
+              "urgency",
+              "hard",
+              "unblocks",
+              "score"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "In its category's order (O1, P8).",
+            "properties": {
+              "rank": {
+                "description": "Its rank in its category's order.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "ordered"
+                ],
+                "type": "string"
+              },
+              "unblocks": {
+                "description": "How many tasks it unblocks.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "rank",
+              "unblocks"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "In its category's Unranked section, after every ordered task (O4, P8).",
+            "properties": {
+              "since": {
+                "description": "When it went into Unranked; the longest waiting go first.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "unranked"
+                ],
+                "type": "string"
+              },
+              "unblocks": {
+                "description": "How many tasks it unblocks.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "since",
+              "unblocks"
+            ],
+            "type": "object"
+          }
+        ]
       }
     }
   },
@@ -715,6 +1086,17 @@ expression: spec
               "description": "Which tasks to list; open ones when left out (K4)."
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "subtree",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Whether to list the tasks of the category's sub-categories too, merged into the same\nsections (C5).",
+              "type": "boolean"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -822,6 +1204,15 @@ expression: spec
                       "description": "Whether the user is the server admin, who creates the other accounts (S2).",
                       "type": "boolean"
                     },
+                    "quick_win_limit": {
+                      "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "quick_wins": {
+                      "description": "Whether the user has turned on the Quick wins list (P12).",
+                      "type": "boolean"
+                    },
                     "time_zone": {
                       "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
                       "type": "string"
@@ -835,7 +1226,9 @@ expression: spec
                     "id",
                     "username",
                     "time_zone",
-                    "is_admin"
+                    "is_admin",
+                    "quick_wins",
+                    "quick_win_limit"
                   ],
                   "type": "object"
                 }
@@ -852,6 +1245,21 @@ expression: spec
               "schema": {
                 "description": "Request of `PATCH /api/v1/me`: changes the user's own settings. Fields left out stay as they are.",
                 "properties": {
+                  "quick_win_limit": {
+                    "description": "New limit for quick wins, in hours.",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "quick_wins": {
+                    "description": "Turns the Quick wins list on or off (P12).",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
                   "time_zone": {
                     "description": "New IANA time zone, such as `Europe/Warsaw`.",
                     "type": [
@@ -882,6 +1290,15 @@ expression: spec
                       "description": "Whether the user is the server admin, who creates the other accounts (S2).",
                       "type": "boolean"
                     },
+                    "quick_win_limit": {
+                      "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "quick_wins": {
+                      "description": "Whether the user has turned on the Quick wins list (P12).",
+                      "type": "boolean"
+                    },
                     "time_zone": {
                       "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
                       "type": "string"
@@ -895,7 +1312,318 @@ expression: spec
                     "id",
                     "username",
                     "time_zone",
-                    "is_admin"
+                    "is_admin",
+                    "quick_wins",
+                    "quick_win_limit"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/free-time": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body of `GET` and `PUT /api/v1/me/free-time`: about how much time a day the user has for\ntasks (F1, F2).",
+                  "properties": {
+                    "overrides": {
+                      "default": [],
+                      "description": "Dates with other free time than usual, earliest first. They can't overlap, and need\n`week` to be set.",
+                      "items": {
+                        "$ref": "#/components/schemas/FreeTimeOverride"
+                      },
+                      "type": "array"
+                    },
+                    "week": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Week"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The usual free time in a week; `null` while the user hasn't set it. Without it, deadline\npressure compares remaining effort with the calendar days left (P3)."
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `GET` and `PUT /api/v1/me/free-time`: about how much time a day the user has for\ntasks (F1, F2).",
+                "properties": {
+                  "overrides": {
+                    "default": [],
+                    "description": "Dates with other free time than usual, earliest first. They can't overlap, and need\n`week` to be set.",
+                    "items": {
+                      "$ref": "#/components/schemas/FreeTimeOverride"
+                    },
+                    "type": "array"
+                  },
+                  "week": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Week"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The usual free time in a week; `null` while the user hasn't set it. Without it, deadline\npressure compares remaining effort with the calendar days left (P3)."
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body of `GET` and `PUT /api/v1/me/free-time`: about how much time a day the user has for\ntasks (F1, F2).",
+                  "properties": {
+                    "overrides": {
+                      "default": [],
+                      "description": "Dates with other free time than usual, earliest first. They can't overlap, and need\n`week` to be set.",
+                      "items": {
+                        "$ref": "#/components/schemas/FreeTimeOverride"
+                      },
+                      "type": "array"
+                    },
+                    "week": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Week"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The usual free time in a week; `null` while the user hasn't set it. Without it, deadline\npressure compares remaining effort with the calendar days left (P3)."
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/next-up": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "available",
+            "schema": {
+              "default": null,
+              "description": "Only tasks whose remaining effort fits in this many hours, such as `0.25` for \"I have 15\nminutes\". Unestimated tasks are left out.",
+              "format": "double",
+              "type": [
+                "number"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "schema": {
+              "default": null,
+              "description": "Only tasks in this category and its sub-categories.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Task"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/quick-wins": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "available",
+            "schema": {
+              "default": null,
+              "description": "Only tasks whose remaining effort fits in this many hours, such as `0.25` for \"I have 15\nminutes\". Unestimated tasks are left out.",
+              "format": "double",
+              "type": [
+                "number"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "schema": {
+              "default": null,
+              "description": "Only tasks in this category and its sub-categories.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Task"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/ranking-weights": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body of `GET` and `PUT /api/v1/ranking-weights`: the named weights every ranking on the\nserver uses (P4, P5). Only the admin can change them (S2).",
+                  "properties": {
+                    "deadline_pressure": {
+                      "description": "How much deadline pressure counts.",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "hard_deadline": {
+                      "description": "How many times more a hard deadline's pressure counts than a soft one's (P2).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "unblocking": {
+                      "description": "How much each task a task unblocks counts.",
+                      "format": "double",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "deadline_pressure",
+                    "hard_deadline",
+                    "unblocking"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `GET` and `PUT /api/v1/ranking-weights`: the named weights every ranking on the\nserver uses (P4, P5). Only the admin can change them (S2).",
+                "properties": {
+                  "deadline_pressure": {
+                    "description": "How much deadline pressure counts.",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "hard_deadline": {
+                    "description": "How many times more a hard deadline's pressure counts than a soft one's (P2).",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "unblocking": {
+                    "description": "How much each task a task unblocks counts.",
+                    "format": "double",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "deadline_pressure",
+                  "hard_deadline",
+                  "unblocking"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body of `GET` and `PUT /api/v1/ranking-weights`: the named weights every ranking on the\nserver uses (P4, P5). Only the admin can change them (S2).",
+                  "properties": {
+                    "deadline_pressure": {
+                      "description": "How much deadline pressure counts.",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "hard_deadline": {
+                      "description": "How many times more a hard deadline's pressure counts than a soft one's (P2).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "unblocking": {
+                      "description": "How much each task a task unblocks counts.",
+                      "format": "double",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "deadline_pressure",
+                    "hard_deadline",
+                    "unblocking"
                   ],
                   "type": "object"
                 }
@@ -956,6 +1684,15 @@ expression: spec
                       "description": "Whether the user is the server admin, who creates the other accounts (S2).",
                       "type": "boolean"
                     },
+                    "quick_win_limit": {
+                      "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "quick_wins": {
+                      "description": "Whether the user has turned on the Quick wins list (P12).",
+                      "type": "boolean"
+                    },
                     "time_zone": {
                       "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
                       "type": "string"
@@ -969,7 +1706,9 @@ expression: spec
                     "id",
                     "username",
                     "time_zone",
-                    "is_admin"
+                    "is_admin",
+                    "quick_wins",
+                    "quick_win_limit"
                   ],
                   "type": "object"
                 }
@@ -1146,6 +1885,17 @@ expression: spec
                     "title": {
                       "description": "The title.",
                       "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
                     }
                   },
                   "required": [
@@ -1397,6 +2147,17 @@ expression: spec
                     "title": {
                       "description": "The title.",
                       "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
                     }
                   },
                   "required": [
@@ -1596,6 +2357,17 @@ expression: spec
                     "title": {
                       "description": "The title.",
                       "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
                     }
                   },
                   "required": [
@@ -1875,6 +2647,17 @@ expression: spec
                     "title": {
                       "description": "The title.",
                       "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
                     }
                   },
                   "required": [
@@ -2108,6 +2891,17 @@ expression: spec
                     "title": {
                       "description": "The title.",
                       "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
                     }
                   },
                   "required": [
@@ -2246,6 +3040,17 @@ expression: spec
                     "title": {
                       "description": "The title.",
                       "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
                     }
                   },
                   "required": [
@@ -2405,6 +3210,15 @@ expression: spec
                       "description": "Whether the user is the server admin, who creates the other accounts (S2).",
                       "type": "boolean"
                     },
+                    "quick_win_limit": {
+                      "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "quick_wins": {
+                      "description": "Whether the user has turned on the Quick wins list (P12).",
+                      "type": "boolean"
+                    },
                     "time_zone": {
                       "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
                       "type": "string"
@@ -2418,13 +3232,62 @@ expression: spec
                     "id",
                     "username",
                     "time_zone",
-                    "is_admin"
+                    "is_admin",
+                    "quick_wins",
+                    "quick_win_limit"
                   ],
                   "type": "object"
                 }
               }
             },
             "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/whenever": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "available",
+            "schema": {
+              "default": null,
+              "description": "Only tasks whose remaining effort fits in this many hours, such as `0.25` for \"I have 15\nminutes\". Unestimated tasks are left out.",
+              "format": "double",
+              "type": [
+                "number"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "schema": {
+              "default": null,
+              "description": "Only tasks in this category and its sub-categories.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Task"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
           }
         }
       }

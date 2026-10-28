@@ -210,6 +210,7 @@ mod tests {
             state: TaskState::Open,
             section: Some(section),
             rank,
+            why: None,
             created: Timestamp::UNIX_EPOCH,
             closed: None,
         }

@@ -7,6 +7,7 @@ use cot::db::{Database, Model};
 use cot::json::Json;
 use cot::request::extractors::{Path, State};
 use eventually_api as api;
+use eventually_core::effort::minutes_from_hours;
 
 use super::responses::{Created, NoContent};
 use super::{ClockState, user_id};
@@ -55,7 +56,7 @@ pub(super) async fn me(auth: Auth, db: Database) -> cot::Result<Json<api::User>>
     Ok(Json(accounts::view(&user, &profile)))
 }
 
-/// Changes the logged-in user's settings, such as their time zone (S8).
+/// Changes the logged-in user's settings: their time zone (S8) and Quick wins (P12).
 pub(super) async fn update_me(
     auth: Auth,
     db: Database,
@@ -69,6 +70,20 @@ pub(super) async fn update_me(
 
     if let Some(time_zone) = &request.time_zone {
         profile.time_zone = accounts::time_zone(time_zone)?;
+    }
+    if let Some(quick_wins) = request.quick_wins {
+        profile.quick_wins = quick_wins;
+    }
+    if let Some(limit) = request.quick_win_limit {
+        profile.quick_win_limit = match minutes_from_hours(limit) {
+            Some(minutes) if minutes > 0 => minutes,
+            _ => {
+                return Err(ApiError::invalid(
+                    "the quick win limit is given in hours, at least a minute",
+                )
+                .into());
+            }
+        };
     }
     profile.update(&mut transaction).await?;
 

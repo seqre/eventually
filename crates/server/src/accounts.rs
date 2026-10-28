@@ -4,6 +4,7 @@ use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, LimitedString, Model, query};
 use eventually_api as api;
 use eventually_core::Clock;
+use eventually_core::effort::hours_from_minutes;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -66,6 +67,8 @@ pub(crate) async fn create(
         user: ForeignKey::from(&user),
         time_zone,
         is_admin: account.is_admin,
+        quick_wins: false,
+        quick_win_limit: 30,
     };
     profile.insert(&mut transaction).await?;
     let mut inbox = Category {
@@ -136,6 +139,8 @@ pub(crate) fn view(user: &DatabaseUser, profile: &Profile) -> api::User {
         username: user.username().to_owned(),
         time_zone: profile.time_zone.to_string(),
         is_admin: profile.is_admin,
+        quick_wins: profile.quick_wins,
+        quick_win_limit: hours_from_minutes(profile.quick_win_limit),
     }
 }
 

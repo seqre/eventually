@@ -11,6 +11,9 @@ pub(crate) const MAX_TIME_ZONE_LENGTH: u32 = 64;
 /// Room for the name of a soft deadline's window, such as `three_days`.
 pub(crate) const MAX_WINDOW_LENGTH: u32 = 16;
 
+/// Room for the name of a kind of week of free time, such as `weekdays_and_weekend`.
+pub(crate) const MAX_WEEK_KIND_LENGTH: u32 = 32;
+
 /// Settings of a user that Cot's `DatabaseUser` doesn't hold (docs/STACK.md 2.6).
 #[derive(Debug, Clone)]
 #[model]
@@ -23,6 +26,58 @@ pub(crate) struct Profile {
     pub(crate) time_zone: LimitedString<MAX_TIME_ZONE_LENGTH>,
     /// The server admin, who creates the other accounts (S2).
     pub(crate) is_admin: bool,
+    /// Whether the user has turned on the Quick wins list (P12).
+    #[model(default = false)]
+    pub(crate) quick_wins: bool,
+    /// The longest original estimate a quick win can have, in minutes (P12).
+    #[model(default = 30)]
+    pub(crate) quick_win_limit: i64,
+}
+
+/// A user's usual free time per day (F1). A user without one hasn't set their free time.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct FreeTimeWeek {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(unique, foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    /// How the week is set, such as `every_day`, so the settings show it the same way.
+    pub(crate) kind: LimitedString<MAX_WEEK_KIND_LENGTH>,
+    /// Free minutes on each day of the week.
+    pub(crate) monday: i64,
+    pub(crate) tuesday: i64,
+    pub(crate) wednesday: i64,
+    pub(crate) thursday: i64,
+    pub(crate) friday: i64,
+    pub(crate) saturday: i64,
+    pub(crate) sunday: i64,
+}
+
+/// Free time for specific dates instead of the usual (F2). A user's overrides don't overlap.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct FreeTimeOverride {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    pub(crate) first: Date,
+    pub(crate) last: Date,
+    /// Free minutes on each of these days.
+    pub(crate) minutes: i64,
+}
+
+/// The ranking weights of the whole server, set by the admin (P4, P5). There is at most one row;
+/// without it the defaults of `eventually_core::ranking::Weights` apply.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct RankingWeights {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    pub(crate) deadline_pressure: f64,
+    pub(crate) hard_deadline: f64,
+    pub(crate) unblocking: f64,
 }
 
 /// A category of tasks. Categories nest to any depth (C3); each user has one Inbox (C2).

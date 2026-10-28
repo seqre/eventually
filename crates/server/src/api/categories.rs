@@ -259,7 +259,7 @@ fn check_parent(
 }
 
 /// The IDs of the category and everything nested in it, parents before their children.
-fn subtree(categories: &[Category], root_id: i64) -> Vec<i64> {
+pub(crate) fn subtree(categories: &[Category], root_id: i64) -> Vec<i64> {
     let mut ids = vec![root_id];
     let mut next = 0;
     while let Some(&parent_id) = ids.get(next) {

@@ -710,7 +710,7 @@ dependencies = [
 [[package]]
 name = "cot"
 version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#2a5657f76d216b91287928b79d65edd8bade0ff7"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#c8bb6c4520c4eb0c94251617cf3bc44fe717e46a"
 dependencies = [
  "ahash",
  "aide",
@@ -769,7 +769,7 @@ dependencies = [
 [[package]]
 name = "cot_codegen"
 version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#2a5657f76d216b91287928b79d65edd8bade0ff7"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#c8bb6c4520c4eb0c94251617cf3bc44fe717e46a"
 dependencies = [
  "darling 0.24.1",
  "heck",
@@ -781,7 +781,7 @@ dependencies = [
 [[package]]
 name = "cot_core"
 version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#2a5657f76d216b91287928b79d65edd8bade0ff7"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#c8bb6c4520c4eb0c94251617cf3bc44fe717e46a"
 dependencies = [
  "askama",
  "backtrace",
@@ -809,7 +809,7 @@ dependencies = [
 [[package]]
 name = "cot_macros"
 version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#2a5657f76d216b91287928b79d65edd8bade0ff7"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#c8bb6c4520c4eb0c94251617cf3bc44fe717e46a"
 dependencies = [
  "askama_derive",
  "cot_codegen",
@@ -1289,7 +1289,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3818,7 +3818,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4597,7 +4597,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5432,7 +5432,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

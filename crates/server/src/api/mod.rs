@@ -3,9 +3,11 @@
 pub(crate) mod categories;
 mod check_ins;
 pub(crate) mod error;
+mod free_time;
+mod lists;
 mod responses;
 mod session;
-mod tasks;
+pub(crate) mod tasks;
 mod users;
 
 use std::sync::Arc;
@@ -40,6 +42,17 @@ impl App for ApiApp {
                 api_post(session::login).delete(session::logout),
             ),
             Route::with_api_handler("/v1/me", api_get(session::me).patch(session::update_me)),
+            Route::with_api_handler(
+                "/v1/me/free-time",
+                api_get(free_time::get).put(free_time::put),
+            ),
+            Route::with_api_handler(
+                "/v1/ranking-weights",
+                api_get(lists::weights).put(lists::set_weights),
+            ),
+            Route::with_api_handler("/v1/next-up", api_get(lists::next_up)),
+            Route::with_api_handler("/v1/whenever", api_get(lists::whenever)),
+            Route::with_api_handler("/v1/quick-wins", api_get(lists::quick_wins)),
             Route::with_api_handler(
                 "/v1/tokens",
                 api_get(session::tokens).post(session::create_token),

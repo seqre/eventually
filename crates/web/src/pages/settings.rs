@@ -41,6 +41,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
         event.prevent_default();
         let update = UpdateProfile {
             time_zone: Some(zone.get_untracked()),
+            ..UpdateProfile::default()
         };
         spawn_local(async move {
             match api::update_me(&update).await {

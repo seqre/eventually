@@ -1,0 +1,51 @@
+---
+source: crates/server/tests/ranking.rs
+expression: "explained(&mut server, &mut bob, \"/api/v1/next-up\").await"
+---
+[
+  {
+    "title": "Write the thesis",
+    "why": {
+      "hard": true,
+      "score": 3.75,
+      "type": "deadline",
+      "unblocks": 0,
+      "urgency": {
+        "days_left": 8,
+        "free": 16.0,
+        "pressure": 2.5,
+        "remaining": 40.0,
+        "type": "pressure"
+      }
+    }
+  },
+  {
+    "title": "Sign up for the exam",
+    "why": {
+      "hard": true,
+      "score": 0.020833333333333332,
+      "type": "deadline",
+      "unblocks": 0,
+      "urgency": {
+        "days_left": 3,
+        "free": 6.0,
+        "pressure": 0.013888888888888888,
+        "remaining": 0.08333333333333333,
+        "type": "pressure"
+      }
+    }
+  },
+  {
+    "title": "Ask about the grant",
+    "why": {
+      "hard": false,
+      "score": 0.0,
+      "type": "deadline",
+      "unblocks": 0,
+      "urgency": {
+        "days_left": 2,
+        "type": "unestimated"
+      }
+    }
+  }
+]

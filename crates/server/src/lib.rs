@@ -12,6 +12,7 @@ mod migrations;
 mod models;
 mod project;
 pub mod queries;
+mod ranking;
 mod web;
 
 pub use project::EventuallyProject;
