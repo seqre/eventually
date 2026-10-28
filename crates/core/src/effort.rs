@@ -1,4 +1,5 @@
-//! Effort: the estimate, the remaining effort and check-ins (T1, T3–T5).
+//! Effort: the estimate, the remaining effort and check-ins (T1, T3–T5), and a parent's effort
+//! rolled up from its sub-tasks (T6).
 //!
 //! Effort is kept in whole minutes. The API speaks hours with fractions (T1), which are converted
 //! at the edge with [`minutes_from_hours`] and [`hours_from_minutes`], so sums of check-ins never
@@ -129,6 +130,58 @@ impl Effort {
     }
 }
 
+/// A sub-task as its parent's effort counts it (T6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SubTask {
+    /// The sub-task's effort, itself rolled up if it has sub-tasks of its own.
+    pub effort: Effort,
+    /// Whether it is still open.
+    pub open: bool,
+    /// Whether it was rejected; a rejected sub-task's estimate no longer counts.
+    pub rejected: bool,
+}
+
+impl Effort {
+    /// The effort of a task with sub-tasks (T6), from its own effort and theirs. Its estimate is
+    /// its own or the sum of its sub-tasks' estimates that aren't rejected, whichever is greater.
+    /// Its remaining effort is the sum of its open sub-tasks' remaining effort plus the part of
+    /// its own remaining effort that the sub-tasks' estimates don't cover yet. It is unestimated
+    /// only when it and all its sub-tasks are.
+    #[must_use]
+    pub fn rolled_up(own: Self, sub_tasks: impl IntoIterator<Item = SubTask>) -> Self {
+        let mut covered = None::<i64>;
+        let mut remaining = None::<i64>;
+        for sub_task in sub_tasks {
+            if let Some(estimate) = sub_task.effort.estimate
+                && !sub_task.rejected
+            {
+                covered = Some(covered.unwrap_or(0).saturating_add(estimate));
+            }
+            if let Some(left) = sub_task.effort.remaining
+                && sub_task.open
+            {
+                remaining = Some(remaining.unwrap_or(0).saturating_add(left));
+            }
+        }
+        let uncovered = own.remaining.map(|own| (own - covered.unwrap_or(0)).max(0));
+        let estimate = match (own.estimate, covered) {
+            (Some(own), Some(covered)) => Some(own.max(covered)),
+            (own, covered) => own.or(covered),
+        };
+        match estimate {
+            Some(estimate) => Self {
+                estimate: Some(estimate),
+                remaining: Some(
+                    remaining
+                        .unwrap_or(0)
+                        .saturating_add(uncovered.unwrap_or(0)),
+                ),
+            },
+            None => Self::default(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -216,6 +269,93 @@ mod tests {
         );
     }
 
+    fn sub_task(estimate: i64, remaining: i64, open: bool, rejected: bool) -> SubTask {
+        SubTask {
+            effort: Effort::from_stored(Some(estimate), Some(remaining)),
+            open,
+            rejected,
+        }
+    }
+
+    #[test]
+    fn a_parents_estimate_stays_counted_until_sub_tasks_cover_it() {
+        // "Thesis" at 20 h with chapters of 6 h and 4 h: 6 + 4 + the 10 h not split off yet
+        let thesis = Effort::rolled_up(
+            Effort::estimated(1200),
+            [
+                sub_task(360, 360, true, false),
+                sub_task(240, 240, true, false),
+            ],
+        );
+        assert_eq!(thesis, Effort::from_stored(Some(1200), Some(1200)));
+
+        // a completed chapter is done but still covers its part of the estimate
+        let thesis = Effort::rolled_up(
+            Effort::estimated(1200),
+            [
+                sub_task(360, 0, false, false),
+                sub_task(240, 240, true, false),
+            ],
+        );
+        assert_eq!(thesis.remaining(), Some(840));
+    }
+
+    #[test]
+    fn sub_tasks_that_add_up_to_more_replace_the_estimate() {
+        let effort = Effort::rolled_up(
+            Effort::estimated(300),
+            [
+                sub_task(360, 300, true, false),
+                sub_task(240, 240, true, false),
+            ],
+        );
+        assert_eq!(effort, Effort::from_stored(Some(600), Some(540)));
+    }
+
+    #[test]
+    fn rejected_sub_tasks_no_longer_count() {
+        let effort = Effort::rolled_up(
+            Effort::estimated(600),
+            [
+                sub_task(360, 360, false, true),
+                sub_task(120, 120, true, false),
+            ],
+        );
+        assert_eq!(effort, Effort::from_stored(Some(600), Some(600)));
+    }
+
+    #[test]
+    fn work_done_before_splitting_still_counts() {
+        let mut own = Effort::estimated(1200);
+        own.check_in(300);
+        let effort = Effort::rolled_up(own, [sub_task(360, 360, true, false)]);
+        assert_eq!(effort, Effort::from_stored(Some(1200), Some(900)));
+    }
+
+    #[test]
+    fn a_parent_is_unestimated_only_when_everything_is() {
+        let unestimated = SubTask {
+            effort: Effort::default(),
+            open: true,
+            rejected: false,
+        };
+        assert_eq!(
+            Effort::rolled_up(Effort::default(), [unestimated]),
+            Effort::default()
+        );
+        assert_eq!(
+            Effort::rolled_up(
+                Effort::default(),
+                [unestimated, sub_task(60, 30, true, false)]
+            ),
+            Effort::from_stored(Some(60), Some(30))
+        );
+        assert_eq!(
+            Effort::rolled_up(Effort::estimated(60), [unestimated]),
+            Effort::estimated(60)
+        );
+    }
+
     proptest! {
         #[test]
         fn remaining_effort_never_goes_below_zero(
@@ -230,6 +370,37 @@ mod tests {
             }
             effort.set_estimate(Some(new_estimate));
             prop_assert!(effort.remaining().unwrap() >= 0);
+        }
+
+        #[test]
+        fn a_parent_has_at_least_what_its_open_sub_tasks_have_left(
+            own in prop::option::of((0..MAX_MINUTES, 0..MAX_MINUTES)),
+            sub_tasks in prop::collection::vec(
+                (prop::option::of((1..MAX_MINUTES, 0..MAX_MINUTES)), any::<bool>(), any::<bool>()),
+                0..8,
+            ),
+        ) {
+            let own = own.map_or_else(Effort::default, |(estimate, remaining)| {
+                Effort::from_stored(Some(estimate), Some(remaining))
+            });
+            let sub_tasks: Vec<SubTask> = sub_tasks
+                .into_iter()
+                .map(|(effort, open, rejected)| SubTask {
+                    effort: effort.map_or_else(Effort::default, |(estimate, remaining)| {
+                        Effort::from_stored(Some(estimate), Some(remaining))
+                    }),
+                    open,
+                    rejected: rejected && !open,
+                })
+                .collect();
+            let open_left: i64 = sub_tasks
+                .iter()
+                .filter(|sub_task| sub_task.open)
+                .filter_map(|sub_task| sub_task.effort.remaining())
+                .sum();
+            let parent = Effort::rolled_up(own, sub_tasks.iter().copied());
+            prop_assert!(parent.remaining().unwrap_or(0) >= open_left);
+            prop_assert!(parent.estimate() >= own.estimate());
         }
 
         #[test]
