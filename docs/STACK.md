@@ -102,6 +102,10 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 - Effort is kept in whole minutes and converted to the hours of the API at the edge, so sums of check-ins don't drift (T1). A check-in remembers how much it took off the remaining effort, so undoing the latest one gives exactly that back (T5).
 - A soft deadline is stored as its last day, the day urgency and pacing use, together with its window; the window's first day is derived from them (T9).
 - The manual order uses fractional index keys: base-62 strings compared as plain strings, so a task placed between two others gets a key between theirs and no other task is renumbered. Tied tasks share a key, and ranks are counted from the keys when a task is read (O1, O2). A task that gets a deadline or moves to another category loses its key, and Unranked lists tasks by when they last went into it (O4).
+- Free time is a usual week in minutes per weekday, kept with how it was set (every day, weekdays and weekend, per weekday), and date overrides that can't overlap (F1, F2).
+- Deadline pressure is the remaining effort divided by the free minutes from today, or the start date if it's later, through the due date. Without free time (a shared category, or a user who hasn't set it) it is the hours a day the remaining effort needs over the calendar days left (P1, P3). The score multiplies pressure by the `deadline_pressure` weight and, for a hard deadline, by `hard_deadline`, and adds `unblocking` for each task unblocked (P2, P4). Overdue tasks rank first, then those with effort left and no free time before the deadline, then the rest by score, and unestimated ones last by due date. The admin's weights are one row in the database, with defaults while none is stored (P5).
+- Whenever merges the categories' lists of tasks without a deadline by repeatedly taking the best of the tasks next in line in each category, so every category keeps its order: first the ordered tasks, by tasks unblocked, then rank, then the category's place in the category tree, and then the Unranked ones the same way, the longest waiting first (P8). A parent category's merged list (C5) uses the same merge.
+- Every list returns, with each task, why it is where it is as structured data (the urgency with its numbers, or the rank), and the web app words it (P6).
 - Everything is pure functions over plain data and the clock. Tests use proptest for invariants (e.g. remaining effort never goes below zero, a parent's remaining effort is never less than its open sub-tasks' sum) and insta snapshots for ranking explanations (P6).
 
 ---
@@ -183,6 +187,7 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | cot-cli expands glob patterns in workspace members | new issue | `cot migration make` in this workspace, whose members are `crates/*` | M1a |
 | cot-cli doesn't see a change in fields that have a constant as a generic argument | new issue | `cot migration make` with fields such as `LimitedString<MAX_LENGTH>` | M1a |
 | SQLite transactions that take the write lock when they begin (`transaction_behavior = "immediate"`) | new issue | concurrent requests that read and then write, such as two logins at once (2.2) | M1b |
+| Default values for model fields (`#[model(default = ...)]`), so a migration can add a non-nullable field to a table that has rows | new issue | the Quick wins settings on the profile | M4a |
 
 Anything else found missing later is added the same way.
 
