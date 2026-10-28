@@ -101,11 +101,23 @@
           ];
           doCheck = false;
         };
+
+      eventuallyFor =
+        pkgs:
+        pkgs.callPackage ./nix/package.nix {
+          toolchain = toolchainFor pkgs;
+          trunk = trunkFor pkgs;
+        };
     in
     {
       packages = forAllSystems (
         pkgs:
+        let
+          eventually = eventuallyFor pkgs;
+        in
         {
+          default = eventually;
+          inherit eventually;
           trunk = trunkFor pkgs;
         }
         // lib.optionalAttrs (cotSource != null) {
@@ -160,6 +172,17 @@
           ];
           shellHook = "export TMPDIR=/tmp";
         };
+      });
+
+      overlays.default = final: _prev: {
+        eventually = self.packages.${final.stdenv.hostPlatform.system}.eventually;
+      };
+
+      nixosModules.default = import ./nix/module.nix self;
+
+      checks = lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: {
+        inherit (self.packages.${system}) eventually;
+        nixos = import ./nix/test.nix self { pkgs = nixpkgs.legacyPackages.${system}; };
       });
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);
