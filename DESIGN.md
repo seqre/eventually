@@ -348,6 +348,33 @@ Underlined words, not buttons. An action is a 650-weight link-style control with
 - **Hover:** text turns ink.
 - The category filter is a bare native select in the same style.
 
+### View switch
+
+"List, Table, Gantt" as view tabs at the right of a page's controls: a category page (after Open, With sub-categories, Closed; before Edit category), Next up and Whenever (after the filters). The choice goes in the page's address (`?view=table`, `?view=gantt`), and each browser remembers the last one per page, so a page opens the way it was left. Quick wins stays a list. The table and the Gantt chart include the tasks that haven't started yet, so the "Not started yet (n)" action under the list isn't shown in them; the line under the title still counts only the tasks that have started.
+
+### Table view
+
+A plain HTML table, read-only, at full column width; a row's whole area opens the task, as its title's link does.
+
+- **Head:** label-style column heads over a 2px ink rule: # (lists that rank), TASK, CATEGORY (lists of more than one category), ESTIMATE, LEFT, SPENT, STARTS, DUE, PER DAY, STATUS; numeric columns right-aligned. Each head is a button that sorts by its column: ascending, then descending, then back to the list's order. The sorted head is ink with a 14px stroked up arrow, turned down for descending (`aria-sort` on the head); other heads show the arrow faintly on hover.
+- **Sorted:** a body-small graphite line above the table says how ("Sorted by **Due**, earliest first.") with "Back to the list's order" as an action. Tasks with nothing in the sorted column go last either way.
+- **Rows:** 10px block padding, a hairline below, hover the half wash, focus a 2px pink outline inset. Titles at 600, the unestimated tag after them; tasks that haven't started at 500; closed ones graphite, rejected ones struck through. In the list's order sub-tasks are indented 20px a level with the hairline per level, as in the category list; sorted, they lose the indent and say "Part of **Thesis**" under the title in body small graphite.
+- **Cells:** figures at 600 and 85% width; an em dash in graphite for nothing; DUE is the deadline as everywhere (soft ones in italic), with "yours Sun 1 Nov" on its own line in body small graphite, and an overdue date at 650; PER DAY as in Next up; STATUS the status marks.
+- **Phone:** the table scrolls sideways inside the column while the TASK column (and #, when there is one) stays in place on paper.
+
+### Gantt chart
+
+Each task with a deadline is a row: on the left (272px, sticky while the chart scrolls) the rank where the list ranks, the title at 600 (500 before its start date) and a body-small graphite line with "starts Mon 23 Nov" and the category; on the right its bar.
+
+- **Bar:** 12px of Load Grey from the start date, or the day the task was added, to the end of the reader's own date, with the share done (time spent over the estimate) filled in ink from the left. Where the safety margin moves the date, a 1.5px dash-dot ink tail (7 3 1.5 3) runs on to the real deadline; a 1.5px by 16px ink tick ends the real deadline. A task without an estimate has no fill: its bar is a 1px dashed graphite box. Hover turns the bar Preview Pink, and on Next up it previews the task's share in the profile too.
+- **Date:** the deadline as everywhere, with "yours" after a dot, in the chart label style above the end of the bar on a paper halo; near the left edge it sits over the bar's start instead. An overdue date is ink at 700.
+- **Sub-tasks:** under their parent, indented 20px a level with the hairline per level. A row in a family without a deadline of its own says so in body small graphite instead of a bar.
+- **Axis:** over a 2px ink rule, ticks with hairlines down through the rows: each Monday ("2 Nov") or each first of a month ("Nov", with the year when it isn't this one), in the chart label style; a label too close to the right edge is left out. Today is a 1px ink line through the rows, labelled TODAY in label style above the ticks.
+- **Scale:** text tabs Weeks, Months, Fit in the head's left cell. Weeks is 24px a day and Months 6px a day, scrolling sideways; Fit, the default, fits everything from the first start to the last deadline into the width and ticks by the week up to ten weeks, by the month beyond.
+- **Key:** under the chart in body small graphite: the bar with its ink part, the margin's tail (when a bar has one), the dashed box (when a bar has one), and today.
+- **Without a deadline:** the tasks whose family has no deadline are listed under the chart in the rail list's style, headed WITHOUT A DEADLINE with the count, in columns of at least 300px: the place in the order ("2="), the title and its category (after "starts Tue 1 Dec ·" when it hasn't started), and what's left. With nothing to chart, a dashed graphite box says "Nothing here has a deadline, so there's nothing to draw. Everything is listed below."
+- **Phone:** no sideways scroll. Each row is the title and its line, which adds "due Tue 15 Dec · yours Mon 14 Dec", then the bar under it across the full width, with today drawn in each bar's own track. Weeks shows the four weeks from this Monday and Months the four months from this one, bars running past the edge cut off; Fit shows the whole span. The bar's own date label is left out.
+
 ### Results sheet
 
 - **Head:** label-style column heads over a 2px ink rule; numeric columns right-aligned.
