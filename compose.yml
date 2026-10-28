@@ -20,6 +20,8 @@ services:
       EVENTUALLY_ADMIN_PASSWORD: ${EVENTUALLY_ADMIN_PASSWORD:-}
       # an http:// address here lets browsers keep the login without HTTPS, e.g. on a home network
       EVENTUALLY_PUBLIC_URL: ${EVENTUALLY_PUBLIC_URL:-}
+      # the time zone of the nightly backup at 03:00, such as Europe/Warsaw
+      TZ: ${TZ:-UTC}
     restart: unless-stopped
 
 volumes:

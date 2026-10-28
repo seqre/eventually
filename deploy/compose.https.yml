@@ -1,0 +1,45 @@
+# eventually behind Caddy, which gets HTTPS certificates on its own (docs/DEPLOYMENT.md).
+# Put your address in Caddyfile and in EVENTUALLY_PUBLIC_URL, then, in this directory:
+#
+#   openssl rand -hex 32 > secret_key
+#   EVENTUALLY_PUBLIC_URL=https://tasks.example.com \
+#   EVENTUALLY_ADMIN_USERNAME=admin EVENTUALLY_ADMIN_PASSWORD=... docker compose -f compose.https.yml up -d
+services:
+  eventually:
+    image: ${EVENTUALLY_IMAGE:-eventually}
+    build: ..
+    volumes:
+      - eventually-data:/data
+    environment:
+      EVENTUALLY_SECRET_KEY_FILE: /run/secrets/secret_key
+      EVENTUALLY_PUBLIC_URL: ${EVENTUALLY_PUBLIC_URL:?set EVENTUALLY_PUBLIC_URL to the https:// address in Caddyfile}
+      # used only on the first start, to create the admin account
+      EVENTUALLY_ADMIN_USERNAME: ${EVENTUALLY_ADMIN_USERNAME:-}
+      EVENTUALLY_ADMIN_PASSWORD: ${EVENTUALLY_ADMIN_PASSWORD:-}
+      TZ: ${TZ:-UTC}
+    secrets:
+      - secret_key
+    restart: unless-stopped
+
+  caddy:
+    image: docker.io/library/caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - eventually
+    restart: unless-stopped
+
+secrets:
+  secret_key:
+    file: ./secret_key
+
+volumes:
+  eventually-data:
+  caddy-data:
+  caddy-config:

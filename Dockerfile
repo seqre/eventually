@@ -4,6 +4,10 @@
 #
 #   docker build -t eventually .
 #   docker run -p 8000:8000 -v eventually-data:/data -e EVENTUALLY_SECRET_KEY=... eventually
+#
+# The `binary` target exports just the binary, for running it without a container:
+#
+#   docker build --target binary --output dist .
 
 # Keep these in step with flake.nix (Rust, Trunk) and Cargo.toml (wasm-bindgen).
 ARG RUST_VERSION=1.99.1
@@ -47,6 +51,9 @@ COPY . .
 RUN cd crates/web && trunk build --release --offline
 RUN cargo build --release -p eventually \
     && mkdir /data
+
+FROM scratch AS binary
+COPY --from=builder /src/target/release/eventually /eventually
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=builder /src/target/release/eventually /eventually

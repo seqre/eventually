@@ -44,6 +44,20 @@ jobs:
       - name: cargo-deny
         run: nix develop --command cargo deny check
 
+  nix:
+    name: Nix package and NixOS module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # the installer turns on KVM, which the NixOS test's VM runs on
+      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: nix-community/cache-nix-action@v6
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'Cargo.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+      # builds the package and runs the NixOS VM test (nix/test.nix)
+      - run: nix flake check -L
+
   container:
     name: Container and browser tests
     runs-on: ubuntu-latest

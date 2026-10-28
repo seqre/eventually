@@ -1,0 +1,62 @@
+# eventually as a systemd service, for the static binary from a release (docs/DEPLOYMENT.md):
+#
+#   install -m 755 eventually-x86_64-linux-musl /usr/local/bin/eventually
+#   install -d -m 700 /etc/eventually
+#   openssl rand -hex 32 > /etc/eventually/secret_key
+#   cp eventually.service /etc/systemd/system/ && systemctl daemon-reload
+#   systemctl enable --now eventually
+#
+# The database and its backups are in /var/lib/eventually. Other settings, such as
+# EVENTUALLY_PUBLIC_URL, go in /etc/eventually/env as KEY=value lines.
+
+[Unit]
+Description=eventually task manager
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/eventually --config production --listen 127.0.0.1:8000
+Restart=on-failure
+Environment=EVENTUALLY_DATA_DIR=/var/lib/eventually
+Environment=EVENTUALLY_SECRET_KEY_FILE=%d/secret_key
+LoadCredential=secret_key:/etc/eventually/secret_key
+# for the first start only: the admin account, with its password in /etc/eventually/admin_password
+#Environment=EVENTUALLY_ADMIN_USERNAME=admin
+#Environment=EVENTUALLY_ADMIN_PASSWORD_FILE=%d/admin_password
+#LoadCredential=admin_password:/etc/eventually/admin_password
+EnvironmentFile=-/etc/eventually/env
+
+DynamicUser=yes
+StateDirectory=eventually
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/eventually
+UMask=0077
+
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateUsers=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectSystem=strict
+RemoveIPC=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

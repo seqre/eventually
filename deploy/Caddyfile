@@ -1,0 +1,7 @@
+# Caddy in front of eventually, with HTTPS certificates from Let's Encrypt (docs/DEPLOYMENT.md).
+# Replace the address with yours; it must point at this server. With compose.https.yml,
+# `eventually:8000` is the eventually container; with eventually on the host, use 127.0.0.1:8000.
+tasks.example.com {
+	encode zstd gzip
+	reverse_proxy eventually:8000
+}
