@@ -55,6 +55,7 @@ impl Filter {
         RankedListQuery {
             available: self.available.map(effort::hours),
             category_id: self.category,
+            upcoming: false,
         }
     }
 

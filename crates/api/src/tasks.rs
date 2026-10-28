@@ -256,6 +256,10 @@ pub struct TaskListQuery {
     /// sections (C5).
     #[serde(default)]
     pub subtree: bool,
+    /// Whether to list the open tasks whose start date is still to come as well, in their
+    /// places among the others (T8), as the table and Gantt chart show them (V1, V3).
+    #[serde(default)]
+    pub upcoming: bool,
 }
 
 /// Query of `GET /api/v1/tasks/{id}/sub-tasks`.

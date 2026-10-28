@@ -93,6 +93,10 @@ pub struct RankedListQuery {
     /// Only tasks in this category and its sub-categories.
     #[serde(default)]
     pub category_id: Option<i64>,
+    /// Whether to list the tasks whose start date is still to come as well, ranked among the
+    /// others (T8), as the table and Gantt chart show them (V1, V3).
+    #[serde(default)]
+    pub upcoming: bool,
 }
 
 /// Why a task is where it is in a list (P6).

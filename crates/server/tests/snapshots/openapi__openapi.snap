@@ -1,6 +1,5 @@
 ---
 source: crates/server/tests/openapi.rs
-assertion_line: 20
 expression: spec
 ---
 {
@@ -1534,6 +1533,17 @@ expression: spec
               "type": "boolean"
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "upcoming",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Whether to list the open tasks whose start date is still to come as well, in their\nplaces among the others (T8), as the table and Gantt chart show them (V1, V3).",
+              "type": "boolean"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -2084,6 +2094,17 @@ expression: spec
               ]
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "upcoming",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Whether to list the tasks whose start date is still to come as well, ranked among the\nothers (T8), as the table and Gantt chart show them (V1, V3).",
+              "type": "boolean"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -2129,6 +2150,17 @@ expression: spec
               "type": [
                 "integer"
               ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "upcoming",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Whether to list the tasks whose start date is still to come as well, ranked among the\nothers (T8), as the table and Gantt chart show them (V1, V3).",
+              "type": "boolean"
             },
             "style": "form"
           }
@@ -4308,6 +4340,17 @@ expression: spec
               "type": [
                 "integer"
               ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "upcoming",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Whether to list the tasks whose start date is still to come as well, ranked among the\nothers (T8), as the table and Gantt chart show them (V1, V3).",
+              "type": "boolean"
             },
             "style": "form"
           }

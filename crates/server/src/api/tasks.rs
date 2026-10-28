@@ -63,11 +63,21 @@ pub(crate) fn set_effort(task: &mut Task, effort: Effort) {
     task.remaining_effort = effort.remaining();
 }
 
-/// Whether a list asking for `filter` includes the task, on the day `today` (T8, K4).
-fn in_state(filter: Option<api::TaskStateFilter>, tree: &Tree, id: i64, today: Date) -> bool {
+/// Whether a list asking for `state` includes the task, on the day `today` (T8, K4); with
+/// `upcoming`, open tasks whose start date is still to come are let in too.
+fn in_state(
+    state: Option<api::TaskStateFilter>,
+    upcoming: bool,
+    tree: &Tree,
+    id: i64,
+    today: Date,
+) -> bool {
     let open = tree.is_open(id);
     let started = tree.task(id).start_date.is_none_or(|start| start <= today);
-    match filter.unwrap_or(api::TaskStateFilter::Open) {
+    if upcoming && open && !started {
+        return true;
+    }
+    match state.unwrap_or(api::TaskStateFilter::Open) {
         api::TaskStateFilter::Open => open && started,
         api::TaskStateFilter::Upcoming => open && !started,
         api::TaskStateFilter::Closed => !open,
@@ -76,7 +86,7 @@ fn in_state(filter: Option<api::TaskStateFilter>, tree: &Tree, id: i64, today: D
 }
 
 /// Lists the tasks of a category, or of its whole subtree (C5): the open ones whose start date
-/// has come, unless asked otherwise (T8, K4). Open tasks come in the list's sections (C4): those
+/// has come, unless asked otherwise (T8, K4, V1). Open tasks come in the list's sections (C4): those
 /// ranked by a deadline by deadline pressure for the reader (P3), then the ones without, in
 /// their category's order and Unranked last, merged across sub-categories as in Whenever (P8).
 /// Each is followed by its sub-tasks, ordered among their siblings the same way (T6). Closed
@@ -102,7 +112,7 @@ pub(super) async fn list(
     let trees = ranking::trees(&db, &ids).await?;
     let arranged = ranking::arrange(
         &trees,
-        |tree, id| in_state(query.state, tree, id, today),
+        |tree, id| in_state(query.state, query.upcoming, tree, id, today),
         &ranking::tree_order(&categories),
         &viewer,
     );
@@ -128,7 +138,7 @@ pub(super) async fn sub_tasks(
     let below: HashSet<i64> = trees[0].subtree(task_id).into_iter().skip(1).collect();
     let arranged = ranking::arrange(
         &trees,
-        |tree, id| below.contains(&id) && in_state(query.state, tree, id, today),
+        |tree, id| below.contains(&id) && in_state(query.state, false, tree, id, today),
         &[],
         &viewer,
     );

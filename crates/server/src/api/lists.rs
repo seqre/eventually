@@ -136,7 +136,7 @@ pub(super) async fn quick_wins(
     Ok(Json(list))
 }
 
-/// The user's open tasks that have started and that `fits` lets in, across their categories or
+/// The user's open tasks that have started (or all of them, when asked) and that `fits` lets in, across their categories or
 /// in the asked-for category's subtree, ranked for them (P9, P13). A sub-task follows its parent
 /// when both are let in, and is ranked on its own otherwise. Until sharing comes in M8, all of a user's
 /// categories are private, so every task in them counts as assigned to the user.
@@ -172,7 +172,7 @@ async fn arranged(
 
     let trees = ranking::trees(db, &ids).await?;
     let include = |tree: &Tree, id: i64| {
-        let started = tree.task(id).start_date.is_none_or(|start| start <= today);
+        let started = query.upcoming || tree.task(id).start_date.is_none_or(|start| start <= today);
         // "I have 15 minutes": only tasks known to fit
         let fits_in = available.is_none_or(|available| {
             tree.effort(id)
