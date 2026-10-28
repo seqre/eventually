@@ -138,7 +138,7 @@ These apply from the first milestone on, because adding them later means reworki
 - Merged view of a category's subtree (C5).
 - **Next up**: tasks with a deadline across all categories, ranked by deadline pressure and tasks unblocked (P7).
 - **Whenever**: tasks without a deadline across all categories, keeping each category's order and interleaving categories by tasks unblocked and position (P8).
-- At this stage both lists contain the user's own private tasks (P9, first part). The "tasks unblocked" part of every ranking stays at zero until dependencies arrive in M5.
+- At this stage both lists contain the user's own private tasks (P9, first part). The "tasks unblocked" part of every ranking stays at zero until dependencies arrive (see Not scheduled yet).
 - **Quick wins** by original estimate, with a personal limit, default 30 min (P12).
 - Filters by available time and category (P13).
 - Every ranking returns its explanation ("why is this on top?") (P6).
@@ -157,27 +157,24 @@ These apply from the first milestone on, because adding them later means reworki
 
 ---
 
-## M5 — Sub-tasks and dependencies
+## M5 — Sub-tasks
 
-**Goal:** break work down and express what blocks what.
+**Goal:** break work down into smaller pieces.
 
 ### M5a — Backend
 
 - Sub-tasks of any depth, always in the parent's category and moved with it (T7, T16).
-- A parent's estimate is its own or its sub-tasks' total, whichever is greater; its remaining effort is its open sub-tasks' remaining plus the part of its estimate no sub-task covers yet; its time spent includes theirs. Check-ins and direct updates only on tasks without sub-tasks (T5, T6).
-- A task can be completed only when its sub-tasks are closed; closing it can close all open sub-tasks the same way (K2, K3).
-- "Blocked by" dependencies across categories; circular dependencies rejected; blocked tasks marked as such (T10).
-- Rejecting or deleting a blocking task unblocks the tasks it blocks or keeps them blocked, as the caller chooses (K5, K6).
-- Dependencies feed the "tasks unblocked" part of category lists, Next up and Whenever (P3, P7, P8).
+- A parent's estimate is its own or its sub-tasks' total, whichever is greater; its remaining effort is its open sub-tasks' remaining plus the part of its own remaining effort no sub-task covers yet; its time spent includes theirs. Check-ins and direct updates only on tasks without sub-tasks (T5, T6).
+- A task can be completed only when its sub-tasks are closed; closing it can close all open sub-tasks the same way (K2, K3). Deleting a task with sub-tasks deletes them too, when the caller asks for it.
+- Only top-level tasks are ranked in category lists, Next up and Whenever. A parent ranks by its rolled-up remaining effort, or by its most pressing open sub-task when that ranks it higher, and its open sub-tasks follow it, ordered among their siblings the way a category's list is (C4, O1, P3, P7, P8).
 
-**Done when:** through the API, "Thesis" is estimated at 20 h and gets two chapters of 6 h and 4 h, the parent still has 20 h remaining, chapter 2 is blocked by chapter 1, an attempt to make chapter 1 depend on chapter 2 is rejected, and chapter 1's ranking explanation mentions that it unblocks chapter 2.
+**Done when:** through the API, "Thesis" is estimated at 20 h and gets two chapters of 6 h and 4 h, the parent still has 20 h remaining, a check-in on the parent is refused, the chapters follow it in Next up, and completing it is refused until the chapters are closed or it is closed together with them.
 
 ### M5b — Frontend
 
 - Sub-tasks shown nested under their parent, with the parent's estimate, remaining effort and time spent (T6).
+- Adding sub-tasks to a task, and taking a sub-task out of its parent.
 - Closing a parent with open sub-tasks offers to close them all the same way (K3).
-- Adding and removing dependencies, with search for the blocking task; blocked tasks dimmed (T10).
-- The unblock-or-keep-blocked question when rejecting or deleting a blocking task (K5, K6).
 
 **Done when:** the same scenario as in M5a works in the browser.
 
@@ -354,16 +351,22 @@ These apply from the first milestone on, because adding them later means reworki
 
 ---
 
+## Not scheduled yet
+
+- Dependencies between tasks: "blocked by" across categories, circular dependencies rejected, blocked tasks dimmed in Next up and Whenever (T10), the unblock-or-keep-blocked question when a blocking task is rejected or deleted (K5, K6), and the "tasks unblocked" part of the rankings (P3, P7, P8). The ranking already has an unblocking weight, which counts nothing until then.
+
+---
+
 ## Requirement coverage
 
 | Area | Milestones |
 |---|---|
 | Categories C1–C5 | C1–C3: M1 · C4: M3, M4 · C5: M4 |
-| Tasks T1–T16 | T1–T5, T8, T9: M2 (hard deadlines M1) · T6, T7, T10: M5 · T11: M8 · T12–T15: M9 · T16: M1, M5, M8 |
-| Closing K1–K7 | K1, K4, K7: M1 · K2, K3, K5: M5 · K6: M1, M5 |
+| Tasks T1–T16 | T1–T5, T8, T9: M2 (hard deadlines M1) · T6, T7: M5 · T10: not scheduled yet · T11: M8 · T12–T15: M9 · T16: M1, M5, M8 |
+| Closing K1–K7 | K1, K4, K7: M1 · K2, K3: M5 · K5: not scheduled yet · K6: M1, M5 (blocking tasks: not scheduled yet) |
 | Ordering O1–O4 | O1, O2, O4: M3 · O3: M8 |
 | Views V1–V3 | V1: M1, M7 · V2: M4, M7 · V3: M7 |
-| Prioritization P1–P13 | P1–P8, P10, P12, P13: M4 (unblocking from M5) · P9: M4, M8 · P11: M8 |
+| Prioritization P1–P13 | P1–P8, P10, P12, P13: M4 (unblocking: not scheduled yet) · P9: M4, M8 · P11: M8 |
 | Free time and pacing F1–F7 | F1–F3: M4 · F4, F5: M6, M10 · F6: M9, M10 · F7: M8, M10 |
 | Safety margin M1–M8 | M6 (recurring-task switch: M9) |
 | Notifications N1–N5 | M10 |
