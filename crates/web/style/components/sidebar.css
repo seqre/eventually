@@ -14,5 +14,10 @@
     &.is-sub { font-size: 14px; min-height: 30px; }
   }
   .sidebar-manage { font-size: var(--text-s); color: var(--ink-2); margin-top: var(--gap-1); }
-  .sidebar-foot { margin-top: auto; font-size: var(--text-s); color: var(--ink-2); &[aria-current="page"] { color: var(--ink); } }
+  /* the admin pages for admins, then settings */
+  .sidebar-foot {
+    margin-top: auto; display: grid;
+    & .sidebar-item { font-size: var(--text-s); color: var(--ink-2); &[aria-current="page"] { color: var(--ink); } }
+  }
+  .sidebar-count { margin-left: auto; font-size: var(--text-s); color: var(--ink-2); font-weight: 400; }
 }

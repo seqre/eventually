@@ -1,4 +1,4 @@
-use eventually_api::{Task, TaskStateFilter};
+use eventually_api::{Category, Role, Task, TaskStateFilter};
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
@@ -173,6 +173,9 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     let edit_link = move || {
         let category = category.get().filter(|c| !c.is_inbox)?;
         Some(view! {
+            <a class="action" href=format!("/categories/{}/sharing", category.id)>
+                {t!(i18n, category_page.sharing)}
+            </a>
             <a class="action" href=format!("/categories/{}/edit", category.id)>
                 {t!(i18n, category_page.edit)}
             </a>
@@ -216,6 +219,7 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     view! {
         <Show when=move || !missing() fallback=NotFoundPage>
             <PageHead title=name>
+                {move || category.get().map(|category| view! { <SharedWith category /> })}
                 {parent}
                 " "
                 {count}
@@ -297,4 +301,38 @@ fn WorkLeft(tasks: Vec<Task>) -> impl IntoView {
         view! { " " {t!(i18n, category_page.unestimated, count = move || unestimated)} }
     });
     view! { {left} {unestimated} }
+}
+
+/// Who a shared category is shared with, for the line under its title (S4).
+#[component]
+fn SharedWith(category: Category) -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let id = category.id;
+    let members = LocalResource::new(move || async move {
+        if category.shared {
+            api::members(id).await.unwrap_or_default()
+        } else {
+            Vec::new()
+        }
+    });
+    move || {
+        if !category.shared {
+            return None;
+        }
+        let me = app.user_id();
+        let members = members.get()?;
+        Some(if category.role == Role::Owner {
+            let names: Vec<String> = members
+                .into_iter()
+                .filter(|member| member.role == Role::Editor && Some(member.user_id) != me)
+                .map(|member| member.display_name)
+                .collect();
+            let names = words::people(i18n, &names);
+            view! { {t!(i18n, category_page.shared_with, <b> = <b />, names)} " " }.into_any()
+        } else {
+            let name = app.person_name(category.owner_id).unwrap_or_default();
+            view! { {t!(i18n, category_page.shared_by, <b> = <b />, name)} " " }.into_any()
+        })
+    }
 }

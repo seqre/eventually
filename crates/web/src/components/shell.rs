@@ -139,6 +139,23 @@ fn Sidebar() -> impl IntoView {
                         {t!(i18n, nav.quick_wins)}
                     </a>
                 </Show>
+                // only once a category is shared, or something is still waiting (P11)
+                <Show when=move || { app.shares_any() || app.up_for_grabs_count() > 0 }>
+                    <a
+                        class="sidebar-item"
+                        href="/up-for-grabs"
+                        aria-current=current("/up-for-grabs", false)
+                    >
+                        {t!(i18n, nav.up_for_grabs)}
+                        {move || {
+                            let count = app.up_for_grabs_count();
+                            (count > 0).then(|| view! {
+                                <span class="sidebar-count" aria-hidden="true">{count}</span>
+                                <span class="sr-only">", "{t!(i18n, nav.up_for_grabs_count, count)}</span>
+                            })
+                        }}
+                    </a>
+                </Show>
             </section>
             <section>
                 <h2 class="sidebar-heading">{t!(i18n, nav.categories)}</h2>
@@ -151,13 +168,16 @@ fn Sidebar() -> impl IntoView {
                     {t!(i18n, nav.manage_categories)}
                 </a>
             </section>
-            <a
-                class="sidebar-item sidebar-foot"
-                href="/settings"
-                aria-current=current("/settings", false)
-            >
-                {t!(i18n, nav.settings)}
-            </a>
+            <div class="sidebar-foot">
+                <Show when=move || app.is_admin()>
+                    <a class="sidebar-item" href="/admin" aria-current=current("/admin", true)>
+                        {t!(i18n, nav.admin)}
+                    </a>
+                </Show>
+                <a class="sidebar-item" href="/settings" aria-current=current("/settings", false)>
+                    {t!(i18n, nav.settings)}
+                </a>
+            </div>
         </nav>
     }
 }

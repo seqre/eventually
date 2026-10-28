@@ -34,7 +34,7 @@ enum TableProblem {
 }
 
 /// Hours typed in a box, with a comma or a point, from 0.
-fn parse_from(text: &str) -> Option<f64> {
+pub(crate) fn parse_from(text: &str) -> Option<f64> {
     let hours: f64 = text.trim().replace(',', ".").parse().ok()?;
     (hours.is_finite() && hours >= 0.0).then_some(hours)
 }
@@ -69,7 +69,7 @@ fn table(rows: &[(String, String)]) -> Result<Vec<MarginRange>, TableProblem> {
 }
 
 /// Hours as a box shows them: "20", "2.5".
-fn box_text(hours: f64) -> String {
+pub(crate) fn box_text(hours: f64) -> String {
     let text = format!("{hours:.2}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
@@ -326,7 +326,7 @@ fn RangeItem(
 
 /// A box for a number, with its unit after it, dashed while it can't be read.
 #[component]
-fn NumberBox(
+pub(crate) fn NumberBox(
     text: RwSignal<String>,
     label: Signal<String>,
     suffix: Signal<String>,

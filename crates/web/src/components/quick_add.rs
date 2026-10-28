@@ -17,7 +17,7 @@ use crate::words::{self, DeadlineText};
 const PREVIEW_DELAY: Duration = Duration::from_millis(250);
 
 /// A one-line field that adds a task on Enter, and shows under it what it understood while you
-/// type: `#category`, `~2h`, `next week`, `due fri`, `from mon` (A5). The server reads the line
+/// type: `#category`, `@name`, `~2h`, `next week`, `due fri`, `from mon` (A5). The server reads the line
 /// in both cases, through `POST /tasks/parse`. Styles: `style/components/quick-add.css`.
 #[component]
 pub(crate) fn QuickAdd(
@@ -281,6 +281,20 @@ fn Understood(task: NewTask, parent: Option<String>) -> impl IntoView {
             </span>
         }
     });
+    // `@name` in a shared category (S6)
+    let assignee = task.assignee_id.map(|id| {
+        let name = if app.user_id() == Some(id) {
+            t_string!(i18n, person.you).to_owned()
+        } else {
+            app.person_name(id).unwrap_or_default()
+        };
+        view! {
+            <span class="quick-add-part">
+                <span class="quick-add-part-label">{t!(i18n, quick_add.assignee)}</span>
+                <span class="quick-add-part-value">{name}</span>
+            </span>
+        }
+    });
     let start = task.start_date.map(|date| {
         view! {
             <span class="quick-add-part">
@@ -310,6 +324,7 @@ fn Understood(task: NewTask, parent: Option<String>) -> impl IntoView {
     view! {
         <span class="quick-add-title">{task.title}</span>
         {place}
+        {assignee}
         {effort}
         {deadline}
         {start}

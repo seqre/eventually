@@ -22,6 +22,18 @@ pub(crate) fn amount(i18n: I18nContext<Locale>, amount: Amount) -> String {
     }
 }
 
+/// People's names in a sentence: "Ben", "Ben and Carol", "Ben, Carol and Dana".
+pub(crate) fn people(i18n: I18nContext<Locale>, names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => {
+            let first = rest.join(", ");
+            t_string!(i18n, person.and, first, last = last.clone()).to_string()
+        }
+    }
+}
+
 /// An estimate or remaining effort, given in hours, rounded the way it is shown (T2).
 pub(crate) fn rounded(i18n: I18nContext<Locale>, hours: f64) -> String {
     amount(i18n, effort::rounded(effort::minutes(hours)))

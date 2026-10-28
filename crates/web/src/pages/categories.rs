@@ -1,4 +1,4 @@
-use eventually_api::NewCategory;
+use eventually_api::{NewCategory, Role};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -27,11 +27,11 @@ pub(crate) fn CategoriesPage() -> impl IntoView {
     let error = RwSignal::new(None::<ApiError>);
     let added = RwSignal::new(None::<String>);
 
-    // the Inbox can't hold sub-categories
+    // the Inbox can't hold sub-categories, and only its owner adds them to a category (S5)
     let parents = Signal::derive(move || {
         app.category_list()
             .into_iter()
-            .filter(|c| !c.is_inbox)
+            .filter(|c| !c.is_inbox && c.role == Role::Owner)
             .collect::<Vec<_>>()
     });
 

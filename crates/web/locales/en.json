@@ -11,7 +11,10 @@
     "lists": "Lists",
     "next_up": "Next up",
     "whenever": "Whenever",
-    "quick_wins": "Quick wins"
+    "quick_wins": "Quick wins",
+    "up_for_grabs": "Up for grabs",
+    "up_for_grabs_count": "{{ count }} up for grabs",
+    "admin": "Admin"
   },
   "category": {
     "inbox": "Inbox"
@@ -58,7 +61,7 @@
     "undo": "Undo"
   },
   "quick_add": {
-    "syntax": "Add <code>#category</code> <code>~2h</code> <code>next week</code> <code>due fri</code> <code>from mon</code> to say more.",
+    "syntax": "Add <code>#category</code> <code>@name</code> <code>~2h</code> <code>next week</code> <code>due fri</code> <code>from mon</code> to say more.",
     "category": "In",
     "effort": "Effort",
     "due": "Due",
@@ -67,7 +70,9 @@
     "enter": "Enter adds it",
     "problem": "<b>Can’t add it yet:</b> {{ detail }}.",
     "part_of": "Part of",
-    "sub_task_category": "A sub-task stays in its parent’s category, so leave out the #category."
+    "sub_task_category": "A sub-task stays in its parent’s category, so leave out the #category.",
+    "assignee": "For",
+    "nobody": "up for grabs"
   },
   "tasks": {
     "label": "Tasks",
@@ -158,7 +163,10 @@
     "none_upcoming": "Nothing waiting to start.",
     "subtree": "With sub-categories",
     "merged_order": "Every category keeps its own order. To change one, open it: {{ names }}.",
-    "change_order": "Change the order in {{ category }}"
+    "change_order": "Change the order in {{ category }}",
+    "sharing": "Sharing",
+    "shared_with": "Shared with <b>{{ names }}</b>.",
+    "shared_by": "<b>{{ name }}</b> shares it with you."
   },
   "task_page": {
     "new_title": "Add a task",
@@ -259,7 +267,8 @@
     "margin_usual": "On, as in every category until you turn it off. Only for you.",
     "margin_set_on": "On here and in the sub-categories that follow it. Only for you.",
     "margin_set_off": "Off here and in the sub-categories that follow it. Only for you.",
-    "margin_none": "You have no safety margin yet. <a>Set one in Settings</a>"
+    "margin_none": "You have no safety margin yet. <a>Set one in Settings</a>",
+    "editor_lede": "Only its owner can rename, move or delete <b>{{ name }}</b>. The safety margin here is yours alone."
   },
   "settings": {
     "title": "Settings",
@@ -349,7 +358,8 @@
     "limit_idle_label": "Days with nothing logged",
     "limits_unreadable": "<b>Some boxes don’t hold a number.</b> A percentage from 1 to 100, hours from 0, and days from 1.",
     "limits_saved": "<b>Saved.</b> Next up nudges with these now.",
-    "save_limits": "Save pacing nudges"
+    "save_limits": "Save pacing nudges",
+    "admin_link": "Admin pages"
   },
   "login": {
     "title": "Log in",
@@ -599,5 +609,176 @@
     "key_margin": "Your safety margin, on to the real deadline",
     "key_unestimated": "No estimate",
     "undated": "Without a deadline"
+  },
+  "person": {
+    "nobody": "up for grabs",
+    "you": "you",
+    "assigned_to": "Assigned to {{ name }}",
+    "assigned_to_you": "Assigned to you",
+    "unassigned": "Nobody has claimed it",
+    "and": "{{ first }} and {{ last }}"
+  },
+  "assignee": {
+    "label": "Assigned to",
+    "nobody": "Nobody yet: up for grabs",
+    "you": "{{ name }} (you)",
+    "hint": "Anyone in {{ category }} can take on its tasks, or give them to someone else in it.",
+    "line_nobody": "Nobody has claimed it yet.",
+    "line_person": "Assigned to <b>{{ name }}</b>.",
+    "line_you": "<b>It’s yours.</b>",
+    "claim": "Claim it",
+    "claimed": "<b>It’s yours now.</b>"
+  },
+  "grabs": {
+    "lede_one": "<b>{{ count }}</b> task in categories you share that nobody has taken on yet. Claim it to make it yours.",
+    "lede_other": "<b>{{ count }}</b> tasks in categories you share that nobody has taken on yet. Claim one to make it yours.",
+    "empty": "Nothing is waiting. Tasks nobody has taken on in your shared categories show up here.",
+    "not_shared": "Tasks nobody has taken on in a shared category show up here. Share a category from its page to work on it with someone.",
+    "with_deadline": "With a deadline",
+    "whenever": "Whenever",
+    "claim": "Claim",
+    "claim_named": "Claim {{ title }}",
+    "claimed_next_up": "<b>{{ title }}</b> is yours now, in your Next up.",
+    "claimed_whenever": "<b>{{ title }}</b> is yours now, in your Whenever.",
+    "undo": "Undo",
+    "line_one": "{{ count }} task up for grabs",
+    "line_other": "{{ count }} tasks up for grabs",
+    "line_rest": " in categories you share."
+  },
+  "sharing": {
+    "lede_private": "Only you see {{ name }}. Share it to work on it with someone else.",
+    "lede_owner": "Shared with <b>{{ names }}</b>. You own it.",
+    "lede_editor": "<b>{{ name }}</b> shares it with you. Only they can change who it’s shared with.",
+    "lede_inside": "Inside <b>{{ parent }}</b>, so it’s shared with everyone there. You can share it with more people on its own.",
+    "inbox": "The Inbox is yours alone, so it can’t be shared.",
+    "back": "Back to {{ name }}",
+    "members_label": "Members",
+    "owner": "Owner",
+    "editor": "Editor",
+    "you": "{{ name }} (you)",
+    "username": "@{{ username }}",
+    "since": "since {{ date }}",
+    "through": "through <b>{{ name }}</b>",
+    "make_owner": "Make owner",
+    "make_owner_named": "Make {{ name }} the owner",
+    "remove": "Remove",
+    "remove_named": "Remove {{ name }}",
+    "there": "Sharing of {{ name }}",
+    "add_label": "Share with",
+    "add_placeholder": "Their username",
+    "add_hint": "They see {{ name }} and everything in it straight away, and can add, change and claim its tasks.",
+    "share": "Share",
+    "existing_one": "<b>{{ name }} has 1 open task.</b> Who is it for once it’s shared?",
+    "existing_other": "<b>{{ name }} has {{ count }} open tasks.</b> Who are they for once it’s shared?",
+    "existing_mine": "Keep them mine",
+    "existing_unassigned": "Put them up for grabs",
+    "existing_hint": "Either way, anyone in it can give them to someone else later. New tasks start up for grabs.",
+    "added": "Shared with <b>{{ name }}</b>.",
+    "handover_question": "<b>Make {{ name }} the owner of {{ category }}?</b> You stay on as an editor. Only they can then rename or move it, or change who it’s shared with.",
+    "handover_confirm": "Make them the owner",
+    "handed_over": "<b>{{ name }}</b> owns it now.",
+    "remove_question": "<b>Stop sharing {{ category }} with {{ name }}?</b> The tasks assigned to them in it go up for grabs.",
+    "remove_confirm": "Stop sharing",
+    "keep": "Keep it",
+    "leaving_heading": "Leaving",
+    "leave": "Leave {{ name }}",
+    "leave_owner_hint": "Ownership passes to whoever has been in it longest.",
+    "leave_owner_question": "<b>Leave {{ category }}?</b> It leaves your lists, and {{ name }}, who has been in it longest, becomes its owner.",
+    "leave_editor_question": "<b>Leave {{ category }}?</b> It leaves your lists, and the tasks assigned to you in it go up for grabs.",
+    "inside_heading": "Handing over and leaving",
+    "inside_hint": "It goes with {{ parent }}, the category it’s in. Make someone else the owner, or leave, on the sharing page of {{ parent }}.",
+    "inherited_hint": "Shared through {{ parent }}: change it there."
+  },
+  "admin": {
+    "label": "Admin pages",
+    "accounts": "Accounts",
+    "invitations": "Invitations",
+    "ranking": "Ranking",
+    "only_title": "Admins only",
+    "only_lede": "Only an admin of this server can see this page.",
+    "copy": "Copy link",
+    "copied": "Copied.",
+    "link_label": "Link",
+    "keep": "Keep it"
+  },
+  "accounts": {
+    "lede_one": "<b>{{ count }}</b> account. New people join with an invitation.",
+    "lede_other": "<b>{{ count }}</b> accounts. New people join with an invitation.",
+    "you": "{{ name }} (you)",
+    "admin": "Admin",
+    "deactivated": "@{{ username }} · deactivated: can’t log in",
+    "username": "@{{ username }}",
+    "make_admin": "Make admin",
+    "remove_admin": "Remove admin",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "reset": "Password link",
+    "delete": "Delete",
+    "named": "{{ action }}: {{ name }}",
+    "reset_made": "A link for <b>{{ name }}</b> to set a new password. It works once, until <b>{{ date }}</b>, and logs them out everywhere else. Send it to them yourself.",
+    "delete_question": "<b>Delete the account of {{ name }}?</b> Their private categories and tasks are deleted. Categories they shared pass to whoever has been in them longest, and their tasks elsewhere go up for grabs. This can’t be undone.",
+    "delete_confirm": "Delete the account"
+  },
+  "invitations": {
+    "lede": "An invitation is a link that sets up one account. You send it yourself.",
+    "note_label": "Who it’s for",
+    "note_placeholder": "A note for you, such as their name",
+    "note_hint": "Only admins see the note.",
+    "create": "Make an invitation",
+    "made": "Send this link to <b>{{ name }}</b> yourself; eventually doesn’t send email. It works once, until <b>{{ date }}</b>.",
+    "made_no_note": "Send this link yourself; eventually doesn’t send email. It works once, until <b>{{ date }}</b>.",
+    "no_note": "No note",
+    "made_on": "Made {{ made }}",
+    "pending": "works until <b>{{ date }}</b>",
+    "used": "used by <b>{{ name }}</b>",
+    "expired": "expired on {{ date }}",
+    "withdraw": "Withdraw",
+    "withdraw_named": "Withdraw the invitation: {{ name }}",
+    "none": "No invitations yet."
+  },
+  "ranking_weights": {
+    "lede": "These weights rank everyone’s Next up on this server. Only admins can change them.",
+    "pressure": "Deadline pressure counts",
+    "pressure_label": "Deadline pressure weight",
+    "times": "×",
+    "hard": "A hard deadline’s pressure counts",
+    "hard_label": "Hard deadline weight",
+    "hard_after": "× a soft one’s",
+    "unblocking": "Each task it unblocks adds",
+    "unblocking_label": "Weight for each task unblocked",
+    "unblocking_hint": "Tasks can’t block each other yet, so the last one changes nothing for now.",
+    "problem": "<b>That isn’t a weight.</b> Use a number of 0 or more.",
+    "save": "Save ranking weights",
+    "saved": "Saved. Every list ranks with the new weights now.",
+    "usual": "Back to the usual weights"
+  },
+  "join": {
+    "title": "Set up your account",
+    "lede": "This invitation works once, until <b>{{ date }}</b>.",
+    "username": "Username",
+    "username_hint": "You log in with it, and others share categories with you by it.",
+    "name": "Your name",
+    "name_hint": "What others see beside the tasks you take on. Leave it empty to show your username.",
+    "password": "Password",
+    "zone": "Your days follow <b>{{ zone }}</b>, this device’s time zone. You can change it in Settings.",
+    "submit": "Set up my account",
+    "expired_title": "This invitation has expired",
+    "expired_lede": "Invitations work for a week. Ask whoever sent it for a new one.",
+    "used_title": "This invitation was used",
+    "used_lede": "It sets up one account, and someone already set theirs up with it. If that was you, log in.",
+    "missing_title": "This link doesn’t work",
+    "missing_lede": "It may have been withdrawn, or part of it is missing. Ask whoever sent it for a new one.",
+    "log_in": "Log in"
+  },
+  "reset": {
+    "title": "New password",
+    "lede": "For <b>{{ name }}</b>. This link works once, until <b>{{ date }}</b>. Setting a new password logs you out everywhere else.",
+    "password": "New password",
+    "submit": "Set the password",
+    "used_title": "This link was used",
+    "used_lede": "A password link works once. Ask an admin for a new one if you still need it.",
+    "expired_title": "This link has expired",
+    "expired_lede": "Password links work for a week. Ask an admin for a new one.",
+    "missing_lede": "It may have been replaced by a newer one, or part of it is missing. Ask an admin for a new one."
   }
 }

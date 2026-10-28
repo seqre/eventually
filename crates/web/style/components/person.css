@@ -1,0 +1,9 @@
+/* Who a task in a shared category is assigned to (S6): initials in a square box, or "up for grabs" in a dotted one, beside the title like the unestimated tag. */
+@layer components {
+  .person {
+    display: inline-block; min-width: 22px; padding: 0 4px; border: 1px solid var(--ink-2); font-size: 11px; font-weight: 700; font-stretch: 80%;
+    letter-spacing: .04em; line-height: 18px; text-align: center; text-transform: uppercase; color: var(--ink); vertical-align: 1px; white-space: nowrap; font-style: normal;
+    &.is-nobody { border-style: dotted; color: var(--ink-2); font-weight: 500; font-stretch: 100%; letter-spacing: 0; text-transform: none; font-size: var(--text-xs); }
+  }
+  .task-list-title .person { margin-left: var(--gap-2); }
+}

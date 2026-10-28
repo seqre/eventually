@@ -4,9 +4,11 @@
 //! ended; logging in itself is the exception.
 
 use eventually_api::{
-    Category, CheckIn, DeleteCategoryQuery, FreeTime, LoginRequest, Margin, NewCategory,
-    NewCheckIn, NewTask, PacingSummary, Place, Problem, QuickAdd, RankedListQuery, RankingWeights,
-    Task, TaskStateFilter, UpdateCategory, UpdateProfile, UpdateTask, User,
+    Account, Category, CheckIn, CreatedInvitation, CreatedPasswordReset, DeleteCategoryQuery,
+    FreeTime, Handover, Invitation, InvitationCheck, Join, LoginRequest, Margin, Member,
+    NewCategory, NewCheckIn, NewInvitation, NewMember, NewPassword, NewTask, PacingSummary,
+    PasswordResetCheck, Person, Place, Problem, QuickAdd, RankedListQuery, RankingWeights, Task,
+    TaskStateFilter, UpdateAccount, UpdateCategory, UpdateProfile, UpdateTask, User,
 };
 use gloo_net::http::{Request, Response};
 use leptos::prelude::window;
@@ -53,6 +55,111 @@ pub(crate) async fn me() -> ApiResult<User> {
 pub(crate) async fn update_me(update: &UpdateProfile) -> ApiResult<User> {
     let response = send(Request::patch("/api/v1/me").json(update), true).await?;
     json(response).await
+}
+
+/// The user and everyone they share a category with (S6).
+pub(crate) async fn people() -> ApiResult<Vec<Person>> {
+    get("/api/v1/people").await
+}
+
+/// Whether an invitation still works; anyone with the link can ask (S2).
+pub(crate) async fn check_invitation(token: &str) -> ApiResult<InvitationCheck> {
+    let url = format!("/api/v1/join/{}", js_sys::encode_uri_component(token));
+    json(send(Request::get(&url).build(), false).await?).await
+}
+
+/// Sets up an account with an invitation, and logs in as it.
+pub(crate) async fn join(token: &str, request: &Join) -> ApiResult<User> {
+    let url = format!("/api/v1/join/{}", js_sys::encode_uri_component(token));
+    json(send(Request::post(&url).json(request), false).await?).await
+}
+
+/// Whose password a reset link is for, and whether it still works.
+pub(crate) async fn check_password_reset(token: &str) -> ApiResult<PasswordResetCheck> {
+    let url = format!(
+        "/api/v1/password-reset/{}",
+        js_sys::encode_uri_component(token)
+    );
+    json(send(Request::get(&url).build(), false).await?).await
+}
+
+/// Sets a new password with a reset link, and logs in.
+pub(crate) async fn reset_password(token: &str, request: &NewPassword) -> ApiResult<User> {
+    let url = format!(
+        "/api/v1/password-reset/{}",
+        js_sys::encode_uri_component(token)
+    );
+    json(send(Request::post(&url).json(request), false).await?).await
+}
+
+/// Every account on the server; only an admin can ask (S2).
+pub(crate) async fn accounts() -> ApiResult<Vec<Account>> {
+    get("/api/v1/users").await
+}
+
+/// Makes a user an admin or not, or deactivates or reactivates their account.
+pub(crate) async fn update_account(id: i64, update: &UpdateAccount) -> ApiResult<Account> {
+    let url = format!("/api/v1/users/{id}");
+    json(send(Request::patch(&url).json(update), true).await?).await
+}
+
+/// Deletes an account (S7).
+pub(crate) async fn delete_account(id: i64) -> ApiResult<()> {
+    send(
+        Request::delete(&format!("/api/v1/users/{id}")).build(),
+        true,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Makes a link that lets a user set a new password.
+pub(crate) async fn create_password_reset(id: i64) -> ApiResult<CreatedPasswordReset> {
+    let url = format!("/api/v1/users/{id}/password-reset");
+    json(send(Request::post(&url).build(), true).await?).await
+}
+
+/// The invitations, the newest first.
+pub(crate) async fn invitations() -> ApiResult<Vec<Invitation>> {
+    get("/api/v1/invitations").await
+}
+
+pub(crate) async fn create_invitation(request: &NewInvitation) -> ApiResult<CreatedInvitation> {
+    json(send(Request::post("/api/v1/invitations").json(request), true).await?).await
+}
+
+/// Takes back an invitation that wasn't used yet.
+pub(crate) async fn revoke_invitation(id: i64) -> ApiResult<()> {
+    send(
+        Request::delete(&format!("/api/v1/invitations/{id}")).build(),
+        true,
+    )
+    .await?;
+    Ok(())
+}
+
+/// The members of a category: its owner first, then the others, the longest-standing first.
+pub(crate) async fn members(category_id: i64) -> ApiResult<Vec<Member>> {
+    get(&format!("/api/v1/categories/{category_id}/members")).await
+}
+
+/// Shares a category with another user (S4).
+pub(crate) async fn add_member(category_id: i64, request: &NewMember) -> ApiResult<Member> {
+    let url = format!("/api/v1/categories/{category_id}/members");
+    json(send(Request::post(&url).json(request), true).await?).await
+}
+
+/// Removes a member, or leaves the category when it is the user (S7).
+pub(crate) async fn remove_member(category_id: i64, user_id: i64) -> ApiResult<()> {
+    let url = format!("/api/v1/categories/{category_id}/members/{user_id}");
+    send(Request::delete(&url).build(), true).await?;
+    Ok(())
+}
+
+/// Hands the category over to one of its members (S5).
+pub(crate) async fn hand_over(category_id: i64, request: &Handover) -> ApiResult<Vec<Member>> {
+    let url = format!("/api/v1/categories/{category_id}/owner");
+    json(send(Request::post(&url).json(request), true).await?).await
 }
 
 /// All categories: the Inbox first, then the others in the order they were created.
@@ -112,6 +219,8 @@ pub(crate) enum RankedList {
     Whenever,
     /// Tasks with a small original estimate (P12).
     QuickWins,
+    /// The unassigned tasks of shared categories (P11).
+    UpForGrabs,
 }
 
 /// The user's tasks in a list across categories, filtered by available time and category (P13).
@@ -120,6 +229,7 @@ pub(crate) async fn ranked_list(list: RankedList, query: &RankedListQuery) -> Ap
         RankedList::NextUp => "/api/v1/next-up",
         RankedList::Whenever => "/api/v1/whenever",
         RankedList::QuickWins => "/api/v1/quick-wins",
+        RankedList::UpForGrabs => "/api/v1/up-for-grabs",
     };
     let mut pairs = Vec::new();
     if let Some(available) = query.available {
@@ -167,6 +277,12 @@ pub(crate) async fn ranking_weights() -> ApiResult<RankingWeights> {
     get("/api/v1/ranking-weights").await
 }
 
+/// Changes the ranking weights; only an admin can (S2).
+pub(crate) async fn set_ranking_weights(weights: &RankingWeights) -> ApiResult<RankingWeights> {
+    let response = send(Request::put("/api/v1/ranking-weights").json(weights), true).await?;
+    json(response).await
+}
+
 pub(crate) async fn task(id: i64) -> ApiResult<Task> {
     get(&format!("/api/v1/tasks/{id}")).await
 }
@@ -183,6 +299,12 @@ pub(crate) async fn parse_task(text: &QuickAdd) -> ApiResult<NewTask> {
 pub(crate) async fn update_task(id: i64, update: &UpdateTask) -> ApiResult<Task> {
     let url = format!("/api/v1/tasks/{id}");
     json(send(Request::patch(&url).json(update), true).await?).await
+}
+
+/// Assigns an unclaimed task of a shared category to the user (P11).
+pub(crate) async fn claim_task(id: i64) -> ApiResult<Task> {
+    let url = format!("/api/v1/tasks/{id}/claim");
+    json(send(Request::post(&url).build(), true).await?).await
 }
 
 /// Deletes a task, and its sub-tasks with it when `with_sub_tasks`; the server refuses to delete

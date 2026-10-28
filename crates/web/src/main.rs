@@ -37,8 +37,9 @@ use leptos_router::path;
 use crate::components::Shell;
 use crate::i18n::I18nContextProvider;
 use crate::pages::{
-    CategoriesPage, CategoryPage, EditCategoryPage, InboxPage, LoginPage, NewTaskPage, NextUpPage,
-    NotFoundPage, QuickWinsPage, SettingsPage, TaskPage, WheneverPage,
+    AccountsPage, CategoriesPage, CategoryPage, EditCategoryPage, InboxPage, InvitationsPage,
+    JoinPage, LoginPage, NewTaskPage, NextUpPage, NotFoundPage, QuickWinsPage, RankingPage,
+    ResetPasswordPage, SettingsPage, SharingPage, TaskPage, UpForGrabsPage, WheneverPage,
 };
 
 fn main() {
@@ -53,17 +54,24 @@ fn App() -> impl IntoView {
             <Router>
                 <Routes fallback=|| view! { <main class="shell-main"><NotFoundPage /></main> }>
                     <Route path=path!("/login") view=LoginPage />
+                    <Route path=path!("/join/:token") view=JoinPage />
+                    <Route path=path!("/reset-password/:token") view=ResetPasswordPage />
                     <ParentRoute path=path!("") view=Shell>
                         <Route path=path!("") view=NextUpPage />
                         <Route path=path!("/whenever") view=WheneverPage />
                         <Route path=path!("/quick-wins") view=QuickWinsPage />
+                        <Route path=path!("/up-for-grabs") view=UpForGrabsPage />
                         <Route path=path!("/inbox") view=InboxPage />
                         <Route path=path!("/categories") view=CategoriesPage />
                         <Route path=path!("/categories/:id") view=CategoryPage />
                         <Route path=path!("/categories/:id/edit") view=EditCategoryPage />
+                        <Route path=path!("/categories/:id/sharing") view=SharingPage />
                         <Route path=path!("/tasks/new") view=NewTaskPage />
                         <Route path=path!("/tasks/:id") view=TaskPage />
                         <Route path=path!("/settings") view=SettingsPage />
+                        <Route path=path!("/admin") view=AccountsPage />
+                        <Route path=path!("/admin/invitations") view=InvitationsPage />
+                        <Route path=path!("/admin/ranking") view=RankingPage />
                     </ParentRoute>
                 </Routes>
             </Router>

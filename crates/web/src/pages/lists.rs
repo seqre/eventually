@@ -180,6 +180,16 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
             {move || loaded().then(|| view! { <Lede ranking tasks=started filter summary /> })}
             {move || unreachable().then(|| view! { <ServerError /> })}
         </PageHead>
+        // the sidebar counts them; on a phone, where there is none, Next up does (P11)
+        {move || {
+            let count = app.up_for_grabs_count();
+            (ranking == Ranking::NextUp && count > 0).then(|| view! {
+                <p class="grabs-line">
+                    <a class="action" href="/up-for-grabs">{t!(i18n, grabs.line, count = move || count)}</a>
+                    {t!(i18n, grabs.line_rest)}
+                </p>
+            })
+        }}
         <div class="page-head-controls">
             <Filters filter />
             {switchable.then(|| view! { <LayoutSwitch layout /> })}

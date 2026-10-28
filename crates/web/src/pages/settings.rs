@@ -125,6 +125,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
 #[component]
 fn AccountSection() -> impl IntoView {
     let i18n = use_i18n();
+    let app = use_app();
     let log_out = move |_| {
         spawn_local(async move {
             // the session is gone either way once the login page loads
@@ -137,6 +138,10 @@ fn AccountSection() -> impl IntoView {
         <section class="form-section">
             <h2 class="form-section-heading">{t!(i18n, settings.account_heading)}</h2>
             <p class="form-actions">
+                // the sidebar's way to them isn't there on a phone
+                <Show when=move || app.is_admin()>
+                    <a class="action" href="/admin">{t!(i18n, settings.admin_link)}</a>
+                </Show>
                 <button type="button" class="action" on:click=log_out>
                     {t!(i18n, settings.log_out)}
                 </button>

@@ -1,6 +1,6 @@
 use eventually_api::{
-    Category, DeleteCategoryQuery, Margin, MarginCategory, TaskDisposal, TaskStateFilter, Update,
-    UpdateCategory,
+    Category, DeleteCategoryQuery, Margin, MarginCategory, Role, TaskDisposal, TaskStateFilter,
+    Update, UpdateCategory,
 };
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
@@ -15,7 +15,8 @@ use crate::pages::NotFoundPage;
 use crate::state::{category_name, category_url, use_app};
 use crate::tree;
 
-/// Renaming, moving and deleting a category, at `/categories/{id}/edit`.
+/// Renaming, moving and deleting a category, at `/categories/{id}/edit`. Only its owner does
+/// that (S5); everyone in it sets their own safety margin for it here.
 #[component]
 pub(crate) fn EditCategoryPage() -> impl IntoView {
     let app = use_app();
@@ -52,12 +53,14 @@ fn CategoryEditor(category: Category) -> impl IntoView {
         }
     });
 
-    // a category can't move into itself or what's inside it, nor into the Inbox
+    let owner = category.role == Role::Owner;
+    // a category can't move into itself or what's inside it, nor into the Inbox or a category
+    // someone else owns
     let own_tree = Signal::derive(move || tree::with_descendants(&app.category_list(), id));
     let parents = Signal::derive(move || {
         app.category_list()
             .into_iter()
-            .filter(|c| !c.is_inbox)
+            .filter(|c| !c.is_inbox && c.role == Role::Owner)
             .collect::<Vec<_>>()
     });
 
@@ -82,11 +85,18 @@ fn CategoryEditor(category: Category) -> impl IntoView {
                 .zip(margin.get_untracked().and_then(Result::ok))
                 .filter(|(chosen, margin)| *chosen != own_switch(margin, id))
                 .map(|(chosen, margin)| with_switch(margin, id, chosen));
+            let unchanged = update.name.is_none() && update.parent_id == Update::Keep;
+            let back = category_url(&original);
             spawn_local(async move {
                 if let Some(margin) = switched
                     && let Err(failure) = api::set_margin(&margin).await
                 {
                     error.set(Some(failure));
+                    return;
+                }
+                if unchanged {
+                    app.tasks_changed();
+                    navigate(&back, NavigateOptions::default());
                     return;
                 }
                 match api::update_category(id, &update).await {
@@ -102,6 +112,24 @@ fn CategoryEditor(category: Category) -> impl IntoView {
 
     let sub_count = move || own_tree.get().len() - 1;
     let lede_name = category.name.clone();
+
+    let margin = Signal::derive(move || margin.get().and_then(Result::ok));
+
+    if !owner {
+        return view! {
+            <PageHead title=Signal::derive(move || t_string!(i18n, category_edit.title).to_owned())>
+                {t!(i18n, category_edit.editor_lede, <b> = <b />, name = lede_name)}
+            </PageHead>
+            <form class="form" on:submit=save>
+                <MarginField parent switch margin />
+                <ErrorLine error />
+                <p class="form-actions">
+                    <button type="submit" class="action">{t!(i18n, category_edit.save)}</button>
+                </p>
+            </form>
+        }
+        .into_any();
+    }
 
     view! {
         <PageHead title=Signal::derive(move || t_string!(i18n, category_edit.title).to_owned())>
@@ -124,7 +152,7 @@ fn CategoryEditor(category: Category) -> impl IntoView {
                     none_label=Signal::derive(move || t_string!(i18n, categories_page.top_level).to_owned())
                 />
             </div>
-            <MarginField parent switch margin=Signal::derive(move || margin.get().and_then(Result::ok)) />
+            <MarginField parent switch margin />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">{t!(i18n, category_edit.save)}</button>
@@ -144,6 +172,7 @@ fn CategoryEditor(category: Category) -> impl IntoView {
             <DeleteCategory category own_tree />
         </section>
     }
+    .into_any()
 }
 
 /// The reader's own margin switch for a category (M5).

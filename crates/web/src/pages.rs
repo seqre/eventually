@@ -1,22 +1,30 @@
 //! One module per page.
 
+mod admin;
 mod categories;
 mod category;
 mod category_edit;
+mod grabs;
+mod join;
 mod lists;
 mod login;
 mod not_found;
 mod settings;
 mod settings_pacing;
 mod settings_ranking;
+mod sharing;
 mod task;
 mod task_family;
 
+pub(crate) use admin::{AccountsPage, InvitationsPage, RankingPage};
 pub(crate) use categories::CategoriesPage;
 pub(crate) use category::{CategoryPage, InboxPage};
 pub(crate) use category_edit::EditCategoryPage;
+pub(crate) use grabs::UpForGrabsPage;
+pub(crate) use join::{JoinPage, ResetPasswordPage};
 pub(crate) use lists::{NextUpPage, QuickWinsPage, WheneverPage};
 pub(crate) use login::LoginPage;
 pub(crate) use not_found::NotFoundPage;
 pub(crate) use settings::SettingsPage;
+pub(crate) use sharing::SharingPage;
 pub(crate) use task::{NewTaskPage, TaskPage};

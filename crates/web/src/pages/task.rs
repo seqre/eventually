@@ -23,7 +23,7 @@ use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
 use crate::pages::task_family::{EffortSplit, Parent, PartOfField, PartOfLine, SubTasksSection};
-use crate::state::{category_name, category_url, date_locale, use_app};
+use crate::state::{AppState, category_name, category_url, date_locale, use_app};
 use crate::words::{self, DeadlineText};
 
 /// The fields of the add and edit forms, as signals.
@@ -39,6 +39,8 @@ struct Fields {
     start: RwSignal<String>,
     /// The task it is a sub-task of (T7).
     part_of: RwSignal<Option<Parent>>,
+    /// Who it is assigned to, in a shared category (S6); `None` leaves it up for grabs.
+    assignee: RwSignal<Option<i64>>,
 }
 
 impl Fields {
@@ -56,7 +58,16 @@ impl Fields {
                     .unwrap_or_default(),
             ),
             part_of: RwSignal::new(None),
+            assignee: RwSignal::new(task.and_then(|t| t.assignee_id)),
         }
+    }
+
+    /// Whether the chosen category is shared, so the task can be assigned to someone in it.
+    fn shared(&self, app: AppState) -> bool {
+        self.category
+            .get()
+            .and_then(|id| app.category(id))
+            .is_some_and(|category| category.shared)
     }
 
     fn start_date(&self) -> Option<Date> {
@@ -119,7 +130,10 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
             deadline: fields.deadline.get_untracked(),
             start_date: fields.start_date(),
             effort: fields.estimate.get_untracked().map(effort::hours),
-            assignee_id: None,
+            assignee_id: fields
+                .assignee
+                .get_untracked()
+                .filter(|_| fields.shared(app)),
         };
         let navigate = navigate.clone();
         spawn_local(async move {
@@ -329,7 +343,15 @@ fn TaskEditor(task: Task) -> impl IntoView {
                     .then(|| estimate.and(left.get_untracked()))
                     .flatten()
                     .map(effort::hours),
-                assignee_id: Update::Keep,
+                // only where the field is shown: in a shared category
+                assignee_id: if fields.shared(app) {
+                    match changed(fields.assignee.get_untracked(), original.assignee_id) {
+                        Update::Clear if original.assignee_id.is_none() => Update::Keep,
+                        update => update,
+                    }
+                } else {
+                    Update::Keep
+                },
             };
             let back = back.clone();
             spawn_local(async move {
@@ -474,6 +496,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
     view! {
         <PageHead title=Signal::derive(move || t_string!(i18n, task_page.edit_title).to_owned())>
             {category_line}
+            <AssigneeLine live />
             {state_line}
             {due_line}
         </PageHead>
@@ -936,6 +959,9 @@ fn TaskFields(
                 <CategorySelect id="task-category" value=fields.category categories />
             </div>
         </Show>
+        <Show when=move || fields.shared(app)>
+            <AssigneeField fields />
+        </Show>
         <EffortField
             name="estimate"
             label=Signal::derive(move || t_string!(i18n, task_page.estimate_label).to_owned())
@@ -974,5 +1000,118 @@ fn TaskFields(
             <span class="form-hint">{t!(i18n, task_page.start_hint)}</span>
             {start_problem}
         </div>
+    }
+}
+
+/// Who the task is assigned to, chosen from the members of its shared category (S6).
+#[component]
+fn AssigneeField(fields: Fields) -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let members = LocalResource::new(move || {
+        let category = fields.category.get();
+        async move {
+            match category {
+                Some(id) => api::members(id).await.unwrap_or_default(),
+                None => Vec::new(),
+            }
+        }
+    });
+    let options = move || {
+        let me = app.user_id();
+        members
+            .get()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|member| {
+                let id = member.user_id;
+                let label = if Some(id) == me {
+                    t_string!(i18n, assignee.you, name = member.display_name).to_string()
+                } else {
+                    member.display_name
+                };
+                view! {
+                    <option value=id.to_string() selected=move || fields.assignee.get() == Some(id)>
+                        {label}
+                    </option>
+                }
+            })
+            .collect_view()
+    };
+    let category = move || {
+        fields
+            .category
+            .get()
+            .and_then(|id| app.category(id))
+            .map(|category| category_name(&category))
+            .unwrap_or_default()
+    };
+    view! {
+        <div class="form-field">
+            <label class="form-label" for="task-assignee">{t!(i18n, assignee.label)}</label>
+            <select
+                class="form-input"
+                id="task-assignee"
+                on:change=move |event| fields.assignee.set(event_target_value(&event).parse().ok())
+            >
+                <option value="" selected=move || fields.assignee.get().is_none()>
+                    {t!(i18n, assignee.nobody)}
+                </option>
+                {options}
+            </select>
+            <span class="form-hint">{move || t!(i18n, assignee.hint, category = category())}</span>
+        </div>
+    }
+}
+
+/// Under the title of a task in a shared category: who it is for, and the way to claim it while
+/// nobody has (P11).
+#[component]
+fn AssigneeLine(live: RwSignal<Task>) -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let claimed = RwSignal::new(false);
+    let error = RwSignal::new(None::<ApiError>);
+    let claim = move |_| {
+        let id = live.with_untracked(|task| task.id);
+        spawn_local(async move {
+            match api::claim_task(id).await {
+                Ok(task) => {
+                    error.set(None);
+                    claimed.set(true);
+                    live.set(task);
+                    app.tasks_changed();
+                }
+                Err(failure) => error.set(Some(failure)),
+            }
+        });
+    };
+    move || {
+        let task = live.get();
+        let shared = app.category(task.category_id)?.shared;
+        if !shared || task.state != TaskState::Open {
+            return None;
+        }
+        let line = match task.assignee_id {
+            None => view! {
+                {t!(i18n, assignee.line_nobody)}
+                " "
+                <button type="button" class="action" on:click=claim>{t!(i18n, assignee.claim)}</button>
+            }
+            .into_any(),
+            Some(id) if Some(id) == app.user_id() && claimed.get() => {
+                t!(i18n, assignee.claimed, <b> = <b />).into_any()
+            }
+            Some(id) if Some(id) == app.user_id() => t!(i18n, assignee.line_you, <b> = <b />).into_any(),
+            Some(id) => {
+                let name = app.person_name(id).unwrap_or_default();
+                t!(i18n, assignee.line_person, <b> = <b />, name).into_any()
+            }
+        };
+        // inside the line under the title, so not a paragraph of its own
+        let problem = error.get().map(|error| {
+            view! { " " <span role="alert">{error.detail.unwrap_or_default()}</span> }
+        });
+        Some(view! { {line} {problem} " " })
     }
 }

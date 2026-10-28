@@ -10,7 +10,8 @@ use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_wor
 use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
 use crate::components::{
-    DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, QuickAdd, WhyLine, WhyMath,
+    DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, PersonMark, QuickAdd, WhyLine,
+    WhyMath,
 };
 use crate::family::{self, Family};
 use crate::format;
@@ -698,6 +699,15 @@ fn TaskRow(
     };
     let unestimated_tag = (task.effort.is_none() && is_open)
         .then(|| view! { <span class="tag">{t!(i18n, effort.no_estimate)}</span> });
+    // who it is for, in a category's list of a shared category; the lists across categories
+    // hold only the reader's own tasks (P9)
+    let assignee = task.assignee_id;
+    let person = (is_open
+        && !matches!(view_kind, ListView::Ranked(_))
+        && app
+            .category(task.category_id)
+            .is_some_and(|category| category.shared))
+    .then(|| view! { <PersonMark assignee /> });
 
     let (estimate, remaining, time_spent, deadline) = (
         task.effort,
@@ -1092,6 +1102,7 @@ fn TaskRow(
             <span class="task-list-title">
                 {task.title.clone()}
                 {unestimated_tag}
+                {person}
                 {paced.then(|| view! { <PaceMarks pacing=task.pacing /> })}
             </span>
             {category_line}
