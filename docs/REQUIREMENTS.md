@@ -121,7 +121,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **F2.** Users can override their free time for specific dates or date ranges (a vacation, a busy day), including setting it to zero.
 - **F3.** Deadlines are counted in calendar days. Free time determines how many of the needed hours fit into those days.
 - **F4.** For each task and for all of a user's tasks together, pacing shows the **hours per day needed** to finish on time and compares it with the user's free time.
-- **F5.** Pacing nudges the user when the hours needed get close to or above their free time, or when a big task hasn't moved for a while.
+- **F5.** Pacing nudges the user when the hours needed get close to or above their free time, or when a big task with a deadline hasn't moved for a while. Each user sets what counts as close (by default 80% of their free time), as big (8 h left) and as a while (7 days with nothing logged).
   *Example: "Thesis chapter: 24 h left, 12 days to the deadline → ≈ 2 h/day needed; you have ~3 h/day free; nothing logged in 10 days."*
 - **F6.** Recurring tasks get pacing nudges only when their effort is at or above a configurable threshold (default 4 h). Smaller recurring tasks get plain due-date reminders.
 - **F7.** When an unassigned task in a shared category needs pacing attention, every member gets the nudge (subject to their notification choices, N5) until someone claims it. Each member's nudge uses their own settings.
@@ -130,7 +130,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 
 - **M1.** The safety margin is a **personal** setting. It exists only per user; categories and individual tasks have no margin settings.
 - **M2.** A user's margin is a small table that maps ranges of remaining effort to a percentage of the remaining effort, so the margin shrinks as work gets done. That share is converted to days by counting back from the deadline through the user's actual free time for each day (F1, F2) until it is covered, rounded to the nearest whole day.
-  *Example: "≥ 40 h → 20%". With 80 h left, that gives 16 h; at 4 h/day of free time that is a 4-day margin, and more if days with no free time, like a vacation, fall in that stretch.* Small tasks round down to 0 days and keep their real deadline. A range can also be set to "no margin".
+  *Example: "≥ 40 h → 20%". With 80 h left, that gives 16 h; at 4 h/day of free time that is a 4-day margin, and more if days with no free time, like a vacation, fall in that stretch.* Small tasks round down to 0 days and keep their real deadline. A range can also be set to "no margin". The effective deadline is never earlier than today, so a margin alone never makes a task overdue.
 - **M3.** No user has a margin by default.
 - **M4.** A user's margin applies to every category they can see, shared ones included.
 - **M5.** A user can turn their margin off for specific categories. Turning it off for a category also turns it off for its sub-categories, and it can be turned back on for a specific sub-category.

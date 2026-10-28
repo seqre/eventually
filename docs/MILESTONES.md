@@ -187,7 +187,7 @@ These apply from the first milestone on, because adding them later means reworki
 ### M6a — Backend
 
 - Hours per day needed, per task and for all of the user's tasks together, compared with free time (F4).
-- Pacing warnings when needed hours approach or exceed free time, or when a big task hasn't moved for a while (F5). Delivery as notifications comes in M10.
+- Pacing warnings when needed hours approach or exceed free time, or when a big task with a deadline hasn't moved for a while, with the user's own limits for each (F5). Delivery as notifications comes in M10.
 - Safety margin table mapping ranges of remaining effort to a percentage of it, converted to whole days by counting back from the deadline through the user's actual free time per day; no margin by default (M1–M3).
 - Margin applies to all categories the user can see, can be turned off per category with inheritance and re-enabling for sub-categories, and has a switch for soft deadlines (M4–M6). The switch for recurring tasks comes with recurring tasks in M9.
 - The margin affects only the user's own effective deadlines, urgency, pacing, category lists and Next up; the real deadline is always returned next to the effective one (P3, M7, M8).
@@ -197,7 +197,7 @@ These apply from the first milestone on, because adding them later means reworki
 ### M6b — Frontend
 
 - Pacing per task and an overall "needed vs. free" summary (F4).
-- Pacing warnings shown in the app (F5).
+- Pacing warnings shown in the app, and the settings for their limits (F5).
 - Safety margin settings: the range table, per-category switches and the switch for soft deadlines (M2, M5, M6).
 - The effective deadline shown next to the real one wherever a deadline appears (M8).
 
