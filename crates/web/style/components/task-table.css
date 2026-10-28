@@ -1,0 +1,71 @@
+/* The table view of a list (V1): sortable by any column, read-only; a row opens its task. Sub-tasks sit under their parent in the list's order, joined by a hairline per level. */
+@layer components {
+  .task-table-wrap { margin-top: var(--gap-4); overflow-x: auto; scrollbar-width: thin; }
+  .task-table { width: 100%; border-collapse: collapse; }
+  .task-table th {
+    padding: var(--gap-2) 10px var(--gap-3); border-bottom: 2px solid var(--rule-strong); text-align: left; vertical-align: bottom; white-space: nowrap;
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
+    &.is-num { text-align: right; }
+  }
+  .task-table-sort {
+    display: inline-flex; align-items: center; gap: 3px; min-height: 28px; margin: -6px -4px; padding: 0 4px;
+    font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer;
+    & .icon { width: 14px; height: 14px; stroke-width: 2; opacity: 0; }
+    &:hover { color: var(--ink); & .icon { opacity: .5; } }
+    &:focus-visible { outline: 2px solid var(--pink); outline-offset: 0; }
+  }
+  th[aria-sort] .task-table-sort { color: var(--ink); & .icon { opacity: 1; } }
+  th[aria-sort="descending"] .task-table-sort .icon { transform: rotate(180deg); }
+  th.is-num .task-table-sort { flex-direction: row-reverse; }
+  .task-table td {
+    padding: 10px 10px; border-bottom: 1px solid var(--rule); vertical-align: baseline; white-space: nowrap;
+    &.is-num { text-align: right; font-weight: 600; font-stretch: 85%; }
+  }
+  .task-table tbody tr {
+    cursor: pointer;
+    &:hover { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+    &:has(.task-table-title:focus-visible) { outline: 2px solid var(--pink); outline-offset: -2px; }
+    &.is-upcoming .task-table-title { font-weight: 500; }
+    &.is-closed .task-table-title { color: var(--ink-2); font-weight: 500; }
+    &.is-rejected .task-table-title { text-decoration: line-through; text-decoration-thickness: 1px; }
+  }
+  .task-table-rank { width: 44px; min-width: 44px; font-weight: 800; font-stretch: var(--narrow); }
+  .task-table .task-table-task {
+    white-space: normal; min-width: 200px; padding-left: calc(10px + var(--indent, 0px)); position: relative;
+  }
+  /* sub-tasks under their parent, in the list's order: one hairline per level */
+  tr.is-sub .task-table-task {
+    --indent: calc(var(--depth, 1) * 20px);
+    &::before {
+      content: ""; position: absolute; top: 0; bottom: -1px; left: 16px; width: calc(var(--indent) - 6px);
+      background: repeating-linear-gradient(to right, var(--ink-2) 0 1px, transparent 1px 20px);
+    }
+  }
+  .task-table-title {
+    font-weight: 600; color: var(--ink); text-decoration: none; overflow-wrap: anywhere;
+    &:hover { text-decoration: underline; text-underline-offset: 3px; }
+    &:focus-visible { outline: none; }
+    & + .tag, & + .pace-mark { margin-left: var(--gap-2); }
+  }
+  .task-table-meta { display: block; font-size: var(--text-s); color: var(--ink-2); & b { font-weight: 600; color: var(--ink); } }
+  .task-table .task-table-cat { color: var(--ink-2); font-size: var(--text-s); white-space: normal; min-width: 7em; }
+  .task-table-due .due-yours { display: block; font-size: var(--text-s); & .due-yours-sep { display: none; } }
+  .task-table-due.is-overdue { font-weight: 650; & .due-yours { font-weight: 400; } }
+  .task-table-none { color: var(--ink-2); font-weight: 400; }
+  .task-table-status .pace-mark { margin-left: 0; }
+  .task-table-sorted {
+    margin-top: var(--gap-3); font-size: var(--text-s); color: var(--ink-2);
+    & b { font-weight: 650; color: var(--ink); }
+    & .action { min-height: 28px; margin-left: var(--gap-3); }
+  }
+  @media (max-width: 760px) {
+    /* the task stays in sight while the columns scroll under it */
+    .task-table :is(.task-table-task, .task-table-rank) { position: sticky; left: 0; z-index: 1; background: var(--paper); }
+    .task-table .task-table-task { min-width: 160px; max-width: 52vw; }
+    /* with ranks, the rank holds the left edge and the task sticks beside it */
+    .task-table:has(.task-table-rank) .task-table-task { left: 44px; }
+    .task-table tbody tr:hover :is(.task-table-task, .task-table-rank) { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+    tr.is-sub .task-table-task { --indent: calc(var(--depth, 1) * 14px); &::before { background: repeating-linear-gradient(to right, var(--ink-2) 0 1px, transparent 1px 14px); } }
+  }
+}
+

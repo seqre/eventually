@@ -1,0 +1,5 @@
+/* The switch between a list's views: list, table and Gantt (V2), as text tabs, on the right of the page's controls. */
+@layer components {
+  .views { margin-left: auto; flex-wrap: nowrap; }
+  .page-head-controls > .views + .action { margin-left: var(--gap-2); }
+}

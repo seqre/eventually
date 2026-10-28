@@ -4,7 +4,10 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_location, use_navigate, use_query_map};
 
 use crate::api::{self, RankedList};
-use crate::components::{Attention, ListView, PageHead, Profile, Ranking, ServerError, TaskList};
+use crate::components::{
+    Attention, Gantt, Layout, LayoutSwitch, ListView, PageHead, Profile, Ranking, ServerError,
+    TaskList, TaskTable, use_layout,
+};
 use crate::effort;
 use crate::family::Family;
 use crate::format;
@@ -51,11 +54,13 @@ struct Filter {
 }
 
 impl Filter {
-    fn query(self) -> RankedListQuery {
+    /// The list's query; `upcoming` brings in the tasks that haven't started yet, as the table
+    /// and the Gantt chart show them (T8).
+    fn query(self, upcoming: bool) -> RankedListQuery {
         RankedListQuery {
             available: self.available.map(effort::hours),
             category_id: self.category,
-            upcoming: false,
+            upcoming,
         }
     }
 
@@ -76,12 +81,22 @@ impl Filter {
     }
 }
 
-/// A list across categories: its title, a line about it, the filters and the list.
+/// A list across categories: its title, a line about it, the filters and the list, which Next up
+/// and Whenever also show as a table or a Gantt chart (V2).
 #[component]
 fn ListPage(ranking: Ranking) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
     let query = use_query_map();
+    let switchable = ranking != Ranking::QuickWins;
+    let chosen = use_layout();
+    let layout = Signal::derive(move || {
+        if switchable {
+            chosen.get()
+        } else {
+            Layout::List
+        }
+    });
     let filter = Memo::new(move |_| {
         let query = query.read();
         Filter {
@@ -91,10 +106,17 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
     });
     let tasks = LocalResource::new(move || {
         app.track_tasks();
-        let query = filter.get().query();
+        let query = filter.get().query(layout.get().with_upcoming());
         async move { api::ranked_list(list_of(ranking), &query).await }
     });
     let task_list = Signal::derive(move || tasks.get().and_then(Result::ok).unwrap_or_default());
+    // the line, the nudges and the profile are about the tasks that have started
+    let started = Signal::derive(move || {
+        let today = app.today();
+        let mut tasks = task_list.get();
+        tasks.retain(|task| task.start_date.is_none_or(|start| start <= today));
+        tasks
+    });
     // Next up's pacing: the tightest stretch, the nudges and the next 14 days (F4, F5)
     let pacing = LocalResource::new(move || {
         app.track_tasks();
@@ -138,7 +160,7 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
             }
         })
     };
-    let empty = move || loaded() && task_list.with(Vec::is_empty);
+    let empty = move || loaded() && started.with(Vec::is_empty);
 
     let figures = (ranking == Ranking::NextUp).then(|| {
         ViewFn::from(move || {
@@ -155,11 +177,12 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
     let paced = move || ranking == Ranking::NextUp && !filtered() && loaded();
     let list = view! {
         <PageHead title figures>
-            {move || loaded().then(|| view! { <Lede ranking tasks=task_list filter summary /> })}
+            {move || loaded().then(|| view! { <Lede ranking tasks=started filter summary /> })}
             {move || unreachable().then(|| view! { <ServerError /> })}
         </PageHead>
         <div class="page-head-controls">
             <Filters filter />
+            {switchable.then(|| view! { <LayoutSwitch layout /> })}
             {quick_wins_link}
         </div>
         {move || paced().then(|| view! {
@@ -170,11 +193,21 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
         })}
         {move || {
             let days = summary.get().map(|summary| summary.days).unwrap_or_default();
-            (paced() && !days.is_empty() && !task_list.with(Vec::is_empty)).then(|| view! {
-                <Profile days tasks=task_list selected hovered />
+            (paced() && !days.is_empty() && !started.with(Vec::is_empty)).then(|| view! {
+                <Profile days tasks=started selected hovered />
             })
         }}
-        <TaskList tasks=task_list view=ListView::Ranked(ranking) selected hovered />
+        {move || match layout.get() {
+            Layout::List => view! {
+                <TaskList tasks=task_list view=ListView::Ranked(ranking) selected hovered />
+            }
+            .into_any(),
+            Layout::Table => view! { <TaskTable tasks=task_list ranks=true across=true /> }.into_any(),
+            Layout::Gantt => view! {
+                <Gantt tasks=task_list ranks=true across=true hovered=Some(hovered) />
+            }
+            .into_any(),
+        }}
         <Show when=move || empty() && filtered()>
             <p class="task-list-empty">{t!(i18n, lists.nothing_fits, <b> = <b />)}</p>
         </Show>
@@ -484,7 +517,7 @@ fn WheneverRail(filter: Memo<Filter>) -> impl IntoView {
     let app = use_app();
     let tasks = LocalResource::new(move || {
         app.track_tasks();
-        let query = filter.get().query();
+        let query = filter.get().query(false);
         async move { api::ranked_list(RankedList::Whenever, &query).await }
     });
     // the rail shows the tasks the list ranks, without their sub-tasks

@@ -44,6 +44,42 @@ impl Family {
     }
 }
 
+/// How deep each task of a list is under the tasks the list ranks: 0 for those, 1 for their
+/// sub-tasks in the list, and so on. A sub-task whose parent isn't in the list is ranked itself.
+pub(crate) fn depths(tasks: &[Task]) -> HashMap<i64, usize> {
+    let parents: HashMap<i64, Option<i64>> =
+        tasks.iter().map(|task| (task.id, task.parent_id)).collect();
+    tasks
+        .iter()
+        .map(|task| {
+            let mut depth = 0;
+            let mut parent = task.parent_id;
+            while let Some(id) = parent.filter(|id| parents.contains_key(id)) {
+                depth += 1;
+                parent = parents[&id];
+            }
+            (task.id, depth)
+        })
+        .collect()
+}
+
+/// The task each task of a list is under at the top of the list: itself for the tasks the list
+/// ranks.
+pub(crate) fn roots(tasks: &[Task]) -> HashMap<i64, i64> {
+    let parents: HashMap<i64, Option<i64>> =
+        tasks.iter().map(|task| (task.id, task.parent_id)).collect();
+    tasks
+        .iter()
+        .map(|task| {
+            let mut root = task.id;
+            while let Some(id) = parents[&root].filter(|id| parents.contains_key(id)) {
+                root = id;
+            }
+            (task.id, root)
+        })
+        .collect()
+}
+
 /// Where the browser keeps the parents whose sub-tasks are folded away.
 const FOLDED_KEY: &str = "eventually.folded";
 
@@ -114,5 +150,19 @@ mod tests {
         assert_eq!(ids(family.children(2)), [3]);
         assert!(family.children(3).is_empty());
         assert_eq!(family.task(3).map(|task| task.id), Some(3));
+    }
+
+    #[test]
+    fn depths_and_roots_count_only_parents_in_the_list() {
+        let tasks = [
+            task(1, None),
+            task(2, Some(1)),
+            task(3, Some(2)),
+            task(4, Some(9)),
+        ];
+        let depths = depths(&tasks);
+        assert_eq!([1, 2, 3, 4].map(|id| depths[&id]), [0, 1, 2, 0]);
+        let roots = roots(&tasks);
+        assert_eq!([1, 2, 3, 4].map(|id| roots[&id]), [1, 1, 1, 4]);
     }
 }

@@ -1,0 +1,135 @@
+/* The Gantt chart of a list (V3): a bar from the start, or the day the task was added, to the reader's own date, the share done in ink, and a dash-dot tail on to the real deadline (M8); sub-tasks under their parent; the tasks without a deadline listed under it. On a phone each bar sits under its title across the full width. */
+@layer components {
+  .gantt { --gantt-label: 272px; margin-top: var(--gap-4); }
+  .gantt-scroll { overflow-x: auto; scrollbar-width: thin; }
+  .gantt-body { position: relative; min-width: 100%; width: calc(var(--gantt-label) + var(--gantt-chart, 0px)); }
+  .gantt.is-fit .gantt-body { width: 100%; }
+  .gantt-row, .gantt-head {
+    display: grid; grid-template-columns: var(--gantt-label) minmax(0, 1fr); position: relative;
+  }
+  .gantt-head { border-bottom: 2px solid var(--rule-strong); align-items: end; }
+  .gantt-zoom { padding: 0 var(--gap-3) var(--gap-1) 0; display: flex; gap: 2px; position: sticky; left: 0; z-index: 3; background: var(--paper); }
+  .gantt-axis { position: relative; height: 52px; }
+  .gantt-tick {
+    position: absolute; bottom: 8px; padding-left: 4px; white-space: nowrap;
+    font-size: var(--text-xs); font-weight: 600; font-stretch: 85%; color: var(--ink-2);
+    &::before { content: ""; position: absolute; left: 0; bottom: -8px; height: 12px; border-left: 1px solid var(--rule); }
+    &.is-year { color: var(--ink); }
+  }
+  .gantt-today-label {
+    position: absolute; top: 4px; translate: -50% 0; padding: 0 3px; background: var(--paper); z-index: 1;
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink);
+  }
+  /* the lines behind the rows: a hairline at each tick, and today in ink */
+  .gantt-lines { position: absolute; top: 0; bottom: 0; left: var(--gantt-label); right: 0; pointer-events: none; }
+  .gantt-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--rule); }
+  .gantt-today { position: absolute; top: -26px; bottom: 0; border-left: 1px solid var(--ink); z-index: 1; }
+  .gantt-rows { list-style: none; margin: 0; padding: 0; }
+  .gantt-row {
+    min-height: 52px; border-bottom: 1px solid var(--rule); cursor: pointer;
+    &:hover, &:hover .gantt-label { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+    &:has(.gantt-title:focus-visible) { outline: 2px solid var(--pink); outline-offset: -2px; }
+  }
+  .gantt-label {
+    position: sticky; left: 0; z-index: 2; background: var(--paper); padding: 8px var(--gap-3) 8px var(--gap-3);
+    display: flex; flex-direction: column; justify-content: center; min-width: 0; border-right: 1px solid var(--rule);
+  }
+  .gantt-row.is-sub .gantt-label {
+    --indent: calc(var(--depth, 1) * 20px); padding-left: calc(var(--gap-3) + var(--indent));
+    &::before {
+      content: ""; position: absolute; top: 0; bottom: -1px; left: calc(var(--gap-3) + 6px); width: calc(var(--indent) - 6px);
+      background: repeating-linear-gradient(to right, var(--ink-2) 0 1px, transparent 1px 20px);
+    }
+  }
+  .gantt-line1 { display: flex; align-items: baseline; gap: var(--gap-2); min-width: 0; }
+  .gantt-rank { font-weight: 800; font-stretch: var(--narrow); flex: none; min-width: 1.4em; }
+  .gantt-title {
+    font-weight: 600; color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+    &:hover { text-decoration: underline; text-underline-offset: 3px; }
+    &:focus-visible { outline: none; }
+  }
+  .gantt-row.is-upcoming .gantt-title { font-weight: 500; }
+  .gantt-row.is-closed .gantt-title { font-weight: 500; color: var(--ink-2); }
+  .gantt-meta { font-size: var(--text-s); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gantt-meta-due { display: none; }
+  .gantt-meta > span + span::before { content: " · "; }
+  .gantt-date .due-yours, .gantt-meta .due-yours { color: inherit; }
+
+  .gantt-track { position: relative; min-height: 34px; }
+  .gantt-bar {
+    position: absolute; top: 50%; height: 12px; translate: 0 -50%; background: var(--load); min-width: 3px; overflow: hidden;
+    transition: background-color var(--ease);
+  }
+  .gantt-done { position: absolute; inset: 0 auto 0 0; background: var(--ink); }
+  /* no estimate: no share to fill, so the bar is only its dashed outline (T3) */
+  .gantt-bar.is-unestimated { background: none; border: 1px dashed var(--ink-2); }
+  .gantt-row:hover .gantt-bar:not(.is-unestimated) { background: var(--pink-soft); }
+  .gantt-row:hover .gantt-bar.is-unestimated { border-color: var(--pink-ink); }
+  .gantt-row.is-selected { background: var(--pink-wash); & .gantt-label { background: var(--pink-wash); } & .gantt-bar:not(.is-unestimated) { background: var(--pink); } }
+  /* the reader's margin: dash-dot from their own date on to the real deadline, which ends in a tick */
+  .gantt-tail {
+    position: absolute; top: 50%; height: 1.5px; translate: 0 -50%;
+    background: repeating-linear-gradient(to right, var(--ink) 0 7px, transparent 7px 10px, var(--ink) 10px 11.5px, transparent 11.5px 14.5px);
+  }
+  .gantt-end { position: absolute; top: 50%; height: 16px; translate: 0 -50%; border-left: 1.5px solid var(--ink); }
+  .gantt-end.is-soft { border-left-style: dashed; }
+  /* the date sits above the end of the bar, so it never runs off the chart */
+  .gantt-date {
+    position: absolute; bottom: calc(50% + 9px); white-space: nowrap; line-height: 14px; padding: 0 3px; background: var(--paper);
+    font-size: var(--text-xs); font-weight: 600; font-stretch: 85%; color: var(--ink-2);
+    & .soft { font-style: italic; }
+    &.is-overdue { color: var(--ink); font-weight: 700; }
+  }
+  .gantt-row.is-selected .gantt-date { color: var(--pink-ink); }
+  .gantt-nodate { position: absolute; top: 50%; translate: 0 -50%; left: var(--gap-3); padding: 0 4px; font-size: var(--text-s); color: var(--ink-2); background: var(--paper); }
+  /* labels lie over the chart's lines on the row's own background */
+  .gantt-row:hover :is(.gantt-date, .gantt-nodate) { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+
+  .gantt-key { display: flex; flex-wrap: wrap; gap: var(--gap-2) var(--gap-5); margin-top: var(--gap-3); font-size: var(--text-s); color: var(--ink-2); }
+  .gantt-key-item { display: inline-flex; align-items: center; gap: 6px; }
+  .gantt-key-bar { width: 26px; height: 10px; background: var(--load); position: relative; overflow: hidden; &::before { content: ""; position: absolute; inset: 0 60% 0 0; background: var(--ink); } }
+  .gantt-key-tail { width: 30px; height: 1.5px; background: repeating-linear-gradient(to right, var(--ink) 0 7px, transparent 7px 10px, var(--ink) 10px 11.5px, transparent 11.5px 14.5px); }
+  .gantt-key-dashed { width: 26px; height: 10px; border: 1px dashed var(--ink-2); box-sizing: border-box; }
+  .gantt-key-today { width: 0; height: 14px; border-left: 1px solid var(--ink); }
+
+  .gantt-empty { margin-top: var(--gap-4); padding: var(--gap-3) var(--gap-4); border: 1px dashed var(--ink-2); font-size: var(--text-s); color: var(--ink-2); max-width: 40rem; }
+
+  /* tasks without a deadline, beside the chart */
+  .gantt-undated { margin-top: var(--gap-6); }
+  .gantt-undated .rail-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); column-gap: var(--gap-6); }
+
+  @media (prefers-reduced-motion: reduce) { .gantt-bar { transition: none; } }
+
+  @media (max-width: 760px) {
+    /* each task's title, then its bar under it across the full width; nothing scrolls sideways */
+    .gantt-scroll { overflow: visible; }
+    .gantt-body, .gantt.is-fit .gantt-body { width: auto; }
+    .gantt-head, .gantt-row { grid-template-columns: minmax(0, 1fr); }
+    .gantt-zoom { position: static; padding: 0 0 var(--gap-2); }
+    .gantt-axis { height: 44px; }
+    /* titles sit between the bars, so today is drawn in each bar's own track */
+    .gantt-lines { display: none; }
+    .gantt-track:not(:has(.gantt-nodate))::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--today, -10px); border-left: 1px solid var(--ink); }
+    .gantt-nodate { left: 0; padding: 0; }
+    .gantt-row { min-height: 0; padding-bottom: 4px; }
+    .gantt-label { position: static; border-right: 0; padding: 10px 0 0; background: none; }
+    .gantt-row.is-sub .gantt-label { --indent: calc(var(--depth, 1) * 14px); padding-left: var(--indent); &::before { left: 4px; width: calc(var(--indent) - 4px); background: repeating-linear-gradient(to right, var(--ink-2) 0 1px, transparent 1px 14px); } }
+    .gantt-row.is-sub .gantt-track { margin-left: calc(var(--depth, 1) * 14px); }
+    .gantt-track { min-height: 26px; overflow: hidden; }
+    .gantt-title { white-space: normal; overflow-wrap: anywhere; }
+    .gantt-meta { white-space: normal; }
+    .gantt-meta-due { display: inline; }
+    .gantt-meta-due .soft { font-style: italic; }
+    .gantt-date { display: none; }
+  }
+}
+
+/* the parts of a Gantt row's meta line, dotted apart only where both show */
+@layer components {
+  .gantt-meta > span:not(:first-child)::before { content: " · "; }
+  @media (min-width: 761px) {
+    .gantt-meta > .gantt-meta-due + span::before { content: none; }
+    .gantt-meta > span:first-child:is(.gantt-meta-due) + span::before { content: none; }
+    .gantt-meta > span:not(.gantt-meta-due) + .gantt-meta-due + span::before { content: " · "; }
+  }
+}

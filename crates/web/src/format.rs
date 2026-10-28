@@ -50,6 +50,19 @@ pub(crate) fn month(date: Date, today: Date, locale: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A month by its short name, such as "Dec", for the Gantt chart's axis; with the year when it
+/// isn't `today`'s.
+pub(crate) fn short_month(date: Date, today: Date, locale: &str) -> String {
+    let mut options = vec![("month", "short")];
+    if date.year() != today.year() {
+        options.push(("year", "numeric"));
+    }
+    noon(date)
+        .to_locale_date_string(locale, &object(&options))
+        .as_string()
+        .unwrap_or_default()
+}
+
 /// A few days in a row, such as "29–31 Oct", in the locale's way of writing ranges.
 pub(crate) fn day_range(first: Date, last: Date, today: Date, locale: &str) -> String {
     let mut options = vec![("day", "numeric"), ("month", "short")];

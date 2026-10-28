@@ -89,11 +89,16 @@ pub(crate) async fn category_tasks(
     id: i64,
     state: TaskStateFilter,
     subtree: bool,
+    upcoming: bool,
 ) -> ApiResult<Vec<Task>> {
     let url = format!("/api/v1/categories/{id}/tasks");
     let mut query = vec![("state", query_value(&state))];
     if subtree {
         query.push(("subtree", "true".to_owned()));
+    }
+    // the table and the Gantt chart show the tasks that haven't started yet too (T8)
+    if upcoming {
+        query.push(("upcoming", "true".to_owned()));
     }
     json(send(Request::get(&url).query(query).build(), true).await?).await
 }
@@ -122,6 +127,9 @@ pub(crate) async fn ranked_list(list: RankedList, query: &RankedListQuery) -> Ap
     }
     if let Some(category_id) = query.category_id {
         pairs.push(("category_id", category_id.to_string()));
+    }
+    if query.upcoming {
+        pairs.push(("upcoming", "true".to_owned()));
     }
     json(send(Request::get(url).query(pairs).build(), true).await?).await
 }

@@ -4,7 +4,10 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
 
 use crate::api;
-use crate::components::{ListView, PageHead, QuickAdd, ServerError, TaskList};
+use crate::components::{
+    Gantt, Layout, LayoutSwitch, ListView, PageHead, QuickAdd, ServerError, TaskList, TaskTable,
+    use_layout,
+};
 use crate::family::Family;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
@@ -29,7 +32,9 @@ pub(crate) fn CategoryPage() -> impl IntoView {
 
 /// The tasks of one category, with a field to add more. `?show=closed` shows the closed ones,
 /// `?show=upcoming` the ones that haven't started yet (T8), and `?show=subtree` a parent
-/// category's open tasks merged with those of its sub-categories (C5).
+/// category's open tasks merged with those of its sub-categories (C5). `?view=table` and
+/// `?view=gantt` show them as a table or a Gantt chart, which bring in the open tasks that
+/// haven't started yet too (V1–V3).
 #[component]
 fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     let i18n = use_i18n();
@@ -44,28 +49,34 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
         Some("subtree") => ListView::Merged,
         _ => ListView::Open,
     });
+    let layout = use_layout();
     let category = Memo::new(move |_| id.get().and_then(|id| app.category(id)));
     Effect::new(move || app.current_category.set(id.get()));
     on_cleanup(move || app.current_category.set(None));
 
-    let fetch = move |state: TaskStateFilter, subtree: bool| {
+    let fetch = move |state: TaskStateFilter, subtree: bool, upcoming: bool| {
         app.track_tasks();
         let id = id.get();
         async move {
             match id {
-                Some(id) => api::category_tasks(id, state, subtree).await.map(Some),
+                Some(id) => api::category_tasks(id, state, subtree, upcoming)
+                    .await
+                    .map(Some),
                 None => Ok(None),
             }
         }
     };
-    let tasks = LocalResource::new(move || match view_kind.get() {
-        ListView::Upcoming => fetch(TaskStateFilter::Upcoming, false),
-        ListView::Closed => fetch(TaskStateFilter::Closed, false),
-        ListView::Merged => fetch(TaskStateFilter::Open, true),
-        ListView::Open | ListView::Ranked(_) => fetch(TaskStateFilter::Open, false),
+    let tasks = LocalResource::new(move || {
+        let upcoming = layout.get().with_upcoming();
+        match view_kind.get() {
+            ListView::Upcoming => fetch(TaskStateFilter::Upcoming, false, false),
+            ListView::Closed => fetch(TaskStateFilter::Closed, false, false),
+            ListView::Merged => fetch(TaskStateFilter::Open, true, upcoming),
+            ListView::Open | ListView::Ranked(_) => fetch(TaskStateFilter::Open, false, upcoming),
+        }
     });
     // only counted, for the link under the open tasks
-    let upcoming = LocalResource::new(move || fetch(TaskStateFilter::Upcoming, false));
+    let upcoming = LocalResource::new(move || fetch(TaskStateFilter::Upcoming, false, false));
     // only a parent category has a subtree to merge
     let has_children = move || {
         id.get()
@@ -99,7 +110,12 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
         Some(t!(i18n, category_page.inside, <b> = <b />, parent = path))
     };
     let count = move || {
-        let tasks = tasks.get().and_then(Result::ok).flatten()?;
+        let mut tasks = tasks.get().and_then(Result::ok).flatten()?;
+        // the table and the Gantt chart bring in what hasn't started, which the line leaves out
+        if view_kind.get() != ListView::Upcoming {
+            let today = app.today();
+            tasks.retain(|task| task.start_date.is_none_or(|start| start <= today));
+        }
         // sub-tasks follow their parent and aren't counted on their own
         let count = Family::of(tasks.clone()).roots.len();
         let is_inbox = category.get().is_some_and(|c| c.is_inbox);
@@ -164,6 +180,8 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     };
     // under the list: the way to the tasks that haven't started, and back
     let more = move || match view_kind.get() {
+        // the table and the Gantt chart show them already
+        ListView::Open if layout.get() != Layout::List => None,
         ListView::Open => {
             let count = upcoming_count();
             (count > 0).then(|| {
@@ -238,6 +256,7 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
                         {t!(i18n, category_page.closed)}
                     </button>
                 </div>
+                <LayoutSwitch layout />
                 {edit_link}
             </div>
             <Show when=move || view_kind.get() != ListView::Closed>
@@ -245,7 +264,17 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
                     <QuickAdd category=id label=add_label />
                 </div>
             </Show>
-            <TaskList tasks=task_list view=view_kind />
+            {move || match layout.get() {
+                Layout::List => view! { <TaskList tasks=task_list view=view_kind /> }.into_any(),
+                Layout::Table => view! {
+                    <TaskTable tasks=task_list across=view_kind.get() == ListView::Merged />
+                }
+                .into_any(),
+                Layout::Gantt => view! {
+                    <Gantt tasks=task_list across=view_kind.get() == ListView::Merged />
+                }
+                .into_any(),
+            }}
             {more}
         </Show>
     }
