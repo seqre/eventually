@@ -149,14 +149,14 @@ Existing task managers each cover part of this list, but none covers all of it. 
 ### 3.10 Users and sharing
 
 - **S1.** Each person has their own account and their own private categories.
-- **S2.** Accounts are created by the server admin, who invites users. The admin also sets the global ranking weights (P5).
+- **S2.** Accounts are created by an admin of the server, who invites users with a one-time link that works for a week; the person opening it picks their username, display name and password. Admins also manage the accounts: they can give a user a link to set a new password, deactivate an account (it keeps its data but can't log in) or reactivate it, delete it, and make other users admins. There is always at least one active admin. The admins also set the global ranking weights (P5).
 - **S3.** Only categories can be shared. Individual tasks cannot.
 - **S4.** Sharing a category shares its whole subtree. A sub-category can also be shared on its own while its parent stays private.
 - **S5.** Members of a shared category are either an **editor** or the **owner**:
   - Editors can do everything with tasks: create, edit, reorder, assign, claim, complete, reject and delete them.
   - The owner can also manage members and the category itself, and can hand ownership over to another member.
-- **S6.** A task has at most one assignee, or none.
-- **S7.** When a member leaves or is removed from a shared category, their tasks in it become unassigned. If the owner leaves, ownership passes automatically to the longest-standing member.
+- **S6.** A task has at most one assignee, or none. A new task in a shared category starts unassigned unless its creator picks a member. When a category is first shared, its owner chooses whether its open tasks stay assigned to them or become unassigned.
+- **S7.** When a member leaves or is removed from a shared category, their tasks in it become unassigned. If the owner leaves, ownership passes automatically to the longest-standing member. Deleting an account does the same in every shared category the user is in.
 - **S8.** Each user has a time zone setting. Days, deadlines and reminders follow it.
 
 ### 3.11 History and search

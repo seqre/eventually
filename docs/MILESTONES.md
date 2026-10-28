@@ -232,17 +232,17 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M8a — Backend
 
-- Invitations: the admin invites users, who then set up their own account (S2).
+- Invitations: the admin invites users with a one-time link, and they set up their own account with it (S2).
+- Managing accounts: password reset links, deactivating and reactivating accounts, deleting them, and making other users admins (S2).
 - Sharing categories with other users; sharing a category shares its subtree, and a sub-category can be shared on its own (S3, S4).
 - Owner and editor roles; ownership handover; when a member leaves, their tasks become unassigned and ownership passes to the longest-standing member if needed (S5, S7).
 - One shared order per category, editable by any editor (O3).
 - Assignees: at most one per task (S6). Next up and Whenever show tasks assigned to the user, plus everything in their private categories (P9). Each member's Next up and category lists use their own settings, so a shared category can rank its tasks with a deadline differently for each member (P3, P10).
 - **Up for grabs** with claiming (P11).
-- Blocking tasks in categories the viewer can't see are returned only as "blocked by a private task of <owner>" (T11).
 - Moving a task into a private category clears its assignee unless it is the owner (T16).
 - Pacing warnings for unassigned shared tasks go to all members until someone claims it (F7).
 
-**Done when:** through the API, two users share "House", reorder it and get the same order, one claims a task from Up for grabs and it moves into their Next up, and a shared task blocked by the other user's private task returns only the opaque label.
+**Done when:** through the API, two users share "House", reorder it and get the same order, and one claims a task from Up for grabs and it moves into their Next up.
 
 ### M8b — Frontend
 
@@ -250,7 +250,6 @@ These apply from the first milestone on, because adding them later means reworki
 - Accepting an invitation and setting up an account (S2).
 - Sharing settings for a category: members, roles, ownership handover and leaving (S4, S5, S7).
 - Assignee picker, and an Up for grabs page with one-click claiming (S6, P11).
-- The opaque "blocked by a private task of <owner>" label (T11).
 
 **Done when:** the admin invites a second user from the admin page, that user sets up their account, and the same scenario as in M8a works in the browser.
 
@@ -354,7 +353,7 @@ These apply from the first milestone on, because adding them later means reworki
 
 ## Not scheduled yet
 
-- Dependencies between tasks: "blocked by" across categories, circular dependencies rejected, blocked tasks dimmed in Next up and Whenever (T10), arrows between them in the Gantt chart (V3), the unblock-or-keep-blocked question when a blocking task is rejected or deleted (K5, K6), and the "tasks unblocked" part of the rankings (P3, P7, P8). The ranking already has an unblocking weight, which counts nothing until then.
+- Dependencies between tasks: "blocked by" across categories, circular dependencies rejected, blocked tasks dimmed in Next up and Whenever (T10), arrows between them in the Gantt chart (V3), the unblock-or-keep-blocked question when a blocking task is rejected or deleted (K5, K6), the opaque "blocked by a private task of <owner>" label for blocking tasks the viewer can't see (T11), and the "tasks unblocked" part of the rankings (P3, P7, P8). The ranking already has an unblocking weight, which counts nothing until then.
 
 ---
 
@@ -363,7 +362,7 @@ These apply from the first milestone on, because adding them later means reworki
 | Area | Milestones |
 |---|---|
 | Categories C1–C5 | C1–C3: M1 · C4: M3, M4 · C5: M4 |
-| Tasks T1–T16 | T1–T5, T8, T9: M2 (hard deadlines M1) · T6, T7: M5 · T10: not scheduled yet · T11: M8 · T12–T15: M9 · T16: M1, M5, M8 |
+| Tasks T1–T16 | T1–T5, T8, T9: M2 (hard deadlines M1) · T6, T7: M5 · T10, T11: not scheduled yet · T12–T15: M9 · T16: M1, M5, M8 |
 | Closing K1–K7 | K1, K4, K7: M1 · K2, K3: M5 · K5: not scheduled yet · K6: M1, M5 (blocking tasks: not scheduled yet) |
 | Ordering O1–O4 | O1, O2, O4: M3 · O3: M8 |
 | Views V1–V3 | V1: M1, M7 · V2: M4, M7 · V3: M7 (dependencies: not scheduled yet) |
@@ -371,6 +370,6 @@ These apply from the first milestone on, because adding them later means reworki
 | Free time and pacing F1–F7 | F1–F3: M4 · F4, F5: M6, M10 · F6: M9, M10 · F7: M8, M10 |
 | Safety margin M1–M8 | M6 (recurring-task switch: M9) |
 | Notifications N1–N5 | M10 |
-| Users and sharing S1–S8 | S1, S8: M1 · S2: M1 (creating users), M4 (weights), M8 (invitations, admin UI) · S3–S7: M8 |
+| Users and sharing S1–S8 | S1, S8: M1 · S2: M1 (creating users), M4 (weights), M8 (invitations, managing accounts, admin UI) · S3–S7: M8 |
 | History and search H1–H3 | H1: M1 · H2, H3: M12 |
 | Platform A1–A5 | A1: M0, M1 · A2: every milestone · A3: M12 · A4: M1, M11 · A5: M2, M9, M11 |

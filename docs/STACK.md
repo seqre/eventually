@@ -49,7 +49,7 @@ When eventually needs something Cot doesn't have, it is added to the Cot fork as
 
 - One SQLite file in the data volume, with SQLite bundled into the binary (FTS5 included). WAL mode, `synchronous = NORMAL`, the busy timeout and `BEGIN IMMEDIATE` transactions are set in Cot's database config (6). Immediate transactions take the write lock when they begin, so a transaction that reads and then writes waits for a concurrent one instead of failing with "database is locked".
 - Models are Cot `#[model]` structs. Migrations are generated with `cot migration make` and applied by Cot at startup, which is the upgrade path for self-hosters (A1).
-- Queries the ORM can't express go through `raw_with` / `raw_as_with`: recursive CTEs over the category and sub-task trees (C3, C5, T6), time spent summed from check-ins for a whole list (T5), visibility joins for shared categories (S4, T11), and full-text search (H3). They live in one module, and each one has a test against a real SQLite database, because raw SQL is checked only at runtime.
+- Queries the ORM can't express go through `raw_with` / `raw_as_with`: recursive CTEs over the category and sub-task trees (C3, C5, T6), time spent summed from check-ins for a whole list (T5), and full-text search (H3). They live in one module, and each one has a test against a real SQLite database, because raw SQL is checked only at runtime.
 - Every write is one transaction (`Database::begin()`) that contains the change, its event (2.3) and any jobs it queues (2.4).
 - Full-text search is an FTS5 table updated in the same transaction as the tasks it indexes, so it never needs a separate rebuild and can be joined against visibility (H3).
 - Backups: a nightly job writes a consistent copy with `VACUUM INTO` and keeps the last few; `eventually backup` does the same on demand; and a hook that runs before Cot applies migrations (6) writes one more copy, so a failed upgrade can be rolled back (A1).
@@ -76,7 +76,11 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 ### 2.6 Users and authentication
 
-- Users are Cot's `DatabaseUser` (username and password hash). A `Profile` model per user holds the time zone, the admin flag and all personal settings.
+- Users are Cot's `DatabaseUser` (username and password hash). A `Profile` model per user holds the display name, the time zone, the admin and active flags and all personal settings.
+- The project's auth backend wraps Cot's database user backend and turns away deactivated users, so their logins, sessions and tokens stop working without being deleted (S2).
+- Invitations and password resets are one-time links (`AccountLink`) with a random secret, stored as its BLAKE3 hash like API tokens, that work for 7 days. Setting a new password changes the password hash, which Cot's session auth hash is derived from, so it ends every session of the user.
+- Sharing (S3–S7) is a `Membership` per category and user. A category nested in another always has its parent's owner, so a category tree belongs to one owner; a user can see a category they own or are a member of, or that is nested in one they are a member of. `access::Sharing` loads the trees of the owners involved and the memberships and answers every access question in memory: a server has few categories and fewer members, so no visibility joins are needed.
+- A task's assignee is a member of its category, or nobody in a shared category; in a private category it is the owner (P9). Every change that can break that (a member leaving, a category moving or changing hands, a task moving) settles the open tasks it touches in the same transaction (S7, T16).
 - Browsers use Cot's session auth with the database session store and an HttpOnly cookie.
 - API clients use personal API tokens sent as `Authorization: Bearer`, through token authentication added to Cot's auth (6). Cot's database user backend stores the tokens hashed.
 - The session cookie is `SameSite=Strict` and the API accepts only JSON request bodies, so a request from another site can't act with the user's session. No CSRF tokens are used.
