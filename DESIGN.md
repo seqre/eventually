@@ -154,6 +154,26 @@ components:
   task-list-order-label:
     textColor: "{colors.ink-2}"
     typography: "{typography.label}"
+  task-list-rank:
+    textColor: "{colors.ink}"
+    typography: "{typography.title}"
+    width: "32px"
+  task-list-cat:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.body-small}"
+  why-row:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.body-small}"
+    padding: "5px 0"
+  why-row-result:
+    textColor: "{colors.ink}"
+  filters-lead:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+  free-time-unset:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.body-small}"
+    padding: "12px"
   action-quiet:
     textColor: "{colors.ink-2}"
     height: "{spacing.tap}"
@@ -285,6 +305,8 @@ Spacing follows a 4px-based scale (4, 8, 12, 16, 24, 32px), with 24px between ma
 
 The main column stacks in a fixed order: title block with figures and controls, the profile, the profile key, then the results sheet. The sheet is a six-column grid on desktop (rank 32px, title fluid, due 176px, left 64px, per day 76px, slack 76px) with numbers right-aligned.
 
+A list page across categories (Next up, Whenever, Quick wins) stacks the title block, the filters and the ranked list; the main column widens to 1400px, and Next up keeps the Whenever rail beside the list from 1280px, opened by a hairline, and under it below that.
+
 A category page stacks the title block, the view tabs and controls, quick add with its preview, then the category list: a four-column grid (grip 32px, title fluid, due or starts 176px, left 72px) with the figure right-aligned. Open tasks come in up to three sections, 32px apart (24px at 760px and below), each with its own head; the grip column is kept in every section and view, empty where a row has no grip, so titles align down the page. At 760px and below a plain list's head hides and a section's head shows only the section name; each row becomes a 28px grip column, centred over the first two lines, beside the title and figure, then the date in body small, then the note. The task page is a single column: the effort figures, the "Worked on it" line, then the form and the check-in log, both at most 34rem wide.
 
 ## Elevation & Depth
@@ -337,9 +359,26 @@ Underlined words, not buttons. An action is a 650-weight link-style control with
 
 ### Rail lists (Up for grabs, Whenever)
 
-- **Heading:** label style with a right-aligned graphite count at body-small, over a 2px ink rule.
-- **Item:** three columns (22px lead, fluid text, trailing value or action), 10px block padding, hairline below. The lead is a category swatch (Up for grabs) or a condensed rank (Whenever, where ties read "2=").
-- **Trailing:** effort in tabular figures, or a Claim action.
+- **Heading:** label style with a right-aligned graphite count at body-small, over a 2px ink rule ("WHENEVER · your order · 13").
+- **Item:** three columns (26px lead, fluid text, trailing value or action), 10px block padding, hairline below. The lead is a category swatch (Up for grabs) or a condensed rank (Whenever, where ties read "2="). The title links to the task; the category name sits under it in body small graphite.
+- **Trailing:** what is left of the estimate, in the category list's rounding, at 600 and 85% width; the unestimated tag when there is no estimate; or a Claim action.
+- **Under the list:** "Show all 13" and "6 waiting in Unranked" as actions in body small. Whenever's rail shows the first six tasks in an order, with the same filters as the page beside it.
+
+### Ranked list (Next up, Whenever, Quick wins)
+
+Until pacing exists the results sheet is the category list's grid with a rank where the grip goes: rank 32px, title fluid, due 176px, left 72px. The Per day and Slack columns, the profile and the headline figures join it with pacing.
+
+- **Head:** "#", then TASK (Next up) or the part's name (IN ORDER, UNRANKED; WITH A DEADLINE, WITHOUT ONE), DUE where the part has dates, and LEFT. A part without numbers leaves "#" out.
+- **Row:** the category list's row, with the rank condensed at 800 in the first column and the category's name under the title in body small graphite. An overdue date is set at 650 weight. Under 760px the rank keeps its column and the category and the date stack under the title.
+- **Ties:** in Whenever, tasks tied in their category's order are held by the ink bracket, and the tie is numbered once, on its first task. The rail, which has no bracket, reads "3=".
+- **Unranked:** Whenever's Unranked part carries no numbers; in Quick wins every task is numbered.
+- **Selected note:** one sentence in ink saying why the task is there, with the figures it rests on in bold ("Needs **40 h**, and you're free **16 h** before Wed 4 Nov. The math isn't great."; "**Number 2** in House's order."), then the row's actions and "Why first?" on the top task or "Why here?" on the others, which opens the math under the note and becomes "Hide the math".
+- **Filters:** the label I HAVE, then text tabs Any length, 15 min, 30 min, 1 h, 2 h, then the category select, which turns ink at 700 while it narrows the list. The filters live in the page's address, so a filtered list can be bookmarked. Under 760px the row scrolls sideways with the fade at its right edge.
+- **Lede:** Next up opens with today in full ("Wednesday 28 October.") and how many tasks have a deadline, naming an overdue one straight; with no free time set it adds "Ranked by calendar days until you set your free time." with the link. Empty: "Nothing due. Rare. Enjoy it." A filtered list says what it shows ("Showing what fits in 15 min.").
+
+### The math (why it ranks)
+
+Opened by "Why first?" or "Why here?", across the bottom of the selected note, at most 34rem wide. A 2px ink rule opens it with the label HOW IT RANKS, then a ruled ledger: each line a label in body small graphite on the left and its figure on the right at 600 and 85% width, 5px block padding, a hairline between lines. A calculation sits in graphite at 500 before its result ("8 ÷ 36  0.22"). The result line (Score, Overdue by) has an ink rule above it, its label in ink at 650 and its figure at 800 and 80% width. Under the ledger, in body small: the rule for the task's kind of urgency and the tasks ranked next to it with their scores in bold ("Below **Problem set 4** (0.75) and above **Pay the electricity bill** (0.06)."), then where the weights come from in graphite, or, without free time, that calendar days are counted and the way to set free time. A task without a deadline shows its place in its category's order (or since when it waits in Unranked), the tasks it unblocks, and how Whenever merges categories.
 
 ### Unestimated tag
 
@@ -357,6 +396,7 @@ A small inline box: 1px dashed graphite border, 12px graphite text at 500 weight
 - **Left column:** what is left of the estimate, rounded the way it was entered: under 45 minutes to the nearest of 5, 15 or 30 min, otherwise whole hours ("3 h", "15 min"). A task without an estimate shows an em dash. In the Closed view the column is Spent and shows time logged exactly ("1 h 30 min").
 - **Selected note:** opens under the row: the facts in graphite with the lead figure bold in ink ("**8 h** left of 10 h, 2 h spent."), and the row's actions on the right. "Worked on it" replaces the actions with the check-in chooser in place. After a move, the note says where the task went in ink, in place of its facts ("**Essay** is right after **Problem set 5**.").
 - **States:** closed tasks are graphite at 500 weight; rejected ones are also struck through with a 1px line; tasks that haven't started yet are 500 weight.
+- **With sub-categories:** a parent category has a view tab "With sub-categories" after Open. It shows the open tasks of the whole subtree in the same sections, each with its category's name under the title like a ranked row, and no grips: the grip column stays, empty, so titles align. Under the In order head a line in body small says that each category keeps its own order and links to the categories to change it, and a selected task in the order or in Unranked offers "Change the order in Thesis" among its actions. A task with a deadline offers "Why here?", in any category list.
 - **Not started yet:** when tasks wait for a start date, an action under the list reads "Not started yet (n)". It opens a view of its own, shown as a view tab between Open and Closed, where the date column becomes STARTS and an action under the list leads back to the open tasks.
 
 ### Check-in
@@ -378,12 +418,15 @@ A small inline box: 1px dashed graphite border, 12px graphite text at 500 weight
 - **One of a few:** estimate, left, deadline kind and soft phrases are text tabs like the view tabs: 36px tall, 14px, graphite, 10px side padding; hover is ink; the chosen one is ink at 700 with a 2px inset ink bar along the bottom; focus is a 2px pink outline inset 2px. The radio itself is invisible and covers the tab.
 - **Estimate and Left:** None (estimate only), 5 min, 15 min, 30 min, then a whole-hours box (36px, raised paper, right-aligned figures at 600) with an "h" suffix; when hours are the choice, the box takes an ink border and the suffix turns ink at 700.
 - **Deadline:** None, Date, Soft. Date reveals a date input; Soft reveals the phrases (today, tomorrow, on a day…, next 3 days, this week, next week, this month, next month) as a wrapping row of tabs in italic, the Soft option itself in italic too.
+- **Free time:** a section of the settings opened by the 2px rule, FREE TIME, a sentence on what it is for, then the usual week as text tabs: Not set, Every day, Weekdays and weekend, Each day. Each way shows its hours boxes (the hours-field, with an "h" suffix in ink at 700) under a label-style name: HOURS A DAY; WEEKDAYS and WEEKEND; or the seven days in a row, four to a row under 760px, the weekend's names in ink. Under them a body-small line adds the week up ("**20 h** a week."). Not set shows a dashed graphite box in body small saying calendar days are counted instead. A box that doesn't hold 0 to 24 hours turns its border into a dashed ink line, and a sentence says so.
+- **Days that differ:** a list of date overrides, each a 44px row with a hairline below: the dates at 600 ("Sat 31 Oct – Sun 1 Nov"), the hours right-aligned at 600 and 85% width or "off" in graphite at normal weight, and Remove. Under it an add row: From and To date fields, an Hours box and Add. A problem (dates that overlap, the last day before the first) gives the row's fields a dashed ink border and a sentence in ink with a bold lead-in. Each section saves with its own action ("Save time zone", "Save free time", "Save Quick wins").
+- **Quick wins:** a checkbox "Show a Quick wins list" and the limit as the estimate field (5 min, 15 min, 30 min, or whole hours).
 - **Resolved soft window:** under the phrases, a body-small graphite line names the window the phrase covers, the phrase in italic ink at 600 ("*next week*: Mon 2 Nov – Sun 8 Nov. Counts as due Sun 8 Nov.").
 
 ### Navigation
 
-- **Sidebar (desktop):** wordmark "eventually" in lowercase, set in the headline role (24px, 750, 80% width; 20px on phones in the top bar); groups under label headings; items 34px tall at 14.5px with right-aligned graphite counts; the current item is 700 weight; hover underlines. Sub-categories indent 20px.
-- **Top bar and tab bar (under 1100px):** paper bars bounded by a hairline (top bar) and a 1px ink rule (tab bar). Tab items stack an 18px stroked icon over a 12px label in graphite; the current tab is ink with a 3px inset ink bar on top. Add uses a larger 26px plus.
+- **Sidebar (desktop):** wordmark "eventually" in lowercase, set in the headline role (24px, 750, 80% width; 20px on phones in the top bar); groups under label headings: LISTS (Next up, Whenever, and Quick wins while it's turned on) and CATEGORIES; items 34px tall at 14.5px; the current item is 700 weight; hover underlines. Sub-categories indent 20px. Next up is the home page; the Inbox has a page of its own.
+- **Top bar and tab bar (under 1100px):** paper bars bounded by a hairline (top bar) and a 1px ink rule (tab bar). The tab bar holds Next up, Whenever, Add, Inbox and Categories. Tab items stack an 18px stroked icon over a 12px label in graphite; the current tab is ink with a 3px inset ink bar on top. Add uses a larger 26px plus. Quick wins, which has no tab, is an action beside the filters of Next up and Whenever while it's turned on.
 
 ### The profile (signature component)
 
