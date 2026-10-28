@@ -114,6 +114,9 @@ pub(crate) struct Task {
     #[model(primary_key)]
     pub(crate) id: Auto<i64>,
     pub(crate) category: ForeignKey<Category>,
+    /// The task this one is a sub-task of, always in the same category (T7). Sub-tasks are
+    /// deleted before their parent.
+    pub(crate) parent: Option<ForeignKey<Task>>,
     pub(crate) title: String,
     /// The day that counts as the deadline: the hard date, or a soft window's last day (T9).
     pub(crate) deadline: Option<Date>,
@@ -125,8 +128,9 @@ pub(crate) struct Task {
     pub(crate) effort: Option<i64>,
     /// The effort still left in minutes, set whenever `effort` is (T4).
     pub(crate) remaining_effort: Option<i64>,
-    /// The task's key in its category's order (O1, `eventually_core::order`); `None` for a task
-    /// with a deadline or one in Unranked. Tied tasks share a key.
+    /// The task's key in its category's order (O1, `eventually_core::order`), or a sub-task's
+    /// in the order of its parent's sub-tasks; `None` for a task with a deadline or one in
+    /// Unranked. Tied tasks share a key.
     pub(crate) position: Option<String>,
     /// When the task last went into Unranked (O4); `None` when that was when it was created.
     pub(crate) unranked_since: Option<Timestamp>,

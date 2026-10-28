@@ -100,6 +100,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
         let task = NewTask {
             title: fields.title.get_untracked().trim().to_owned(),
             category_id: fields.category.get_untracked(),
+            parent_id: None,
             deadline: fields.deadline.get_untracked(),
             start_date: fields.start_date(),
             effort: fields.estimate.get_untracked().map(effort::hours),
@@ -236,6 +237,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
                     .category
                     .get_untracked()
                     .filter(|c| *c != original.category_id),
+                parent_id: Update::Keep,
                 deadline: changed(deadline, original.deadline),
                 start_date: changed(start, original.start_date),
                 effort: if fields.estimate_touched.get_untracked() {

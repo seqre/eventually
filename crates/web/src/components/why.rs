@@ -218,6 +218,7 @@ fn DeadlineRows(task: Task) -> impl IntoView {
         hard,
         unblocks,
         score,
+        ..
     }) = task.why
     else {
         return ().into_any();

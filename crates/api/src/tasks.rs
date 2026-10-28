@@ -16,6 +16,8 @@ pub struct Task {
     pub title: String,
     /// The category the task belongs to (C1).
     pub category_id: i64,
+    /// The task this one is a sub-task of (T7); `null` for a top-level task.
+    pub parent_id: Option<i64>,
     /// The deadline, if the task has one (T9).
     pub deadline: Option<Deadline>,
     /// The day that counts as the deadline: the hard date, or a soft window's last day (T9).
@@ -30,18 +32,33 @@ pub struct Task {
         schemars(with = "Option<String>", extend("format" = "date"))
     )]
     pub start_date: Option<Date>,
-    /// The estimated effort in hours (T1); `null` for an unestimated task (T3).
+    /// The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with
+    /// sub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).
     pub effort: Option<f64>,
-    /// The effort still left in hours (T4); `null` for an unestimated task.
+    /// The effort still left in hours (T4); `null` for an unestimated task. For a task with
+    /// sub-tasks, its open sub-tasks' remaining effort plus the part of its own that their
+    /// estimates don't cover yet (T6).
     pub remaining_effort: Option<f64>,
-    /// The time logged through check-ins so far, in hours (T5).
+    /// The task's own estimate in hours, as set on it: the same as `effort` for a task without
+    /// sub-tasks.
+    pub own_effort: Option<f64>,
+    /// The time logged through check-ins so far, in hours (T5), including the time logged on
+    /// the task's sub-tasks.
     pub time_spent: f64,
+    /// How many sub-tasks the task has directly, open or closed. Check-ins and setting the
+    /// remaining effort are only for tasks without any (T6).
+    pub sub_tasks: u32,
+    /// How many of those are open. A task can be completed only when none are (K2).
+    pub open_sub_tasks: u32,
     /// Whether the task is open or how it was closed (K1).
     pub state: TaskState,
-    /// The section of its category's list the task is in (C4); `null` for a closed task.
+    /// The section of its category's list the task is in (C4), or of its parent's sub-tasks;
+    /// `null` for a closed task. A task with an open sub-task that has a deadline is in the
+    /// deadline section even without a deadline of its own.
     pub section: Option<Section>,
     /// The task's place in the ordered section (O1): 1 for the first, and the same for tied
-    /// tasks. `null` outside the ordered section. Tasks that haven't started yet keep their place,
+    /// tasks. Sub-tasks are ordered among the sub-tasks of their parent. `null` outside the
+    /// ordered section. Tasks that haven't started yet keep their place,
     /// so the ranks in a list can skip a number (T8).
     pub rank: Option<u32>,
     /// Why the task is where it is in the list it came in (P6); `null` outside lists.
@@ -121,8 +138,8 @@ pub enum Section {
 }
 
 /// Request of `POST /api/v1/tasks/{id}/place`: where to put an open task without a deadline in
-/// its category's order (O2), or back in Unranked (O4). Another task named here must be in the
-/// same order.
+/// its category's order (O2), or back in Unranked (O4). A sub-task is placed among its parent's
+/// sub-tasks. Another task named here must be in the same order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -154,9 +171,13 @@ pub enum Place {
 pub struct NewTask {
     /// The title.
     pub title: String,
-    /// The category; the user's Inbox when left out (C2).
+    /// The category; the user's Inbox when left out (C2), or the parent's category for a
+    /// sub-task.
     #[serde(default)]
     pub category_id: Option<i64>,
+    /// The open task to make this a sub-task of (T7). A sub-task is in its parent's category.
+    #[serde(default)]
+    pub parent_id: Option<i64>,
     /// The deadline, if any.
     #[serde(default)]
     pub deadline: Option<Deadline>,
@@ -180,9 +201,16 @@ pub struct UpdateTask {
     /// New title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// The category to move the task to.
+    /// The category to move the task to, with its sub-tasks (T16). A sub-task moves only with
+    /// its parent, or when it is taken out of it with `parent_id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category_id: Option<i64>,
+    /// The open task to make this a sub-task of, or `null` to make it a top-level task. Its
+    /// sub-tasks come with it into the new parent's category (T7), and it starts in the
+    /// Unranked section of its new parent's sub-tasks or of its category.
+    #[serde(default, skip_serializing_if = "Update::is_keep")]
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<i64>"))]
+    pub parent_id: Update<i64>,
     /// New deadline, or `null` to remove it.
     #[serde(default, skip_serializing_if = "Update::is_keep")]
     #[cfg_attr(feature = "schemars", schemars(with = "Option<Deadline>"))]
@@ -216,6 +244,26 @@ pub struct TaskListQuery {
     /// sections (C5).
     #[serde(default)]
     pub subtree: bool,
+}
+
+/// Query of `GET /api/v1/tasks/{id}/sub-tasks`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct SubTaskListQuery {
+    /// Which sub-tasks to list; open ones when left out (K4).
+    #[serde(default)]
+    pub state: Option<TaskStateFilter>,
+}
+
+/// Query of `POST /api/v1/tasks/{id}/complete` and `/reject`, and of `DELETE /api/v1/tasks/{id}`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct SubTasksQuery {
+    /// Whether to close the task's open sub-tasks the same way (K3), or to delete its sub-tasks
+    /// with it. Without it, a task with open sub-tasks can't be closed (K2), and one with any
+    /// sub-tasks can't be deleted.
+    #[serde(default)]
+    pub with_sub_tasks: bool,
 }
 
 /// Which tasks a list includes.

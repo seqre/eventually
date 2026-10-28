@@ -64,9 +64,13 @@ pub(super) async fn create(
     let mut transaction = db.begin().await?;
     let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
     check_open(&task)?;
-    let time_spent = tasks::time_spent(&mut transaction, &task).await?;
-    let order = tasks::order(&mut transaction, &task).await?;
-    let before = tasks::view(&task, time_spent, &order);
+    let before = tasks::load_view(&mut transaction, &task).await?;
+    if before.sub_tasks > 0 {
+        return Err(ApiError::conflict(
+            "a task with sub-tasks gets its progress from them; check in on a sub-task",
+        )
+        .into());
+    }
 
     let mut effort = tasks::effort(&task);
     let remaining_taken = duration.and_then(|minutes| effort.check_in(minutes));
@@ -81,7 +85,7 @@ pub(super) async fn create(
     };
     check_in.insert(&mut transaction).await?;
 
-    let after = tasks::view(&task, time_spent + duration.unwrap_or(0), &order);
+    let after = tasks::load_view(&mut transaction, &task).await?;
     events::record(
         &mut transaction,
         Some(user_id),
@@ -122,12 +126,7 @@ pub(super) async fn delete(
         return Err(ApiError::NotFound("check-in").into());
     }
     check_open(&task)?;
-    let time_spent: i64 = check_ins
-        .iter()
-        .filter_map(|check_in| check_in.minutes)
-        .sum();
-    let order = tasks::order(&mut transaction, &task).await?;
-    let before = tasks::view(&task, time_spent, &order);
+    let before = tasks::load_view(&mut transaction, &task).await?;
 
     let mut effort = tasks::effort(&task);
     effort.undo_check_in(latest.remaining_taken);
@@ -137,7 +136,7 @@ pub(super) async fn delete(
         .delete(&mut transaction)
         .await?;
 
-    let after = tasks::view(&task, time_spent - latest.minutes.unwrap_or(0), &order);
+    let after = tasks::load_view(&mut transaction, &task).await?;
     events::record(
         &mut transaction,
         Some(user_id),

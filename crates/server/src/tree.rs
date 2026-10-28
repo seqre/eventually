@@ -1,0 +1,267 @@
+//! A category's tasks as trees of sub-tasks (T6, T7): each task's effort and time spent rolled
+//! up from its sub-tasks, the section it is in and its rank among its siblings (C4, O1), and its
+//! API representation built from them.
+
+use std::collections::{HashMap, HashSet};
+
+use cot::db::{Auto, DatabaseBackend, ForeignKey, query};
+use eventually_api as api;
+use eventually_core::deadline::Deadline;
+use eventually_core::effort::{Effort, SubTask, hours_from_minutes};
+use eventually_core::order::Order;
+
+use crate::access::foreign_key_id;
+use crate::api::tasks::{deadline, deadline_view, effort};
+use crate::models::{Category, CheckIn, Task};
+
+/// The tasks of one category, with what is needed to tell their effort, time spent, section
+/// and rank.
+#[derive(Debug)]
+pub(crate) struct Tree {
+    tasks: HashMap<i64, Task>,
+    /// The IDs of each task's sub-tasks, and of the top-level tasks under `None`, oldest first.
+    children: HashMap<Option<i64>, Vec<i64>>,
+    /// The time spent in minutes on each task itself, without its sub-tasks; a task that isn't
+    /// here has none.
+    own_time: HashMap<i64, i64>,
+    /// The tasks whose time spent is known, with their sub-tasks; `None` when it is known for
+    /// all of them.
+    timed: Option<HashSet<i64>>,
+}
+
+impl Tree {
+    /// The tree of these tasks of one category, with the time spent on each of them (T5): the
+    /// tasks without check-ins can be left out.
+    pub(crate) fn new(tasks: Vec<Task>, own_time: HashMap<i64, i64>) -> Self {
+        let mut children: HashMap<Option<i64>, Vec<i64>> = HashMap::new();
+        let tasks: HashMap<i64, Task> = tasks
+            .into_iter()
+            .map(|task| (task.id.expect("stored tasks have an ID"), task))
+            .collect();
+        for (&id, task) in &tasks {
+            children
+                .entry(task.parent.as_ref().map(foreign_key_id))
+                .or_default()
+                .push(id);
+        }
+        for siblings in children.values_mut() {
+            siblings.sort_unstable();
+        }
+        Self {
+            tasks,
+            children,
+            own_time,
+            timed: None,
+        }
+    }
+
+    /// The tree of a task's category, with the time spent known for the task and its
+    /// sub-tasks, as a change to the task needs it.
+    pub(crate) async fn around<DB: DatabaseBackend>(mut db: DB, task: &Task) -> cot::Result<Self> {
+        let category = task.category.clone();
+        let tasks = query!(Task, $category == category).all(&mut db).await?;
+        let mut tree = Self::new(tasks, HashMap::new());
+        let id = task.id.expect("stored tasks have an ID");
+        let subtree = tree.subtree(id);
+        for &task_id in &subtree {
+            let key = ForeignKey::<Task>::PrimaryKey(Auto::fixed(task_id));
+            let minutes: i64 = query!(CheckIn, $task == key)
+                .all(&mut db)
+                .await?
+                .iter()
+                .filter_map(|check_in| check_in.minutes)
+                .sum();
+            tree.own_time.insert(task_id, minutes);
+        }
+        tree.timed = Some(subtree.into_iter().collect());
+        Ok(tree)
+    }
+
+    /// The tree of a category, with no time spent loaded: for telling sections and ranks only.
+    pub(crate) async fn of_category<DB: DatabaseBackend>(
+        db: DB,
+        category: &ForeignKey<Category>,
+    ) -> cot::Result<Self> {
+        let category = category.clone();
+        let tasks = query!(Task, $category == category).all(db).await?;
+        let mut tree = Self::new(tasks, HashMap::new());
+        tree.timed = Some(HashSet::new());
+        Ok(tree)
+    }
+
+    /// The task with this ID.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the task isn't in the tree.
+    pub(crate) fn task(&self, id: i64) -> &Task {
+        &self.tasks[&id]
+    }
+
+    /// The IDs of every task in the tree.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.tasks.keys().copied()
+    }
+
+    /// The IDs of the task's sub-tasks, oldest first, or of the top-level tasks for `None`.
+    pub(crate) fn children(&self, parent: Option<i64>) -> &[i64] {
+        self.children.get(&parent).map_or(&[], Vec::as_slice)
+    }
+
+    /// The IDs of the task and all its sub-tasks at any depth, each before its own sub-tasks.
+    pub(crate) fn subtree(&self, id: i64) -> Vec<i64> {
+        let mut ids = vec![id];
+        let mut next = 0;
+        while let Some(&id) = ids.get(next) {
+            ids.extend_from_slice(self.children(Some(id)));
+            next += 1;
+        }
+        ids
+    }
+
+    /// Whether the task is still open (K1).
+    pub(crate) fn is_open(&self, id: i64) -> bool {
+        is_open(self.task(id))
+    }
+
+    /// The task's effort, rolled up from its sub-tasks if it has any (T6).
+    pub(crate) fn effort(&self, id: i64) -> Effort {
+        let own = effort(self.task(id));
+        let children = self.children(Some(id));
+        if children.is_empty() {
+            return own;
+        }
+        Effort::rolled_up(
+            own,
+            children.iter().map(|&child| {
+                let task = self.task(child);
+                SubTask {
+                    effort: self.effort(child),
+                    open: is_open(task),
+                    rejected: task.rejected.is_some(),
+                }
+            }),
+        )
+    }
+
+    /// The time spent on the task and its sub-tasks, in minutes (T5).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the time spent on the task wasn't loaded.
+    pub(crate) fn time_spent(&self, id: i64) -> i64 {
+        assert!(
+            self.timed.as_ref().is_none_or(|timed| timed.contains(&id)),
+            "the time spent on task {id} wasn't loaded"
+        );
+        self.own_time.get(&id).copied().unwrap_or(0)
+            + self
+                .children(Some(id))
+                .iter()
+                .map(|&child| self.time_spent(child))
+                .sum::<i64>()
+    }
+
+    /// Whether the task is open and ranked by a deadline: its own, or an open sub-task's at any
+    /// depth (P3).
+    pub(crate) fn is_dated(&self, id: i64) -> bool {
+        self.is_open(id)
+            && (self.task(id).deadline.is_some()
+                || self
+                    .children(Some(id))
+                    .iter()
+                    .any(|&child| self.is_dated(child)))
+    }
+
+    /// The order of the sub-tasks of `parent`, or of the category's top-level tasks for `None`
+    /// (O1): the keys of the open ones without a deadline that have been placed.
+    pub(crate) fn order(&self, parent: Option<i64>) -> Order {
+        self.order_of(parent, None)
+    }
+
+    /// [`Self::order`] without the task `left_out`, as the order it is placed into.
+    pub(crate) fn order_without(&self, parent: Option<i64>, left_out: i64) -> Order {
+        self.order_of(parent, Some(left_out))
+    }
+
+    fn order_of(&self, parent: Option<i64>, left_out: Option<i64>) -> Order {
+        Order::new(
+            self.children(parent)
+                .iter()
+                .filter(|&&id| Some(id) != left_out && self.is_open(id) && !self.is_dated(id))
+                .filter_map(|&id| self.task(id).position.clone()),
+        )
+    }
+
+    /// The deadlines a task is ranked by: its own and those of its open sub-tasks that are
+    /// ranked by one, at any depth, each with the ID of the task it is on.
+    pub(crate) fn deadlines(&self, id: i64) -> Vec<(i64, Deadline)> {
+        let mut deadlines: Vec<(i64, Deadline)> = deadline(self.task(id))
+            .filter(|_| self.is_open(id))
+            .map(|deadline| (id, deadline))
+            .into_iter()
+            .collect();
+        for &child in self.children(Some(id)) {
+            if self.is_dated(child) {
+                deadlines.extend(self.deadlines(child));
+            }
+        }
+        deadlines
+    }
+
+    /// The API representation of the task.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the task isn't in the tree or the time spent on it wasn't loaded.
+    pub(crate) fn view(&self, id: i64) -> api::Task {
+        let task = self.task(id);
+        let state = match (task.completed, task.rejected) {
+            (Some(_), _) => api::TaskState::Completed,
+            (None, Some(_)) => api::TaskState::Rejected,
+            (None, None) => api::TaskState::Open,
+        };
+        let parent_id = task.parent.as_ref().map(foreign_key_id);
+        let (section, rank) = match (state, &task.position) {
+            (api::TaskState::Open, _) if self.is_dated(id) => (Some(api::Section::Deadline), None),
+            (api::TaskState::Open, Some(key)) => (
+                Some(api::Section::Ordered),
+                Some(self.order(parent_id).rank(key)),
+            ),
+            (api::TaskState::Open, None) => (Some(api::Section::Unranked), None),
+            _ => (None, None),
+        };
+        let deadline = deadline(task);
+        let effort = self.effort(id);
+        let children = self.children(Some(id));
+        let count = |ids: &mut dyn Iterator<Item = &i64>| {
+            u32::try_from(ids.count()).expect("far fewer than 2^32 sub-tasks")
+        };
+        api::Task {
+            id,
+            title: task.title.clone(),
+            category_id: foreign_key_id(&task.category),
+            parent_id,
+            deadline: deadline.map(deadline_view),
+            due: deadline.map(Deadline::due),
+            start_date: task.start_date,
+            effort: effort.estimate().map(hours_from_minutes),
+            remaining_effort: effort.remaining().map(hours_from_minutes),
+            own_effort: task.effort.map(hours_from_minutes),
+            time_spent: hours_from_minutes(self.time_spent(id)),
+            sub_tasks: count(&mut children.iter()),
+            open_sub_tasks: count(&mut children.iter().filter(|&&child| self.is_open(child))),
+            state,
+            section,
+            rank,
+            why: None,
+            created: task.created,
+            closed: task.completed.or(task.rejected),
+        }
+    }
+}
+
+/// Whether a task is still open (K1).
+pub(crate) fn is_open(task: &Task) -> bool {
+    task.completed.is_none() && task.rejected.is_none()
+}

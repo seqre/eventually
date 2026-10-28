@@ -14,10 +14,10 @@ use super::{ClockState, categories, user_id};
 use crate::access;
 use crate::accounts;
 use crate::api::error::ApiError;
-use crate::api::tasks;
 use crate::events::{self, Change};
 use crate::models::{Profile, RankingWeights};
 use crate::ranking::{self, Arranged, Ranker};
+use crate::tree::Tree;
 
 /// Returns the ranking weights of the server.
 pub(super) async fn weights(auth: Auth, db: Database) -> cot::Result<Json<api::RankingWeights>> {
@@ -99,7 +99,7 @@ pub(super) async fn next_up(
     State(clock): ClockState,
     UrlQuery(query): UrlQuery<api::RankedListQuery>,
 ) -> cot::Result<Json<Vec<api::Task>>> {
-    let (_, arranged) = arranged(&db, &auth, clock.as_ref(), &query).await?;
+    let arranged = arranged(&db, &auth, clock.as_ref(), &query, |_, _, _| true).await?;
     Ok(Json(arranged.deadline))
 }
 
@@ -111,7 +111,7 @@ pub(super) async fn whenever(
     State(clock): ClockState,
     UrlQuery(query): UrlQuery<api::RankedListQuery>,
 ) -> cot::Result<Json<Vec<api::Task>>> {
-    let (_, arranged) = arranged(&db, &auth, clock.as_ref(), &query).await?;
+    let arranged = arranged(&db, &auth, clock.as_ref(), &query, |_, _, _| true).await?;
     Ok(Json(arranged.undated))
 }
 
@@ -124,27 +124,28 @@ pub(super) async fn quick_wins(
     State(clock): ClockState,
     UrlQuery(query): UrlQuery<api::RankedListQuery>,
 ) -> cot::Result<Json<Vec<api::Task>>> {
-    let (profile, arranged) = arranged(&db, &auth, clock.as_ref(), &query).await?;
-    let limit = profile.quick_win_limit;
-    let small = |task: &api::Task| {
-        task.effort
-            .and_then(minutes_from_hours)
-            .is_some_and(|estimate| estimate <= limit)
+    let small = |profile: &Profile, tree: &Tree, id: i64| {
+        tree.effort(id)
+            .estimate()
+            .is_some_and(|estimate| estimate <= profile.quick_win_limit)
     };
-    let mut list: Vec<api::Task> = arranged.deadline.into_iter().filter(small).collect();
-    list.extend(arranged.undated.into_iter().filter(small));
+    let arranged = arranged(&db, &auth, clock.as_ref(), &query, small).await?;
+    let mut list = arranged.deadline;
+    list.extend(arranged.undated);
     Ok(Json(list))
 }
 
-/// The user's open tasks that have started, across their categories or in the asked-for
-/// category's subtree, ranked for them (P9, P13). Until sharing comes in M8, all of a user's
+/// The user's open tasks that have started and that `fits` lets in, across their categories or
+/// in the asked-for category's subtree, ranked for them (P9, P13). A sub-task follows its parent
+/// when both are let in, and is ranked on its own otherwise. Until sharing comes in M8, all of a user's
 /// categories are private, so every task in them counts as assigned to the user.
 async fn arranged(
     db: &Database,
     auth: &Auth,
     clock: &dyn Clock,
     query: &api::RankedListQuery,
-) -> cot::Result<(Profile, Arranged)> {
+    fits: impl Fn(&Profile, &Tree, i64) -> bool,
+) -> cot::Result<Arranged> {
     let user_id = user_id(auth)?;
     let (_, profile) = accounts::get(db, user_id).await?;
     let today = accounts::today(&profile, clock);
@@ -167,21 +168,18 @@ async fn arranged(
             .collect(),
     };
 
-    let rows = ranking::rows(db, &ids)
-        .await?
-        .into_iter()
-        .filter(|(task, view)| {
-            let started = view.start_date.is_none_or(|start| start <= today);
-            // "I have 15 minutes": only tasks known to fit
-            let fits = available.is_none_or(|available| {
-                tasks::effort(task)
-                    .remaining()
-                    .is_some_and(|remaining| remaining <= available)
-            });
-            view.state == api::TaskState::Open && started && fits
-        })
-        .collect();
+    let trees = ranking::trees(db, &ids).await?;
+    let include = |tree: &Tree, id: i64| {
+        let started = tree.task(id).start_date.is_none_or(|start| start <= today);
+        // "I have 15 minutes": only tasks known to fit
+        let fits_in = available.is_none_or(|available| {
+            tree.effort(id)
+                .remaining()
+                .is_some_and(|remaining| remaining <= available)
+        });
+        tree.is_open(id) && started && fits_in && fits(&profile, tree, id)
+    };
     let ranker = Ranker::load(db, today, user_id).await?;
     let tree = ranking::tree_order(&categories);
-    Ok((profile, ranking::arrange(rows, &tree, &ranker)))
+    Ok(ranking::arrange(&trees, include, &tree, &ranker))
 }

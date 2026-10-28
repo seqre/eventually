@@ -100,7 +100,9 @@ pub struct RankedListQuery {
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Why {
-    /// Ranked by deadline pressure and the tasks it unblocks (P1–P3, P7).
+    /// Ranked by deadline pressure and the tasks it unblocks (P1–P3, P7). A task with sub-tasks
+    /// ranks by its own deadline or by its most pressing open sub-task's, whichever ranks it
+    /// higher (T6).
     Deadline {
         /// How urgent it is.
         urgency: Urgency,
@@ -111,15 +113,18 @@ pub enum Why {
         /// What tasks of the same urgency kind are sorted by, higher first: the weighted
         /// pressure and tasks unblocked.
         score: f64,
+        /// The open sub-task, at any depth, whose deadline this is, when the task ranks by a
+        /// sub-task's deadline rather than its own; `null` when it ranks by its own.
+        sub_task_id: Option<i64>,
     },
-    /// In its category's order (O1, P8).
+    /// In its category's order, or a sub-task in its parent's (O1, P8).
     Ordered {
-        /// Its rank in its category's order.
+        /// Its rank in that order.
         rank: u32,
         /// How many tasks it unblocks.
         unblocks: u32,
     },
-    /// In its category's Unranked section, after every ordered task (O4, P8).
+    /// In its category's Unranked section, or its parent's, after every ordered task (O4, P8).
     Unranked {
         /// When it went into Unranked; the longest waiting go first.
         #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]

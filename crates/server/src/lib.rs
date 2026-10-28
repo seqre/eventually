@@ -13,6 +13,7 @@ mod models;
 mod project;
 pub mod queries;
 mod ranking;
+mod tree;
 mod web;
 
 pub use project::EventuallyProject;

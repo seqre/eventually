@@ -82,12 +82,16 @@ mod tests {
             id,
             title: format!("task {id}"),
             category_id,
+            parent_id: None,
             deadline: None,
             due: None,
             start_date: None,
             effort: None,
             remaining_effort: None,
+            own_effort: None,
             time_spent: 0.0,
+            sub_tasks: 0,
+            open_sub_tasks: 0,
             state: TaskState::Open,
             section: Some(Section::Ordered),
             rank: None,
@@ -114,6 +118,7 @@ mod tests {
             hard: true,
             unblocks: 0,
             score: 0.0,
+            sub_task_id: None,
         }
     }
 

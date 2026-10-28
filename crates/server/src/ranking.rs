@@ -3,7 +3,7 @@
 //! tasks into the deadline section ranked by pressure, the tasks without a deadline merged as in
 //! Whenever, and closed tasks. Nothing here is stored on a task.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, Model, query};
@@ -15,9 +15,9 @@ use eventually_core::ranking::{self, Capacity, DeadlineTask, Placed, Urgency, We
 use jiff::civil::Date;
 
 use crate::access::foreign_key_id;
-use crate::api::tasks;
 use crate::models::{Category, FreeTimeOverride, FreeTimeWeek, RankingWeights, Task};
 use crate::queries;
+use crate::tree::Tree;
 
 /// The ranking weights of the server, or the defaults while the admin hasn't set any (P5).
 pub(crate) async fn weights<DB: DatabaseBackend>(db: DB) -> cot::Result<Weights> {
@@ -107,8 +107,13 @@ impl Ranker {
         })
     }
 
-    /// Why a task with a deadline ranks where it does.
-    fn deadline(&self, task: &Task, deadline: Deadline) -> ranking::Why {
+    /// Why a task with this deadline, start date and remaining effort ranks where it does.
+    fn deadline(
+        &self,
+        deadline: Deadline,
+        start: Option<Date>,
+        remaining: Option<i64>,
+    ) -> ranking::Why {
         let capacity = self
             .free_time
             .as_ref()
@@ -116,22 +121,40 @@ impl Ranker {
         let task = DeadlineTask {
             due: deadline.due(),
             hard: matches!(deadline, Deadline::Hard(_)),
-            start: task.start_date,
-            remaining: tasks::effort(task).remaining(),
-            // dependencies come in M5
+            start,
+            remaining,
+            // dependencies aren't scheduled yet (docs/MILESTONES.md)
             unblocks: 0,
         };
         ranking::Why::of(task, self.today, capacity, self.weights)
+    }
+
+    /// Why a task ranked by a deadline ranks where it does: by its own deadline or an open
+    /// sub-task's, whichever ranks it higher (T6), with the ID of that sub-task.
+    fn most_pressing(&self, tree: &Tree, id: i64) -> (ranking::Why, Option<i64>) {
+        tree.deadlines(id)
+            .into_iter()
+            .map(|(task_id, deadline)| {
+                let why = self.deadline(
+                    deadline,
+                    tree.task(task_id).start_date,
+                    tree.effort(task_id).remaining(),
+                );
+                (why, (task_id != id).then_some(task_id))
+            })
+            // the task's own deadline comes first, so it wins a tie
+            .min_by(|(a, _), (b, _)| a.cmp_rank(b))
+            .expect("a task ranked by a deadline has one")
     }
 }
 
 /// A list's tasks, arranged.
 #[derive(Debug, Default)]
 pub(crate) struct Arranged {
-    /// Open tasks with a deadline, ranked by deadline pressure (P3, P7).
+    /// Open tasks ranked by a deadline (P3, P7), each followed by its sub-tasks.
     pub(crate) deadline: Vec<api::Task>,
     /// Open tasks without a deadline, each category's order kept and the categories merged as
-    /// in Whenever (C5, P8).
+    /// in Whenever (C5, P8), each followed by its sub-tasks.
     pub(crate) undated: Vec<api::Task>,
     /// Closed tasks, oldest first.
     pub(crate) closed: Vec<api::Task>,
@@ -148,86 +171,32 @@ impl Arranged {
     }
 }
 
-/// The tasks of these categories, each with its API representation.
-pub(crate) async fn rows(
-    db: &Database,
-    category_ids: &[i64],
-) -> cot::Result<Vec<(Task, api::Task)>> {
-    let mut rows = Vec::new();
+/// The trees of tasks of these categories, with the time spent on each task.
+pub(crate) async fn trees(db: &Database, category_ids: &[i64]) -> cot::Result<Vec<Tree>> {
+    let mut trees = Vec::with_capacity(category_ids.len());
     for &category_id in category_ids {
         let key = ForeignKey::<Category>::PrimaryKey(Auto::fixed(category_id));
-        let category_tasks = query!(Task, $category == key).all(db).await?;
+        let tasks = query!(Task, $category == key).all(db).await?;
         let time_spent = queries::time_spent_in_category(db, category_id).await?;
-        let order = tasks::order_of(&category_tasks);
-        rows.extend(category_tasks.into_iter().map(|task| {
-            let id = task.id.expect("stored tasks have an ID");
-            let view = tasks::view(&task, time_spent.get(&id).copied().unwrap_or(0), &order);
-            (task, view)
-        }));
+        trees.push(Tree::new(tasks, time_spent));
     }
-    Ok(rows)
+    Ok(trees)
 }
 
-/// Arranges tasks into their sections, saying why each open one is where it is. `tree` is the
-/// IDs of the reader's categories in the order of their category tree, which breaks ties
-/// between categories in Whenever.
-pub(crate) fn arrange(rows: Vec<(Task, api::Task)>, tree: &[i64], ranker: &Ranker) -> Arranged {
-    let place_in_tree: HashMap<i64, usize> = tree
-        .iter()
-        .enumerate()
-        .map(|(index, &id)| (id, index))
-        .collect();
-    let mut arranged = Arranged::default();
-    let mut deadline = Vec::new();
-    let mut undated: HashMap<i64, Vec<(api::Task, Placed)>> = HashMap::new();
-    for (task, mut view) in rows {
-        match (view.section, tasks::deadline(&task)) {
-            (Some(api::Section::Deadline), Some(due)) => {
-                let why = ranker.deadline(&task, due);
-                view.why = Some(deadline_view(why));
-                deadline.push((view, why));
-            }
-            (Some(api::Section::Ordered | api::Section::Unranked), _) => {
-                let placed = Placed {
-                    category: place_in_tree
-                        .get(&view.category_id)
-                        .copied()
-                        .unwrap_or(usize::MAX),
-                    rank: view.rank,
-                    unranked_since: task.unranked_since.unwrap_or(task.created),
-                    unblocks: 0,
-                };
-                undated
-                    .entry(view.category_id)
-                    .or_default()
-                    .push((view, placed));
-            }
-            _ => arranged.closed.push(view),
-        }
-    }
+/// Where a task is among its siblings, or among the top-level tasks of a list.
+#[derive(Debug, Clone, Copy)]
+enum Placing {
+    /// Ranked by a deadline: its own, or the sub-task's with this ID.
+    Deadline(ranking::Why, Option<i64>),
+    /// Without a deadline, in its order or in Unranked.
+    Undated(Placed),
+}
 
-    deadline.sort_by(|(a, a_why), (b, b_why)| a_why.cmp_rank(b_why).then(a.id.cmp(&b.id)));
-    arranged.deadline = deadline.into_iter().map(|(view, _)| view).collect();
-
-    let lists = undated
-        .into_values()
-        .map(|mut list| {
-            // the category's order: ranked tasks by rank, then Unranked ones longest waiting first
-            list.sort_by_key(|(view, placed)| {
-                (
-                    placed.rank.is_none(),
-                    placed.rank,
-                    placed.unranked_since,
-                    view.id,
-                )
-            });
-            list
-        })
-        .collect();
-    arranged.undated = ranking::whenever(lists)
-        .into_iter()
-        .map(|(mut view, placed)| {
-            view.why = Some(match placed.rank {
+impl Placing {
+    fn why(self) -> api::Why {
+        match self {
+            Self::Deadline(why, sub_task_id) => deadline_view(why, sub_task_id),
+            Self::Undated(placed) => match placed.rank {
                 Some(rank) => api::Why::Ordered {
                     rank,
                     unblocks: placed.unblocks,
@@ -236,17 +205,141 @@ pub(crate) fn arrange(rows: Vec<(Task, api::Task)>, tree: &[i64], ranker: &Ranke
                     since: placed.unranked_since,
                     unblocks: placed.unblocks,
                 },
-            });
-            view
-        })
-        .collect();
+            },
+        }
+    }
+}
 
+/// A task followed by its sub-tasks, as they come in a list.
+type Group = (Vec<api::Task>, Placing);
+
+/// The order of tasks of one category and parent (C4): those ranked by a deadline by it, then
+/// the ordered ones by rank, then the Unranked ones longest waiting first.
+fn in_list_order(a: &Group, b: &Group) -> std::cmp::Ordering {
+    list_order((a.1, a.0[0].id), (b.1, b.0[0].id))
+}
+
+/// [`in_list_order`] for tasks with these placings and IDs.
+fn list_order(a: (Placing, i64), b: (Placing, i64)) -> std::cmp::Ordering {
+    let key = |placed: &Placed| (placed.rank.is_none(), placed.rank, placed.unranked_since);
+    match (a.0, b.0) {
+        (Placing::Deadline(a_why, _), Placing::Deadline(b_why, _)) => a_why.cmp_rank(&b_why),
+        (Placing::Deadline(..), Placing::Undated(_)) => std::cmp::Ordering::Less,
+        (Placing::Undated(_), Placing::Deadline(..)) => std::cmp::Ordering::Greater,
+        (Placing::Undated(a), Placing::Undated(b)) => key(&a).cmp(&key(&b)),
+    }
+    .then(a.1.cmp(&b.1))
+}
+
+/// Arranges the tasks of these trees that `include` lets in into their sections, saying why each
+/// open one is where it is. Only the top-level tasks among them are ranked; each is followed by
+/// its sub-tasks that are let in, ordered among their siblings the same way (T6). `tree` is the
+/// IDs of the reader's categories in the order of their category tree, which breaks ties
+/// between categories in Whenever.
+pub(crate) fn arrange(
+    trees: &[Tree],
+    include: impl Fn(&Tree, i64) -> bool,
+    tree: &[i64],
+    ranker: &Ranker,
+) -> Arranged {
+    let place_in_tree: HashMap<i64, usize> = tree
+        .iter()
+        .enumerate()
+        .map(|(index, &id)| (id, index))
+        .collect();
+    let mut arranged = Arranged::default();
+    let mut deadline = Vec::new();
+    let mut undated = Vec::new();
+    for tree in trees {
+        let included: HashSet<i64> = tree.ids().filter(|&id| include(tree, id)).collect();
+        let open: HashSet<i64> = included
+            .iter()
+            .copied()
+            .filter(|&id| tree.is_open(id))
+            .collect();
+        arranged.closed.extend(
+            included
+                .iter()
+                .filter(|id| !open.contains(id))
+                .map(|&id| tree.view(id)),
+        );
+        let Some(&any) = open.iter().next() else {
+            continue;
+        };
+        let category_id = foreign_key_id(&tree.task(any).category);
+        let category = place_in_tree
+            .get(&category_id)
+            .copied()
+            .unwrap_or(usize::MAX);
+        let mut roots: Vec<i64> = open
+            .iter()
+            .copied()
+            .filter(|&id| {
+                tree.task(id)
+                    .parent
+                    .as_ref()
+                    .is_none_or(|parent| !open.contains(&foreign_key_id(parent)))
+            })
+            .collect();
+        roots.sort_unstable();
+        let mut list = Vec::new();
+        for root in roots {
+            let group = group(tree, root, &open, category, ranker);
+            match group.1 {
+                Placing::Deadline(..) => deadline.push(group),
+                Placing::Undated(placed) => list.push((group.0, placed)),
+            }
+        }
+        list.sort_by(|(a, a_placed), (b, b_placed)| {
+            list_order(
+                (Placing::Undated(*a_placed), a[0].id),
+                (Placing::Undated(*b_placed), b[0].id),
+            )
+        });
+        undated.push(list);
+    }
+
+    deadline.sort_by(in_list_order);
+    arranged.deadline = deadline.into_iter().flat_map(|(rows, _)| rows).collect();
+    arranged.undated = ranking::whenever(undated)
+        .into_iter()
+        .flat_map(|(rows, _)| rows)
+        .collect();
     arranged.closed.sort_by_key(|view| view.id);
     arranged
 }
 
+/// The open task `id` followed by its open sub-tasks in `open`, each followed by theirs, with
+/// why each is where it is.
+fn group(tree: &Tree, id: i64, open: &HashSet<i64>, category: usize, ranker: &Ranker) -> Group {
+    let task = tree.task(id);
+    let mut view = tree.view(id);
+    let placing = if tree.is_dated(id) {
+        let (why, sub_task_id) = ranker.most_pressing(tree, id);
+        Placing::Deadline(why, sub_task_id)
+    } else {
+        Placing::Undated(Placed {
+            category,
+            rank: view.rank,
+            unranked_since: task.unranked_since.unwrap_or(task.created),
+            unblocks: 0,
+        })
+    };
+    view.why = Some(placing.why());
+    let mut children: Vec<Group> = tree
+        .children(Some(id))
+        .iter()
+        .filter(|child| open.contains(child))
+        .map(|&child| group(tree, child, open, category, ranker))
+        .collect();
+    children.sort_by(in_list_order);
+    let mut rows = vec![view];
+    rows.extend(children.into_iter().flat_map(|(rows, _)| rows));
+    (rows, placing)
+}
+
 /// The API representation of why a task with a deadline ranks where it does.
-fn deadline_view(why: ranking::Why) -> api::Why {
+fn deadline_view(why: ranking::Why, sub_task_id: Option<i64>) -> api::Why {
     let days = |days: i64| u32::try_from(days).unwrap_or(u32::MAX);
     let urgency = match why.urgency {
         Urgency::Overdue { days: overdue } => api::Urgency::Overdue {
@@ -279,6 +372,7 @@ fn deadline_view(why: ranking::Why) -> api::Why {
         hard: why.hard,
         unblocks: why.unblocks,
         score: why.score,
+        sub_task_id,
     }
 }
 

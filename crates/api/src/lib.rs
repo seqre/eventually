@@ -24,8 +24,8 @@ pub use crate::ranking::{
     FreeTime, FreeTimeOverride, RankedListQuery, RankingWeights, Urgency, Week, Why,
 };
 pub use crate::tasks::{
-    CheckIn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow, Task,
-    TaskListQuery, TaskState, TaskStateFilter, UpdateTask,
+    CheckIn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow, SubTaskListQuery,
+    SubTasksQuery, Task, TaskListQuery, TaskState, TaskStateFilter, UpdateTask,
 };
 pub use crate::update::Update;
 

@@ -8,6 +8,7 @@ expression: "explained(&mut server, &mut bob, \"/api/v1/next-up\").await"
     "why": {
       "hard": true,
       "score": 3.75,
+      "sub_task_id": null,
       "type": "deadline",
       "unblocks": 0,
       "urgency": {
@@ -24,6 +25,7 @@ expression: "explained(&mut server, &mut bob, \"/api/v1/next-up\").await"
     "why": {
       "hard": true,
       "score": 0.020833333333333332,
+      "sub_task_id": null,
       "type": "deadline",
       "unblocks": 0,
       "urgency": {
@@ -40,6 +42,7 @@ expression: "explained(&mut server, &mut bob, \"/api/v1/next-up\").await"
     "why": {
       "hard": false,
       "score": 0.0,
+      "sub_task_id": null,
       "type": "deadline",
       "unblocks": 0,
       "urgency": {

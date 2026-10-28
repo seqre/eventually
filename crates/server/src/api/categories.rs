@@ -157,13 +157,15 @@ pub(super) async fn delete(
         let key = ForeignKey::<Category>::PrimaryKey(Auto::fixed(id));
         tasks.extend(query!(Task, $category == key).all(&mut transaction).await?);
     }
+    // sub-tasks go with their parents
+    let all_tasks = tasks.len();
+    tasks.retain(|task| task.parent.is_none());
     if !tasks.is_empty() {
         match query.tasks {
             None => {
                 return Err(ApiError::conflict(format!(
-                    "the category has {} tasks: delete them with `tasks=delete`, or move them \
-                     with `tasks=move&move_to=<category ID>`",
-                    tasks.len()
+                    "the category has {all_tasks} tasks: delete them with `tasks=delete`, or \
+                     move them with `tasks=move&move_to=<category ID>`"
                 ))
                 .into());
             }

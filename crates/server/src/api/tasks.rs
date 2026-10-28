@@ -1,6 +1,8 @@
 //! Tasks: creating, editing, moving, closing and deleting them, with their effort, deadlines and
-//! start dates (T1–T5, T8, T9, T16, K1, K4, K6), their place in the category's order (C4,
-//! O1, O2, O4), and quick-add (A5).
+//! start dates (T1–T5, T8, T9, T16, K1, K4, K6), their sub-tasks (T6, T7, K2, K3), their place in
+//! the category's order (C4, O1, O2, O4), and quick-add (A5).
+
+use std::collections::HashSet;
 
 use cot::auth::Auth;
 use cot::auth::db::DatabaseUser;
@@ -10,7 +12,7 @@ use cot::request::extractors::{Path, State, UrlQuery};
 use eventually_api as api;
 use eventually_core::deadline::{Deadline, SoftWindow};
 use eventually_core::effort::{Effort, hours_from_minutes, minutes_from_hours};
-use eventually_core::order::{Order, Placement};
+use eventually_core::order::Placement;
 use eventually_core::quick_add;
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -21,88 +23,21 @@ use crate::access::{self, foreign_key_id};
 use crate::accounts;
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
-use crate::models::{Category, CheckIn, Task};
+use crate::models::{Category, Task};
 use crate::ranking::{self, Ranker};
+use crate::tree::{self, Tree};
 
-/// The API representation of a task, with its time spent in minutes and its category's order.
-pub(crate) fn view(task: &Task, time_spent: i64, order: &Order) -> api::Task {
-    let state = match (task.completed, task.rejected) {
-        (Some(_), _) => api::TaskState::Completed,
-        (None, Some(_)) => api::TaskState::Rejected,
-        (None, None) => api::TaskState::Open,
-    };
-    let deadline = deadline(task);
-    let effort = effort(task);
-    let (section, rank) = match (state, deadline, &task.position) {
-        (api::TaskState::Open, Some(_), _) => (Some(api::Section::Deadline), None),
-        (api::TaskState::Open, None, Some(key)) => {
-            (Some(api::Section::Ordered), Some(order.rank(key)))
-        }
-        (api::TaskState::Open, None, None) => (Some(api::Section::Unranked), None),
-        _ => (None, None),
-    };
-    api::Task {
-        id: task.id.expect("stored tasks have an ID"),
-        title: task.title.clone(),
-        category_id: foreign_key_id(&task.category),
-        deadline: deadline.map(deadline_view),
-        due: deadline.map(Deadline::due),
-        start_date: task.start_date,
-        effort: effort.estimate().map(hours_from_minutes),
-        remaining_effort: effort.remaining().map(hours_from_minutes),
-        time_spent: hours_from_minutes(time_spent),
-        state,
-        section,
-        rank,
-        why: None,
-        created: task.created,
-        closed: task.completed.or(task.rejected),
-    }
+/// The API representation of a task, with its effort and time spent rolled up from its
+/// sub-tasks and its rank among its siblings (T6, O1).
+pub(crate) async fn load_view<DB: DatabaseBackend>(db: DB, task: &Task) -> cot::Result<api::Task> {
+    Ok(Tree::around(db, task).await?.view(id_of(task)))
 }
 
-/// The API representation of a task, with its time spent read from its check-ins and its rank
-/// from its category's order.
-pub(crate) async fn load_view<DB: DatabaseBackend>(
-    mut db: DB,
-    task: &Task,
-) -> cot::Result<api::Task> {
-    let time_spent = time_spent(&mut db, task).await?;
-    let order = order(&mut db, task).await?;
-    Ok(view(task, time_spent, &order))
+fn id_of(task: &Task) -> i64 {
+    task.id.expect("stored tasks have an ID")
 }
 
-/// The order of the task's category (O1).
-pub(crate) async fn order<DB: DatabaseBackend>(db: DB, task: &Task) -> cot::Result<Order> {
-    let key = task.category.clone();
-    let tasks = query!(Task, $category == key).all(db).await?;
-    Ok(order_of(&tasks))
-}
-
-/// The order of these tasks: the keys of the open ones without a deadline that have been placed.
-pub(crate) fn order_of(tasks: &[Task]) -> Order {
-    Order::new(
-        tasks
-            .iter()
-            .filter(|task| is_open(task) && task.deadline.is_none())
-            .filter_map(|task| task.position.clone()),
-    )
-}
-
-fn is_open(task: &Task) -> bool {
-    task.completed.is_none() && task.rejected.is_none()
-}
-
-/// The time spent on a task in minutes: the sum of its check-ins (T5).
-pub(crate) async fn time_spent<DB: DatabaseBackend>(db: DB, task: &Task) -> cot::Result<i64> {
-    let key = ForeignKey::from(task);
-    let check_ins = query!(CheckIn, $task == key).all(db).await?;
-    Ok(check_ins
-        .iter()
-        .filter_map(|check_in| check_in.minutes)
-        .sum())
-}
-
-/// A task's estimate and remaining effort.
+/// A task's own estimate and remaining effort, without its sub-tasks'.
 pub(crate) fn effort(task: &Task) -> Effort {
     Effort::from_stored(task.effort, task.remaining_effort)
 }
@@ -113,12 +48,24 @@ pub(crate) fn set_effort(task: &mut Task, effort: Effort) {
     task.remaining_effort = effort.remaining();
 }
 
+/// Whether a list asking for `filter` includes the task, on the day `today` (T8, K4).
+fn in_state(filter: Option<api::TaskStateFilter>, tree: &Tree, id: i64, today: Date) -> bool {
+    let open = tree.is_open(id);
+    let started = tree.task(id).start_date.is_none_or(|start| start <= today);
+    match filter.unwrap_or(api::TaskStateFilter::Open) {
+        api::TaskStateFilter::Open => open && started,
+        api::TaskStateFilter::Upcoming => open && !started,
+        api::TaskStateFilter::Closed => !open,
+        api::TaskStateFilter::All => true,
+    }
+}
+
 /// Lists the tasks of a category, or of its whole subtree (C5): the open ones whose start date
 /// has come, unless asked otherwise (T8, K4). Open tasks come in the list's sections (C4): those
-/// with a deadline ranked by deadline pressure for the reader (P3), then the ones without, in
+/// ranked by a deadline by deadline pressure for the reader (P3), then the ones without, in
 /// their category's order and Unranked last, merged across sub-categories as in Whenever (P8).
-/// Closed tasks follow in the order they were created. Every open task says why it is where it
-/// is (P6).
+/// Each is followed by its sub-tasks, ordered among their siblings the same way (T6). Closed
+/// tasks follow in the order they were created. Every open task says why it is where it is (P6).
 pub(super) async fn list(
     auth: Auth,
     db: Database,
@@ -137,24 +84,43 @@ pub(super) async fn list(
         vec![category_id]
     };
 
-    let rows = ranking::rows(&db, &ids)
-        .await?
-        .into_iter()
-        .filter(|(_, task)| {
-            let open = task.state == api::TaskState::Open;
-            let started = task.start_date.is_none_or(|start| start <= today);
-            match query.state.unwrap_or(api::TaskStateFilter::Open) {
-                api::TaskStateFilter::Open => open && started,
-                api::TaskStateFilter::Upcoming => open && !started,
-                api::TaskStateFilter::Closed => !open,
-                api::TaskStateFilter::All => true,
-            }
-        })
-        .collect();
+    let trees = ranking::trees(&db, &ids).await?;
     // a private category ranks by its owner's free time (P3)
     let ranker = Ranker::load(&db, today, foreign_key_id(&category.owner)).await?;
-    let tree = ranking::tree_order(&categories);
-    Ok(Json(ranking::arrange(rows, &tree, &ranker).into_list()))
+    let arranged = ranking::arrange(
+        &trees,
+        |tree, id| in_state(query.state, tree, id, today),
+        &ranking::tree_order(&categories),
+        &ranker,
+    );
+    Ok(Json(arranged.into_list()))
+}
+
+/// Lists a task's sub-tasks at any depth (T7), as the task's category lists its tasks: open ones
+/// whose start date has come unless asked otherwise, ordered among their siblings, each followed
+/// by its own sub-tasks, and closed ones after them, oldest first.
+pub(super) async fn sub_tasks(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Path(task_id): Path<i64>,
+    UrlQuery(query): UrlQuery<api::SubTaskListQuery>,
+) -> cot::Result<Json<Vec<api::Task>>> {
+    let user_id = user_id(&auth)?;
+    let (task, category) = access::task(&db, user_id, task_id).await?;
+    let (_, profile) = accounts::get(&db, user_id).await?;
+    let today = accounts::today(&profile, clock.as_ref());
+
+    let trees = ranking::trees(&db, &[foreign_key_id(&task.category)]).await?;
+    let below: HashSet<i64> = trees[0].subtree(task_id).into_iter().skip(1).collect();
+    let ranker = Ranker::load(&db, today, foreign_key_id(&category.owner)).await?;
+    let arranged = ranking::arrange(
+        &trees,
+        |tree, id| below.contains(&id) && in_state(query.state, tree, id, today),
+        &[],
+        &ranker,
+    );
+    Ok(Json(arranged.into_list()))
 }
 
 /// Returns a task, open or closed.
@@ -167,7 +133,8 @@ pub(super) async fn get(
     Ok(Json(load_view(&db, &task).await?))
 }
 
-/// Creates a task, in the Inbox unless a category is given (C2).
+/// Creates a task, in the Inbox unless a category is given (C2), or as a sub-task of an open task
+/// in its category (T7).
 pub(super) async fn create(
     auth: Auth,
     db: Database,
@@ -183,13 +150,22 @@ pub(super) async fn create(
     let now = clock.now();
 
     let mut transaction = db.begin().await?;
-    let category = match request.category_id {
-        Some(category_id) => access::category(&mut transaction, user_id, category_id).await?,
-        None => categories::inbox(&mut transaction, user_id).await?,
+    let (category, parent) = match (request.parent_id, request.category_id) {
+        (Some(parent_id), category_id) => {
+            let (parent, category) = access::task(&mut transaction, user_id, parent_id).await?;
+            check_parent(&parent, category_id)?;
+            (category, Some(ForeignKey::from(&parent)))
+        }
+        (None, Some(category_id)) => (
+            access::category(&mut transaction, user_id, category_id).await?,
+            None,
+        ),
+        (None, None) => (categories::inbox(&mut transaction, user_id).await?, None),
     };
     let mut task = Task {
         id: Auto::auto(),
         category: ForeignKey::from(&category),
+        parent,
         title,
         deadline: None,
         deadline_window: None,
@@ -207,7 +183,7 @@ pub(super) async fn create(
     set_effort(&mut task, effort);
     check_dates(&task)?;
     task.insert(&mut transaction).await?;
-    let view = view(&task, 0, &Order::default());
+    let view = load_view(&mut transaction, &task).await?;
     events::record(
         &mut transaction,
         Some(user_id),
@@ -220,7 +196,22 @@ pub(super) async fn create(
     Ok(Created(view))
 }
 
-/// Edits a task or moves it to another category (T16).
+/// Checks that a task can become a sub-task of `parent`: it has to be open, and a sub-task is
+/// always in its parent's category (T7).
+fn check_parent(parent: &Task, category_id: Option<i64>) -> Result<(), ApiError> {
+    if !tree::is_open(parent) {
+        return Err(ApiError::conflict("the parent task is closed"));
+    }
+    if category_id.is_some_and(|id| id != foreign_key_id(&parent.category)) {
+        return Err(ApiError::invalid(
+            "a sub-task is always in its parent's category; leave `category_id` out",
+        ));
+    }
+    Ok(())
+}
+
+/// Edits a task, makes it a sub-task of another or a top-level task, or moves it to another
+/// category with its sub-tasks (T7, T16).
 pub(super) async fn update(
     auth: Auth,
     db: Database,
@@ -233,8 +224,8 @@ pub(super) async fn update(
 
     let mut transaction = db.begin().await?;
     let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
-    let time_spent = time_spent(&mut transaction, &task).await?;
-    let before = view(&task, time_spent, &order(&mut transaction, &task).await?);
+    let tree = Tree::around(&mut transaction, &task).await?;
+    let before = tree.view(task_id);
 
     if let Some(new_title) = &request.title {
         task.title = title(new_title)?;
@@ -256,27 +247,37 @@ pub(super) async fn update(
         api::Update::Keep => {}
     }
     if let Some(hours) = request.remaining_effort {
+        if before.sub_tasks > 0 {
+            return Err(ApiError::conflict(
+                "a task with sub-tasks gets its remaining effort from them; set it on a sub-task",
+            )
+            .into());
+        }
         effort
             .set_remaining(minutes(hours)?)
             .map_err(|error| ApiError::invalid(error.to_string()))?;
     }
     set_effort(&mut task, effort);
     check_dates(&task)?;
-    if let Some(category_id) = request.category_id {
-        let category = access::category(&mut transaction, user_id, category_id).await?;
-        task.category = ForeignKey::from(&category);
-    }
-    let moved = foreign_key_id(&task.category) != before.category_id;
-    settle_order(&mut task, before.deadline.is_some(), moved, now);
-    task.update(&mut transaction).await?;
 
-    let after = view(&task, time_spent, &order(&mut transaction, &task).await?);
+    let category = relocate(&mut transaction, user_id, &tree, &mut task, &request).await?;
+    let moved = foreign_key_id(&category) != before.category_id;
+    let reparented = task.parent.as_ref().map(foreign_key_id) != before.parent_id;
+    task.category = category;
+    settle_order(
+        &mut task,
+        before.deadline.is_some(),
+        moved || reparented,
+        now,
+    );
+    task.update(&mut transaction).await?;
+    if moved {
+        move_sub_tasks(&mut transaction, user_id, now, &tree, &task).await?;
+    }
+
+    let after = load_view(&mut transaction, &task).await?;
     if after != before {
-        let action = if after.category_id == before.category_id {
-            "task.updated"
-        } else {
-            "task.moved"
-        };
+        let action = if moved { "task.moved" } else { "task.updated" };
         events::record(
             &mut transaction,
             Some(user_id),
@@ -290,44 +291,100 @@ pub(super) async fn update(
     Ok(Json(after))
 }
 
-/// Completes an open task (K1).
+/// Sets the parent the request asks for on the task (T7), and returns the category the task is
+/// going to be in: its new parent's, the one asked for, or its own.
+async fn relocate<DB: DatabaseBackend>(
+    mut db: DB,
+    user_id: i64,
+    tree: &Tree,
+    task: &mut Task,
+    request: &api::UpdateTask,
+) -> cot::Result<ForeignKey<Category>> {
+    let task_id = id_of(task);
+    Ok(match request.parent_id {
+        api::Update::Set(parent_id) => {
+            if tree.subtree(task_id).contains(&parent_id) {
+                return Err(ApiError::invalid(
+                    "a task can't be a sub-task of itself or of one of its sub-tasks",
+                )
+                .into());
+            }
+            let (parent, _) = access::task(&mut db, user_id, parent_id).await?;
+            check_parent(&parent, request.category_id)?;
+            task.parent = Some(ForeignKey::from(&parent));
+            parent.category
+        }
+        api::Update::Clear => {
+            task.parent = None;
+            match request.category_id {
+                Some(id) => ForeignKey::from(&access::category(&mut db, user_id, id).await?),
+                None => task.category.clone(),
+            }
+        }
+        api::Update::Keep => match request.category_id {
+            Some(id) => {
+                let category = access::category(&mut db, user_id, id).await?;
+                if task.parent.is_some() && id != foreign_key_id(&task.category) {
+                    return Err(ApiError::invalid(
+                        "a sub-task moves with its parent; to move it on its own, take it out \
+                         of its parent with `parent_id: null`",
+                    )
+                    .into());
+                }
+                ForeignKey::from(&category)
+            }
+            None => task.category.clone(),
+        },
+    })
+}
+
+/// Completes an open task (K1). A task with open sub-tasks can be completed only together with
+/// them (K2, K3).
 pub(super) async fn complete(
     auth: Auth,
     db: Database,
     State(clock): ClockState,
     Path(task_id): Path<i64>,
+    UrlQuery(query): UrlQuery<api::SubTasksQuery>,
 ) -> cot::Result<Json<api::Task>> {
-    close(
-        &db,
-        user_id(&auth)?,
-        clock.now(),
-        task_id,
-        Closing::Complete,
-    )
-    .await
+    let closing = Closing::Complete;
+    close(&db, user_id(&auth)?, clock.now(), task_id, closing, query).await
 }
 
-/// Rejects an open task: it won't be done, but it keeps its history (K1).
+/// Rejects an open task: it won't be done, but it keeps its history (K1). A task with open
+/// sub-tasks can be rejected only together with them (K3).
 pub(super) async fn reject(
     auth: Auth,
     db: Database,
     State(clock): ClockState,
     Path(task_id): Path<i64>,
+    UrlQuery(query): UrlQuery<api::SubTasksQuery>,
 ) -> cot::Result<Json<api::Task>> {
-    close(&db, user_id(&auth)?, clock.now(), task_id, Closing::Reject).await
+    let closing = Closing::Reject;
+    close(&db, user_id(&auth)?, clock.now(), task_id, closing, query).await
 }
 
-/// Deletes a task (K6).
+/// Deletes a task (K6). A task with sub-tasks can be deleted only together with them.
 pub(super) async fn delete(
     auth: Auth,
     db: Database,
     State(clock): ClockState,
     Path(task_id): Path<i64>,
+    UrlQuery(query): UrlQuery<api::SubTasksQuery>,
 ) -> cot::Result<NoContent> {
     let user_id = user_id(&auth)?;
 
     let mut transaction = db.begin().await?;
     let (task, _) = access::task(&mut transaction, user_id, task_id).await?;
+    let tree = Tree::of_category(&mut transaction, &task.category).await?;
+    let sub_tasks = tree.subtree(task_id).len() - 1;
+    if sub_tasks > 0 && !query.with_sub_tasks {
+        return Err(ApiError::conflict(format!(
+            "the task has {}: delete them with it with `with_sub_tasks=true`",
+            count(sub_tasks, "sub-task")
+        ))
+        .into());
+    }
     delete_task(&mut transaction, user_id, clock.now(), task).await?;
     transaction.commit().await?;
 
@@ -365,6 +422,7 @@ pub(super) async fn parse(
         title: parsed.title,
         category_id,
         deadline: parsed.deadline.map(deadline_view),
+        parent_id: None,
         start_date: parsed.start,
         effort: parsed.effort.map(hours_from_minutes),
     }))
@@ -430,66 +488,97 @@ enum Closing {
     Reject,
 }
 
+/// Closes an open task, and its open sub-tasks the same way when asked to (K2, K3), the deepest
+/// first.
 async fn close(
     db: &Database,
     user_id: i64,
     now: Timestamp,
     task_id: i64,
     closing: Closing,
+    query: api::SubTasksQuery,
 ) -> cot::Result<Json<api::Task>> {
     let mut transaction = db.begin().await?;
-    let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
-    let time_spent = time_spent(&mut transaction, &task).await?;
-    let order = order(&mut transaction, &task).await?;
-    let before = view(&task, time_spent, &order);
-    if before.state != api::TaskState::Open {
+    let (task, _) = access::task(&mut transaction, user_id, task_id).await?;
+    let before = Tree::around(&mut transaction, &task).await?;
+    if !before.is_open(task_id) {
         return Err(ApiError::conflict("the task is already closed").into());
     }
+    let mut closed: Vec<i64> = before
+        .subtree(task_id)
+        .into_iter()
+        .filter(|&id| before.is_open(id))
+        .collect();
+    let open_below = closed.len() - 1;
+    if open_below > 0 && !query.with_sub_tasks {
+        let open_below = count(open_below, "open sub-task");
+        return Err(ApiError::conflict(match closing {
+            Closing::Complete => format!(
+                "the task has {open_below}, and it can be completed only once they are closed: \
+                 close them first, or complete them with it with `with_sub_tasks=true`"
+            ),
+            Closing::Reject => {
+                format!("the task has {open_below}: reject them with it with `with_sub_tasks=true`")
+            }
+        })
+        .into());
+    }
 
+    // sub-tasks before their parents
+    closed.reverse();
+    for &id in &closed {
+        let mut task = before.task(id).clone();
+        match closing {
+            Closing::Complete => task.completed = Some(now),
+            Closing::Reject => task.rejected = Some(now),
+        }
+        task.update(&mut transaction).await?;
+    }
     let action = match closing {
-        Closing::Complete => {
-            task.completed = Some(now);
-            "task.completed"
-        }
-        Closing::Reject => {
-            task.rejected = Some(now);
-            "task.rejected"
-        }
+        Closing::Complete => "task.completed",
+        Closing::Reject => "task.rejected",
     };
-    task.update(&mut transaction).await?;
-    let after = view(&task, time_spent, &order);
-    events::record(
-        &mut transaction,
-        Some(user_id),
-        now,
-        Change::updated(action, "task", task_id, &before, &after),
-    )
-    .await?;
+    let after = Tree::around(&mut transaction, &task).await?;
+    for &id in &closed {
+        events::record(
+            &mut transaction,
+            Some(user_id),
+            now,
+            Change::updated(action, "task", id, &before.view(id), &after.view(id)),
+        )
+        .await?;
+    }
     transaction.commit().await?;
 
-    Ok(Json(after))
+    Ok(Json(after.view(task_id)))
 }
 
-/// Deletes a task and records it, as part of a larger change. Its check-ins go with it.
+/// Deletes a task with its sub-tasks at any depth and records it, as part of a larger change.
+/// Their check-ins go with them.
 pub(super) async fn delete_task<DB: DatabaseBackend>(
     mut db: DB,
     user_id: i64,
     now: Timestamp,
     task: Task,
 ) -> cot::Result<()> {
-    let view = load_view(&mut db, &task).await?;
-    let id = view.id;
-    query!(Task, $id == id).delete(&mut db).await?;
-    events::record(
-        &mut db,
-        Some(user_id),
-        now,
-        Change::deleted("task.deleted", "task", id, &view),
-    )
-    .await
+    let tree = Tree::around(&mut db, &task).await?;
+    // sub-tasks before their parents
+    for id in tree.subtree(id_of(&task)).into_iter().rev() {
+        let view = tree.view(id);
+        query!(Task, $id == id).delete(&mut db).await?;
+        events::record(
+            &mut db,
+            Some(user_id),
+            now,
+            Change::deleted("task.deleted", "task", id, &view),
+        )
+        .await?;
+    }
+    Ok(())
 }
 
-/// Moves a task to another category and records it, as part of a larger change.
+/// Moves a task with its sub-tasks to another category and records it, as part of a larger
+/// change (T16).
 pub(super) async fn move_task<DB: DatabaseBackend>(
     mut db: DB,
     user_id: i64,
@@ -497,22 +586,55 @@ pub(super) async fn move_task<DB: DatabaseBackend>(
     mut task: Task,
     target: &Category,
 ) -> cot::Result<()> {
-    let before = load_view(&mut db, &task).await?;
+    let tree = Tree::around(&mut db, &task).await?;
+    let id = id_of(&task);
+    let before = tree.view(id);
     task.category = ForeignKey::from(target);
     settle_order(&mut task, before.deadline.is_some(), true, now);
     task.update(&mut db).await?;
+    move_sub_tasks(&mut db, user_id, now, &tree, &task).await?;
     let after = load_view(&mut db, &task).await?;
     events::record(
         &mut db,
         Some(user_id),
         now,
-        Change::updated("task.moved", "task", before.id, &before, &after),
+        Change::updated("task.moved", "task", id, &before, &after),
     )
     .await
 }
 
-/// Places an open task without a deadline in its category's order: first, before or after another
-/// task, tied with one, or back in Unranked (O1, O2, O4).
+/// Moves the sub-tasks of `task`, at any depth, into the category it was just moved to, and
+/// records it (T7, T16). `before` is the tree the task was in. They keep their places among
+/// their siblings.
+async fn move_sub_tasks<DB: DatabaseBackend>(
+    mut db: DB,
+    user_id: i64,
+    now: Timestamp,
+    before: &Tree,
+    task: &Task,
+) -> cot::Result<()> {
+    let below: Vec<i64> = before.subtree(id_of(task)).into_iter().skip(1).collect();
+    for &id in &below {
+        let mut sub_task = before.task(id).clone();
+        sub_task.category = task.category.clone();
+        sub_task.update(&mut db).await?;
+    }
+    let after = Tree::around(&mut db, task).await?;
+    for &id in &below {
+        events::record(
+            &mut db,
+            Some(user_id),
+            now,
+            Change::updated("task.moved", "task", id, &before.view(id), &after.view(id)),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Places an open task without a deadline in its category's order, or a sub-task among its
+/// parent's sub-tasks: first, before or after another task, tied with one, or back in Unranked
+/// (O1, O2, O4).
 pub(super) async fn place(
     auth: Auth,
     db: Database,
@@ -525,7 +647,7 @@ pub(super) async fn place(
 
     let mut transaction = db.begin().await?;
     let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
-    if !is_open(&task) {
+    if !tree::is_open(&task) {
         return Err(ApiError::conflict("the task is closed").into());
     }
     if task.deadline.is_some() {
@@ -534,16 +656,18 @@ pub(super) async fn place(
         )
         .into());
     }
-    let time_spent = time_spent(&mut transaction, &task).await?;
-    let key = task.category.clone();
-    let tasks = query!(Task, $category == key).all(&mut transaction).await?;
-    let before = view(&task, time_spent, &order_of(&tasks));
-    let others: Vec<Task> = tasks
-        .into_iter()
-        .filter(|other| other.id != task.id)
-        .collect();
+    let tree = Tree::around(&mut transaction, &task).await?;
+    if tree.is_dated(task_id) {
+        return Err(ApiError::conflict(
+            "the task is ranked by the deadline of one of its sub-tasks, so it can't be placed \
+             until that sub-task is closed or loses its deadline",
+        )
+        .into());
+    }
+    let before = tree.view(task_id);
+    let parent = before.parent_id;
     // the order the task is placed into, without the task itself
-    let rest = order_of(&others);
+    let rest = tree.order_without(parent, task_id);
 
     let other_id = match request {
         api::Place::Before { task_id: other }
@@ -553,7 +677,7 @@ pub(super) async fn place(
     };
     let other = match other_id {
         Some(other_id) => {
-            Some(placed_key(&mut transaction, user_id, &task, &others, other_id).await?)
+            Some(placed_key(&mut transaction, user_id, &tree, task_id, other_id).await?)
         }
         None => None,
     };
@@ -576,7 +700,7 @@ pub(super) async fn place(
         task.unranked_since = Some(now);
     }
     task.update(&mut transaction).await?;
-    let after = view(&task, time_spent, &order(&mut transaction, &task).await?);
+    let after = load_view(&mut transaction, &task).await?;
     events::record(
         &mut transaction,
         Some(user_id),
@@ -589,28 +713,36 @@ pub(super) async fn place(
     Ok(Json(after))
 }
 
-/// The key of the task a placement is relative to, which must be another task in the same order.
+/// The key of the task a placement is relative to, which must be another task in the same
+/// order: a top-level task of the same category, or a sub-task of the same parent.
 async fn placed_key<DB: DatabaseBackend>(
     db: DB,
     user_id: i64,
-    task: &Task,
-    others: &[Task],
+    tree: &Tree,
+    task_id: i64,
     other_id: i64,
 ) -> cot::Result<String> {
-    if task.id == Auto::fixed(other_id) {
+    if task_id == other_id {
         return Err(ApiError::invalid("a task can't be placed relative to itself").into());
     }
-    let key = others
-        .iter()
-        .find(|other| other.id == Auto::fixed(other_id) && is_open(other))
-        .filter(|other| other.deadline.is_none())
+    let parent = tree.task(task_id).parent.as_ref().map(foreign_key_id);
+    let key = tree
+        .children(parent)
+        .contains(&other_id)
+        .then(|| tree.task(other_id))
+        .filter(|other| tree::is_open(other) && !tree.is_dated(other_id))
         .and_then(|other| other.position.clone());
     if let Some(key) = key {
         return Ok(key);
     }
     // a task the user can't see is missing, not out of the order
     access::task(db, user_id, other_id).await?;
-    Err(ApiError::invalid(format!("task {other_id} isn't in this category's order")).into())
+    let order = if parent.is_some() {
+        "this task's parent's sub-tasks' order"
+    } else {
+        "this category's order"
+    };
+    Err(ApiError::invalid(format!("task {other_id} isn't in {order}")).into())
 }
 
 /// Keeps the task's place in the order right after its deadline or category changed (O4): a
@@ -622,6 +754,14 @@ fn settle_order(task: &mut Task, had_deadline: bool, moved: bool, now: Timestamp
     }
     if task.deadline.is_none() && (had_deadline || moved) {
         task.unranked_since = Some(now);
+    }
+}
+
+/// "1 sub-task", "2 sub-tasks".
+fn count(count: usize, noun: &str) -> String {
+    match count {
+        1 => format!("1 {noun}"),
+        count => format!("{count} {noun}s"),
     }
 }
 
@@ -703,7 +843,7 @@ fn check_start(start: Date, due: Date) -> Result<(), ApiError> {
     }
 }
 
-fn deadline_view(deadline: Deadline) -> api::Deadline {
+pub(crate) fn deadline_view(deadline: Deadline) -> api::Deadline {
     match deadline {
         Deadline::Hard(date) => api::Deadline::Hard { date },
         Deadline::Soft { window, start } => api::Deadline::Soft {
