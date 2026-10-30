@@ -289,15 +289,15 @@ These apply from the first milestone on, because adding them later means reworki
 
 ### M10a — Backend
 
-- In the Cot fork: queued background tasks with a database backend, an in-process worker with retries, and queueing inside the change's transaction (STACK.md 2.4).
-- Reminders for due dates, recurring tasks, pacing and unblocked tasks (N1), including the pacing warnings from F5, F6 and F7.
+- In the Cot fork: queued background tasks with a database backend, an in-process worker with retries, and queueing inside the change's transaction, and scheduled tasks that run at a fixed interval (STACK.md 2.4).
+- Reminders for due dates, recurring tasks and pacing (N1), including the pacing warnings from F5, F6 and F7.
 - Frequency rises as slack shrinks and stays quiet while the user is on track (N2).
 - Digests and quiet hours (N3).
 - Missed soft deadlines move forward by their window; missed hard deadlines get more insistent reminders (N4).
 - Per-member notification choices and muting for each shared category (N5).
-- Delivery to an in-app notification feed and as push notifications in desktop browsers. Push to phones comes with the PWA in M11.
+- Delivery to an in-app notification feed and as push notifications in desktop browsers, to the browser the user last turned push on in. Push to phones comes with the PWA in M11.
 
-**Done when:** with a faked clock, a user with quiet hours from 22:00 gets one morning digest that includes a pacing warning and a "task unblocked" notice, a muted shared category produces nothing, and a missed "sometime this week" deadline moves to the next week.
+**Done when:** with a faked clock, a user with quiet hours from 22:00 gets one morning digest that includes a pacing warning and a task assigned to them the evening before, a muted shared category produces nothing, and a missed "sometime this week" deadline moves to the next week.
 
 ### M10b — Frontend
 
@@ -353,7 +353,7 @@ These apply from the first milestone on, because adding them later means reworki
 
 ## Not scheduled yet
 
-- Dependencies between tasks: "blocked by" across categories, circular dependencies rejected, blocked tasks dimmed in Next up and Whenever (T10), arrows between them in the Gantt chart (V3), the unblock-or-keep-blocked question when a blocking task is rejected or deleted (K5, K6), the opaque "blocked by a private task of <owner>" label for blocking tasks the viewer can't see (T11), and the "tasks unblocked" part of the rankings (P3, P7, P8). The ranking already has an unblocking weight, which counts nothing until then.
+- Dependencies between tasks: "blocked by" across categories, circular dependencies rejected, blocked tasks dimmed in Next up and Whenever (T10), arrows between them in the Gantt chart (V3), the unblock-or-keep-blocked question when a blocking task is rejected or deleted (K5, K6), the opaque "blocked by a private task of <owner>" label for blocking tasks the viewer can't see (T11), the "tasks unblocked" part of the rankings (P3, P7, P8), and the "this task was unblocked" notice (N1). The ranking already has an unblocking weight, which counts nothing until then.
 
 ---
 
@@ -369,7 +369,7 @@ These apply from the first milestone on, because adding them later means reworki
 | Prioritization P1–P13 | P1–P8, P10, P12, P13: M4 (unblocking: not scheduled yet) · P9: M4, M8 · P11: M8 |
 | Free time and pacing F1–F7 | F1–F3: M4 · F4, F5: M6, M10 · F6: M9, M10 · F7: M8, M10 |
 | Safety margin M1–M8 | M6 (recurring-task switch: M9) |
-| Notifications N1–N5 | M10 |
+| Notifications N1–N5 | M10 (the unblocked notice: not scheduled yet) |
 | Users and sharing S1–S8 | S1, S8: M1 · S2: M1 (creating users), M4 (weights), M8 (invitations, managing accounts, admin UI) · S3–S7: M8 |
 | History and search H1–H3 | H1: M1 · H2, H3: M12 |
 | Platform A1–A5 | A1: M0, M1 · A2: every milestone · A3: M12 · A4: M1, M11 · A5: M2, M9, M11 |
