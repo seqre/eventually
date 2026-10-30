@@ -52,9 +52,12 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     await expect(page.getByText("2 open tasks.")).toBeVisible();
 
     if (phone) {
-      // on a phone, the tab bar's Add opens the full form, set to the category on screen
-      await page.getByRole("link", { name: "Add" }).click();
+      // on a phone, the tab bar's Add opens the Add screen, and the full form is a link away, both
+      // set to the category on screen
+      await page.getByRole("link", { name: "Add", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Add a task" })).toBeVisible();
+      await page.getByRole("link", { name: "Open the full form" }).click();
+      await expect(page).toHaveURL(/\/tasks\/new\?category=\d+$/);
       await expect(page.getByLabel("Category")).toHaveValue(/\d+/);
       await page.getByLabel("Title").fill("Write the essay");
       await page.getByRole("radio", { name: "Date" }).check();

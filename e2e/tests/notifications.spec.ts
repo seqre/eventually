@@ -1,94 +1,21 @@
-import { createDecipheriv, createECDH, createHmac, randomBytes } from "node:crypto";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-
 import { expect, test } from "@playwright/test";
 
 import { createUser, logIn } from "./helpers";
+import { decrypt, deliver, pushDevice, pushService, shown } from "./push";
 
-// M10b: the morning digest shows up as a desktop browser notification and in the app's
-// notification feed; the settings for digests and reminders, and a member's choices for a shared
-// category, are saved.
-
-/** A stand-in push service on this machine: it keeps the bodies pushed to it. */
-async function pushService(): Promise<{ server: Server; url: string; pushes: Buffer[] }> {
-  const pushes: Buffer[] = [];
-  const server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => {
-      pushes.push(Buffer.concat(chunks));
-      res.writeHead(201).end();
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  return { server, url: `http://127.0.0.1:${port}/push/digests`, pushes };
-}
-
-const hmac = (key: Buffer, data: Buffer) => createHmac("sha256", key).update(data).digest();
-
-/** Decrypts a push the way the browser does (RFC 8291, aes128gcm). */
-function decrypt(body: Buffer, browserKey: ReturnType<typeof createECDH>, auth: Buffer): string {
-  const salt = body.subarray(0, 16);
-  const idLength = body[20];
-  const serverKey = body.subarray(21, 21 + idLength);
-  const content = body.subarray(21 + idLength);
-  const shared = browserKey.computeSecret(serverKey);
-  const info = Buffer.concat([Buffer.from("WebPush: info\0"), browserKey.getPublicKey(), serverKey, Buffer.from([1])]);
-  const ikm = hmac(hmac(auth, shared), info);
-  const prk = hmac(salt, ikm);
-  const cek = hmac(prk, Buffer.from("Content-Encoding: aes128gcm\0\x01")).subarray(0, 16);
-  const nonce = hmac(prk, Buffer.from("Content-Encoding: nonce\0\x01")).subarray(0, 12);
-  const decipher = createDecipheriv("aes-128-gcm", cek, nonce);
-  decipher.setAuthTag(content.subarray(content.length - 16));
-  const padded = Buffer.concat([decipher.update(content.subarray(0, content.length - 16)), decipher.final()]);
-  // the record ends with a 2 and any padding zeros
-  return padded.subarray(0, padded.lastIndexOf(2)).toString();
-}
-
-const b64url = (bytes: Buffer) => bytes.toString("base64url");
+// M10b, M11b: the morning digest shows up as a notification on a desktop and on a phone, and in
+// the app's notification feed; notifications go to each of a user's devices, which can be renamed,
+// removed and sent a test from any of them; the settings for digests and reminders, and a member's choices
+// for a shared category, are saved.
 
 // the full Chromium, headless: the bare headless shell can't show notifications
 test.use({ channel: "chromium" });
 
 test("the morning digest arrives as a browser notification and in the feed", async ({ page, context, request }, testInfo) => {
-  test.skip(testInfo.project.name === "phone", "push to phones comes with the PWA in M11");
   test.setTimeout(240_000);
 
   const push = await pushService();
-  const browserKey = createECDH("prime256v1");
-  browserKey.generateKeys();
-  const auth = randomBytes(16);
-  await context.grantPermissions(["notifications"]);
-  // headless Chromium has no push service of its own: subscribing hands out a subscription to the
-  // stand-in, with keys this test can decrypt with
-  await context.addInitScript(
-    ({ endpoint, p256dh, auth }) => {
-      // kept across page loads, as the browser keeps a real one
-      const stored = "e2e.push-subscription";
-      const make = (key: number[]) => {
-        const made = Object.create(PushSubscription.prototype);
-        Object.defineProperties(made, {
-          endpoint: { value: endpoint },
-          options: { value: { applicationServerKey: new Uint8Array(key).buffer, userVisibleOnly: true } },
-          toJSON: { value: () => ({ endpoint, expirationTime: null, keys: { p256dh, auth } }) },
-          unsubscribe: { value: async () => { localStorage.removeItem(stored); return true; } },
-        });
-        return made as PushSubscription;
-      };
-      PushManager.prototype.subscribe = async function (options) {
-        const key = Array.from(new Uint8Array(options?.applicationServerKey as ArrayBuffer));
-        localStorage.setItem(stored, JSON.stringify(key));
-        return make(key);
-      };
-      PushManager.prototype.getSubscription = async function () {
-        const key = localStorage.getItem(stored);
-        return key ? make(JSON.parse(key)) : null;
-      };
-    },
-    { endpoint: push.url, p256dh: b64url(browserKey.getPublicKey()), auth: b64url(auth) },
-  );
+  const keys = await pushDevice(context, push.url);
 
   const user = await createUser(request, "digest");
   await logIn(page, user, "/notifications");
@@ -99,8 +26,8 @@ test("the morning digest arrives as a browser notification and in the feed", asy
     await page.getByRole("button", { name: "Turn them on" }).click();
     await expect(page.getByText("Browser notifications are on.")).toBeVisible();
     await page.goto("/settings");
-    await expect(page.getByText("On in this browser.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Turn them off" })).toBeVisible();
+    await expect(page.getByText("On here.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn them off here" })).toBeVisible();
   });
 
   await test.step("a task due tomorrow, and the morning digest in a minute", async () => {
@@ -124,7 +51,7 @@ test("the morning digest arrives as a browser notification and in the feed", asy
   let message = "";
   await test.step("the server pushes the digest, encrypted for this browser", async () => {
     await expect.poll(() => push.pushes.length, { timeout: 180_000, intervals: [5_000] }).toBeGreaterThan(0);
-    message = decrypt(push.pushes[0], browserKey, auth);
+    message = decrypt(push.pushes[0], keys);
     const pushed = JSON.parse(message);
     expect(pushed.slot).toBe("morning");
     expect(pushed.titles).toContain("Hand in the essay");
@@ -133,28 +60,15 @@ test("the morning digest arrives as a browser notification and in the feed", asy
 
   await test.step("the service worker shows it as a notification", async () => {
     await page.goto("/");
-    const cdp = await context.newCDPSession(page);
-    const registrations: { registrationId: string; scopeURL: string }[] = [];
-    cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations: updated }) => registrations.push(...updated));
-    await cdp.send("ServiceWorker.enable");
-    await expect.poll(() => registrations.length).toBeGreaterThan(0);
-    const origin = new URL(page.url()).origin;
-    await cdp.send("ServiceWorker.deliverPushMessage", {
-      origin,
-      registrationId: registrations[0].registrationId,
-      data: message,
-    });
-    const shown = () =>
-      page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.ready;
-        return (await registration.getNotifications()).map((n) => ({ title: n.title, body: n.body }));
-      });
-    await expect.poll(shown).toEqual([{ title: "Morning digest", body: expect.stringContaining("Hand in the essay") }]);
+    await deliver(page, message);
+    await expect.poll(() => shown(page)).toEqual([{ title: "Morning digest", body: expect.stringContaining("Hand in the essay") }]);
   });
 
   await test.step("the feed has the digest, unread until it's marked read", async () => {
-    await expect(page.getByRole("link", { name: /^Notifications/ })).toContainText("1");
-    await page.getByRole("link", { name: /^Notifications/ }).click();
+    // the sidebar's count on a desktop, the bell's on a phone
+    const unread = page.getByRole("link", { name: /^Notifications ?, 1 unread$/ });
+    await expect(unread).toBeVisible();
+    await unread.click();
     await expect(page.getByText("1 digest you haven’t read.")).toBeVisible();
     const digest = page.locator(".digest");
     await expect(digest.locator(".digest-head")).toContainText("Morning");
@@ -164,6 +78,81 @@ test("the morning digest arrives as a browser notification and in the feed", asy
     await expect(page.getByText("All read.")).toBeVisible();
     await expect(digest).not.toHaveClass(/is-unread/);
   });
+});
+
+test("devices are named, renamed, removed and sent a test from any of them", async ({ browser, page, context, request }, testInfo) => {
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL } = testInfo.project.use;
+  const user = await createUser(request, "devices");
+  const firstPush = await pushService();
+  const firstKeys = await pushDevice(context, firstPush.url);
+  const other = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL });
+  const secondPush = await pushService();
+  const secondKeys = await pushDevice(other, secondPush.url);
+  const second = await other.newPage();
+  const name = /^(Chrome · Android|Chrome · Windows)/;
+
+  await test.step("on the first device, notifications are turned on here", async () => {
+    await logIn(page, user, "/settings");
+    await expect(page.getByText("Notifications are off: no device gets your digests.")).toBeVisible();
+    await page.getByRole("button", { name: "Turn them on here" }).click();
+    await expect(page.getByText("On here.")).toBeVisible();
+    const row = page.locator(".devices .people-row");
+    await expect(row).toHaveCount(1);
+    await expect(row.locator(".people-name")).toHaveText(name);
+    await expect(row).toContainText("This device");
+  });
+
+  const rows = second.locator(".devices .people-row");
+  const first = rows.filter({ hasNotText: "This device" });
+  await test.step("on the second, they go to the first, and are turned on here too", async () => {
+    await logIn(second, user, "/settings");
+    await expect(second.getByText("Not on this device.")).toBeVisible();
+    await second.getByRole("button", { name: "Turn them on here too" }).click();
+    await expect(second.getByText("and to the others below")).toBeVisible();
+    await expect(rows).toHaveCount(2);
+    await expect(first).toHaveCount(1);
+  });
+
+  await test.step("the first device is renamed from the second", async () => {
+    await first.getByRole("button", { name: "Rename" }).click();
+    const box = second.getByRole("textbox", { name: /^New name for/ });
+    await box.fill("Work laptop");
+    await second.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(first.locator(".people-name")).toHaveText("Work laptop");
+    await second.screenshot({ path: testInfo.outputPath(`devices-${testInfo.project.name}.png`), fullPage: true });
+  });
+
+  await test.step("a test reaches both, under each one's name", async () => {
+    await second.getByRole("button", { name: "Send a test notification" }).click();
+    await expect(second.getByText("Sent to 2 devices.")).toBeVisible();
+    await expect.poll(() => firstPush.pushes.length + secondPush.pushes.length, { timeout: 30_000 }).toBe(2);
+    const firstMessage = decrypt(firstPush.pushes[0], firstKeys);
+    expect(JSON.parse(firstMessage)).toEqual({ type: "test", device: "Work laptop" });
+    expect(JSON.parse(decrypt(secondPush.pushes[0], secondKeys))).toEqual({ type: "test", device: expect.stringMatching(name) });
+    await deliver(page, firstMessage);
+    await expect.poll(() => shown(page)).toEqual([
+      { title: "Test notification", body: "Your digests will show up like this on Work laptop." },
+    ]);
+  });
+
+  await test.step("the first device is removed from the second", async () => {
+    await first.getByRole("button", { name: "Remove" }).click();
+    await expect(second.getByText("Removed Work laptop.")).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(second.getByText("On here.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("Not on this device.")).toBeVisible();
+  });
+
+  await test.step("logging out stops them on the device logged out of", async () => {
+    await second.getByRole("button", { name: "Log out" }).click();
+    await expect(second.getByRole("heading", { level: 1, name: "Log in" })).toBeVisible();
+    expect(await (await page.request.get("/api/v1/me/push-devices")).json()).toEqual([]);
+  });
+
+  firstPush.server.close();
+  secondPush.server.close();
+  await other.close();
 });
 
 test("digests, reminders and a shared category's choices are saved", async ({ page, request }, testInfo) => {
