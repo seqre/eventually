@@ -51,13 +51,14 @@ When eventually needs something Cot doesn't have, it is added to the Cot fork as
 - Models are Cot `#[model]` structs. Migrations are generated with `cot migration make` and applied by Cot at startup, which is the upgrade path for self-hosters (A1).
 - Queries the ORM can't express go through `raw_with` / `raw_as_with`: recursive CTEs over the category and sub-task trees (C3, C5, T6), time spent summed from check-ins for a whole list (T5), and full-text search (H3). They live in one module, and each one has a test against a real SQLite database, because raw SQL is checked only at runtime.
 - Every write is one transaction (`Database::begin()`) that contains the change, its event (2.3) and any jobs it queues (2.4).
-- Full-text search is an FTS5 table updated in the same transaction as the tasks it indexes, so it never needs a separate rebuild and can be joined against visibility (H3).
+- Full-text search is an FTS5 index over the tasks' titles, with the `unicode61` tokenizer, so case and accents don't matter. It is an external-content table kept up to date by triggers on the task table, so it changes in the same transaction as the tasks it indexes, never needs a separate rebuild, and is joined against the categories the user can see (H3). A search looks for every word typed, the last one also as the start of a longer word, and lists open tasks first, newest first, then closed ones, the most recently closed first.
 - Backups: a nightly job writes a consistent copy with `VACUUM INTO` and keeps the last few; `eventually backup` does the same on demand; and a hook that runs before Cot applies migrations (6) writes one more copy, so a failed upgrade can be rolled back (A1).
 
 ### 2.3 Events
 
 - An `events` table records every change: actor, action, entity, before and after as JSON, and time. Each row is written in the same transaction as the change (H1).
-- The audit log reads it directly (H2). Webhooks and notifications follow it in order through a stored cursor. The cursor advances in the same transaction as the jobs it creates, so no change is skipped or picked up twice (A3, N1).
+- Each event also says where it happened: the category, which for a task is the one it is in after the change, the category a task moved from, or the user whose settings or account changed. These decide who reads the change in the history (H2): a user reads the changes in the categories they can see now, whenever they were made, and those to their own settings; an admin reads everything. Where a change names a category the reader can't see, such as the private one a task was moved from, the history shows `null` instead. Digests going out and being read aren't part of the history.
+- The history reads the events directly (H2). Webhooks and notifications follow them in order through a stored cursor. The cursor advances in the same transaction as the jobs it creates, so no change is skipped or picked up twice (A3, N1).
 
 ### 2.4 Background jobs
 
@@ -97,7 +98,9 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 ### 2.8 Push and webhooks
 
 - **Web push:** web-push-native 0.5 encrypts the push (RFC 8291), the VAPID token (RFC 8292) is signed with p256's ECDSA, and reqwest (with rustls) sends it from a queued job, queued in the transaction that stores the digest. Its VAPID signing would bring jwt-simple, and with it RSA, which nothing uses. The VAPID key is generated on first start and stored in the database (A4). A user has a push device for each browser they turn push on in, which the browser names from its user agent with `eventually_api::guess_device_name`; a browser is one user's device at a time. Each digest or test notification is queued once per device, so a device that fails is retried alone. A push service that answers 404 or 410 has the device removed; any other failure is retried.
-- **Webhooks:** each delivery is a job. Requests are signed with HMAC-SHA256 and retried with backoff (A3).
+- **Webhooks:** a webhook is a user's own, a category's or the server's (A3). A user's gets what they can read in the history (2.3), a category's gets that category as its current owner reads it, and the server's, which only admins set up, gets everything. Each can be narrowed to kinds of changes, and the server's also to a category or a user. A webhook gets only the changes made after it was set up, and none made while it is paused.
+- Every change queues a run of the follower in its own transaction, with a key, so a run still waiting is replaced and changes made together are followed together; without any webhook, nothing is queued. The follower queues a delivery for each webhook that gets each change, as that webhook's reader reads it, and moves the cursor in the same transaction. Each delivery is a job whose body is stored, so every try sends the same bytes.
+- Deliveries are signed as [Standard Webhooks](https://www.standardwebhooks.com/) sign them, so the receiver can check them with its libraries: `webhook-id`, `webhook-timestamp`, and `webhook-signature` with HMAC-SHA256 (hmac and sha2, the versions p256 already brings in). The secret is shown once, and a new one can be made. A receiver has 10 seconds to answer with a 2xx status; otherwise the delivery is tried 8 times in all, with Cot's backoff, the last try about 45 hours after the first. Each webhook keeps its last 100 finished deliveries for seeing how they went. Webhooks can go to any address, local network ones included, since that is where a self-hoster's other services are. The history keeps a webhook's name and settings, but not its URL, which can hold the receiver's token.
 
 ### 2.9 Domain rules: `eventually-core`
 
@@ -203,6 +206,7 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | cot-cli expands glob patterns in workspace members | new issue | `cot migration make` in this workspace, whose members are `crates/*` | M1a |
 | cot-cli doesn't see a change in fields that have a constant as a generic argument | new issue | `cot migration make` with fields such as `LimitedString<MAX_LENGTH>` | M1a |
 | cot-cli removes a model again in every migration after the one that removed it | new issue | `cot migration make` after a model is removed, such as push subscriptions becoming push devices | M11a |
+| cot-cli sees a field whose type a migration writes over several lines as changed, and panics | new issue | `cot migration make` after a migration with long field types, such as `LimitedString<{ crate::models::MAX_WEBHOOK_STATE_LENGTH }>` | M12a |
 | SQLite transactions that take the write lock when they begin (`transaction_behavior = "immediate"`) | new issue | concurrent requests that read and then write, such as two logins at once (2.2) | M1b |
 | Default values for model fields (`#[model(default = ...)]`), so a migration can add a non-nullable field to a table that has rows | new issue | the Quick wins settings on the profile | M4a |
 
