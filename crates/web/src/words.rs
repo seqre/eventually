@@ -1,7 +1,7 @@
 //! Effort, deadlines and tasks in words, through the locale's strings: "8 h", "1 h 30 min",
 //! "next week", "Fri 30 Oct", "**Sort the garage** and **Clear out the loft**".
 
-use eventually_api::{Deadline, SoftWindow};
+use eventually_api::{Deadline, Nth, RecurrenceUnit, Schedule, SoftWindow, Weekday};
 use jiff::civil::Date;
 use leptos::prelude::*;
 use leptos_i18n::I18nContext;
@@ -10,6 +10,7 @@ use crate::deadline::{Phrase, SoftChoice};
 use crate::effort::{self, Amount};
 use crate::format;
 use crate::i18n::{Locale, t, t_string, use_i18n};
+use crate::recurrence;
 use crate::state::date_locale;
 
 pub(crate) fn amount(i18n: I18nContext<Locale>, amount: Amount) -> String {
@@ -100,6 +101,72 @@ pub(crate) fn soft_choice(i18n: I18nContext<Locale>, choice: SoftChoice) -> &'st
         SoftChoice::ThisMonth => t_string!(i18n, deadline.this_month),
         SoftChoice::NextMonth => t_string!(i18n, deadline.next_month),
     }
+}
+
+/// A schedule in words, such as "every Mon and Thu", "every first Fri" or "5 days after the
+/// last time" (T12).
+pub(crate) fn schedule(i18n: I18nContext<Locale>, schedule: &Schedule) -> String {
+    let locale = date_locale(i18n.get_locale_untracked());
+    match schedule {
+        &Schedule::Days { every } => t_string!(i18n, schedule.days, count = every).to_string(),
+        Schedule::Weeks { every: 1, on } if recurrence::is_workweek(on) => {
+            t_string!(i18n, schedule.workweek).to_owned()
+        }
+        Schedule::Weeks { every: 1, on } if recurrence::is_weekend(on) => {
+            t_string!(i18n, schedule.weekend).to_owned()
+        }
+        Schedule::Weeks { every, on } => {
+            let days: Vec<String> = on.iter().map(|&day| weekday(i18n, day, false)).collect();
+            let days = people(i18n, &days);
+            t_string!(i18n, schedule.weeks, count = *every, days).to_string()
+        }
+        &Schedule::MonthDay { every, day } => {
+            let day = day_ordinal(i18n, day);
+            t_string!(i18n, schedule.month_day, count = every, day).to_string()
+        }
+        &Schedule::MonthWeekday {
+            every,
+            nth: which,
+            weekday: day,
+        } => {
+            let nth = nth(i18n, which);
+            let weekday = weekday(i18n, day, false);
+            t_string!(i18n, schedule.month_weekday, count = every, nth, weekday).to_string()
+        }
+        &Schedule::Years { every, month, day } => {
+            let date = recurrence::day_of_year(month, day)
+                .map(|date| format::short_date(date, date, locale))
+                .unwrap_or_default();
+            t_string!(i18n, schedule.years, count = every, date).to_string()
+        }
+        &Schedule::After { count, unit } => match unit {
+            RecurrenceUnit::Days => t_string!(i18n, schedule.after_days, count).to_string(),
+            RecurrenceUnit::Weeks => t_string!(i18n, schedule.after_weeks, count).to_string(),
+            RecurrenceUnit::Months => t_string!(i18n, schedule.after_months, count).to_string(),
+        },
+    }
+}
+
+/// A weekday by its name, such as "Mon", or "Monday" when `long`.
+pub(crate) fn weekday(i18n: I18nContext<Locale>, day: Weekday, long: bool) -> String {
+    let locale = date_locale(i18n.get_locale_untracked());
+    format::weekday_name(recurrence::sample(day), long, locale)
+}
+
+/// Which of a month's weekdays, such as "first" or "last".
+pub(crate) fn nth(i18n: I18nContext<Locale>, nth: Nth) -> &'static str {
+    match nth {
+        Nth::First => t_string!(i18n, schedule.first),
+        Nth::Second => t_string!(i18n, schedule.second),
+        Nth::Third => t_string!(i18n, schedule.third),
+        Nth::Fourth => t_string!(i18n, schedule.fourth),
+        Nth::Last => t_string!(i18n, schedule.last),
+    }
+}
+
+/// A day of the month as an ordinal, such as "15th".
+pub(crate) fn day_ordinal(i18n: I18nContext<Locale>, day: u8) -> String {
+    t_string!(i18n, schedule.day, count = day).to_string()
 }
 
 /// Task titles in a sentence, in bold: one, two, or the first and how many others.

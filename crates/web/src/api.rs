@@ -7,8 +7,9 @@ use eventually_api::{
     Account, Category, CheckIn, CreatedInvitation, CreatedPasswordReset, DeleteCategoryQuery,
     FreeTime, Handover, Invitation, InvitationCheck, Join, LoginRequest, Margin, Member,
     NewCategory, NewCheckIn, NewInvitation, NewMember, NewPassword, NewTask, PacingSummary,
-    PasswordResetCheck, Person, Place, Problem, QuickAdd, RankedListQuery, RankingWeights, Task,
-    TaskStateFilter, UpdateAccount, UpdateCategory, UpdateProfile, UpdateTask, User,
+    PasswordResetCheck, Person, Place, Problem, QuickAdd, RankedListQuery, RankingWeights,
+    ScheduleDates, SchedulePreview, Task, TaskStateFilter, UpdateAccount, UpdateCategory,
+    UpdateProfile, UpdateTask, User,
 };
 use gloo_net::http::{Request, Response};
 use leptos::prelude::window;
@@ -333,6 +334,25 @@ pub(crate) async fn reject_task(id: i64, with_sub_tasks: bool) -> ApiResult<Task
     let url = format!("/api/v1/tasks/{id}/reject");
     let request = Request::post(&url).query(sub_tasks_query(with_sub_tasks));
     json(send(request.build(), true).await?).await
+}
+
+/// Skips the open occurrence of a recurring task with its open sub-tasks, which brings the next
+/// one (T12).
+pub(crate) async fn skip_task(id: i64) -> ApiResult<Task> {
+    let url = format!("/api/v1/tasks/{id}/skip");
+    json(send(Request::post(&url).build(), true).await?).await
+}
+
+/// When a schedule's occurrences would land, before it is saved (T12, T14).
+pub(crate) async fn preview_schedule(preview: &SchedulePreview) -> ApiResult<ScheduleDates> {
+    json(
+        send(
+            Request::post("/api/v1/schedules/preview").json(preview),
+            true,
+        )
+        .await?,
+    )
+    .await
 }
 
 fn sub_tasks_query(with_sub_tasks: bool) -> Vec<(&'static str, &'static str)> {

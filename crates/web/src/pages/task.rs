@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use eventually_api::{
-    CheckIn, Deadline, NewTask, Task, TaskState, TaskStateFilter, Update, UpdateTask,
+    CheckIn, Deadline, NewRecurrence, NewTask, Task, TaskState, TaskStateFilter, Update, UpdateTask,
 };
 use jiff::civil::Date;
 use leptos::ev::SubmitEvent;
@@ -16,7 +16,7 @@ use crate::api::{self, ApiError};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
 use crate::components::{
     CategorySelect, DeadlineField, EffortField, ErrorLine, Icon, IconName, PacingSection, PageHead,
-    ServerError,
+    RepeatsField, ServerError,
 };
 use crate::effort;
 use crate::format;
@@ -41,6 +41,10 @@ struct Fields {
     part_of: RwSignal<Option<Parent>>,
     /// Who it is assigned to, in a shared category (S6); `None` leaves it up for grabs.
     assignee: RwSignal<Option<i64>>,
+    /// How it repeats (T12); `None` for a one-off task.
+    recurrence: RwSignal<Option<NewRecurrence>>,
+    /// Set while the Repeats field holds a number it can't read.
+    recurrence_problem: RwSignal<bool>,
 }
 
 impl Fields {
@@ -59,7 +63,15 @@ impl Fields {
             ),
             part_of: RwSignal::new(None),
             assignee: RwSignal::new(task.and_then(|t| t.assignee_id)),
+            recurrence: RwSignal::new(task.and_then(recurrence_of)),
+            recurrence_problem: RwSignal::new(false),
         }
+    }
+
+    /// Whether the form can't be sent as it is: the start date comes after the deadline, or the
+    /// schedule can't be read.
+    fn blocked(&self) -> bool {
+        self.start_after_deadline().is_some() || self.recurrence_problem.get_untracked()
     }
 
     /// Whether the chosen category is shared, so the task can be assigned to someone in it.
@@ -80,6 +92,14 @@ impl Fields {
         let due = due(self.deadline.get()?);
         (start > due).then_some(due)
     }
+}
+
+/// How a task recurs, as the form sends it back.
+fn recurrence_of(task: &Task) -> Option<NewRecurrence> {
+    task.recurrence.as_ref().map(|recurrence| NewRecurrence {
+        schedule: recurrence.schedule.clone(),
+        keep_assignee: recurrence.keep_assignee,
+    })
 }
 
 fn due(deadline: Deadline) -> Date {
@@ -115,7 +135,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
 
     let add = move |event: SubmitEvent| {
         event.prevent_default();
-        if fields.start_after_deadline().is_some() {
+        if fields.blocked() {
             return;
         }
         let parent_id = fields.part_of.get_untracked().map(|parent| parent.id);
@@ -134,7 +154,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
                 .assignee
                 .get_untracked()
                 .filter(|_| fields.shared(app)),
-            recurrence: None,
+            recurrence: fields.recurrence.get_untracked(),
         };
         let navigate = navigate.clone();
         spawn_local(async move {
@@ -163,7 +183,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
             {t!(i18n, task_page.new_lede)}
         </PageHead>
         <form class="form" on:submit=add>
-            <TaskFields fields estimate_hint left=None excluded=HashSet::new() />
+            <TaskFields fields estimate_hint left=None excluded=HashSet::new() repeats=true />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">
@@ -304,7 +324,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
         let back = back.clone();
         move |event: SubmitEvent| {
             event.prevent_default();
-            if fields.start_after_deadline().is_some() {
+            if fields.blocked() {
                 return;
             }
             let new_title = fields.title.get_untracked().trim().to_owned();
@@ -353,7 +373,13 @@ fn TaskEditor(task: Task) -> impl IntoView {
                 } else {
                     Update::Keep
                 },
-                recurrence: Update::Keep,
+                // a closed task keeps how it recurred
+                recurrence: match fields.recurrence.get_untracked() {
+                    _ if original.state != TaskState::Open => Update::Keep,
+                    new if new == recurrence_of(&original) => Update::Keep,
+                    Some(new) => Update::Set(new),
+                    None => Update::Clear,
+                },
             };
             let back = back.clone();
             spawn_local(async move {
@@ -368,10 +394,23 @@ fn TaskEditor(task: Task) -> impl IntoView {
         }
     };
 
-    let close = {
+    // a recurring task's page goes on to the occurrence that replaced it, which says when it is
+    let after_close = {
         let back = back.clone();
+        let navigate = navigate.clone();
+        move |task: Task| {
+            app.tasks_changed();
+            match task.recurrence.and_then(|recurrence| recurrence.next_id) {
+                Some(next) => navigate(&format!("/tasks/{next}"), NavigateOptions::default()),
+                None => back(task.category_id),
+            }
+        }
+    };
+
+    let close = {
+        let after_close = after_close.clone();
         move |reject: bool, with_sub_tasks: bool| {
-            let back = back.clone();
+            let after_close = after_close.clone();
             move |_| {
                 // a task with open sub-tasks closes only with them, so the page asks first (K3)
                 if live.with_untracked(|task| task.open_sub_tasks > 0) && !with_sub_tasks {
@@ -379,7 +418,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
                     asking.set(Some(reject));
                     return;
                 }
-                let back = back.clone();
+                let after_close = after_close.clone();
                 spawn_local(async move {
                     let result = if reject {
                         api::reject_task(id, with_sub_tasks).await
@@ -387,15 +426,23 @@ fn TaskEditor(task: Task) -> impl IntoView {
                         api::complete_task(id, with_sub_tasks).await
                     };
                     match result {
-                        Ok(task) => {
-                            app.tasks_changed();
-                            back(task.category_id);
-                        }
+                        Ok(task) => after_close(task),
                         Err(failure) => error.set(Some(failure)),
                     }
                 });
             }
         }
+    };
+
+    // skipping takes the open sub-tasks along, so there is nothing to ask (T12)
+    let skip = move |_| {
+        let after_close = after_close.clone();
+        spawn_local(async move {
+            match api::skip_task(id).await {
+                Ok(task) => after_close(task),
+                Err(failure) => error.set(Some(failure)),
+            }
+        });
     };
 
     let delete = {
@@ -415,6 +462,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
         }
     };
 
+    let is_open = task.state == TaskState::Open;
     let category_id = task.category_id;
     let category_line = move || {
         let category = app.category(category_id)?;
@@ -435,8 +483,33 @@ fn TaskEditor(task: Task) -> impl IntoView {
     let state_line = match (task.state, closed_on) {
         (TaskState::Completed, Some(on)) => t!(i18n, task_page.completed_on, on).into_any(),
         (TaskState::Rejected, Some(on)) => t!(i18n, task_page.rejected_on, on).into_any(),
+        (TaskState::Skipped, Some(on)) => t!(i18n, task_page.skipped_on, on).into_any(),
         _ => t!(i18n, task_page.added_on, on = added).into_any(),
     };
+    // how it repeats and which day this occurrence is for, or the occurrence that replaced it
+    let repeats_line = task.recurrence.clone().map(|recurrence| {
+        if task.state == TaskState::Open {
+            let schedule = words::schedule(i18n, &recurrence.schedule);
+            let date = format::date(recurrence.occurrence, today, locale);
+            view! { {t!(i18n, task_page.repeats_line, <b> = <b />, schedule, date)} " " }.into_any()
+        } else {
+            view! { <NextOne next_id=recurrence.next_id /> }.into_any()
+        }
+    });
+    let next_hint = task
+        .recurrence
+        .as_ref()
+        .and_then(|recurrence| recurrence.next)
+        .filter(|_| is_open)
+        .map(|next| {
+            let date = format::date(next, today, locale);
+            view! { <p>{t!(i18n, task_page.recurring_hint, <b> = <b />, date)}</p> }
+        });
+    let recurs = task.recurrence.is_some();
+    let occurrence = task
+        .recurrence
+        .as_ref()
+        .map(|recurrence| recurrence.occurrence);
     // the deadline, and the reader's own date where their safety margin moves it (M8)
     let due_line = move || {
         let task = live.get();
@@ -458,7 +531,6 @@ fn TaskEditor(task: Task) -> impl IntoView {
             _ => None,
         })
     });
-    let is_open = task.state == TaskState::Open;
     let taken_out = move |task: Task| {
         live.set(task);
         part_of_touched.set(false);
@@ -499,6 +571,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
         <PageHead title=Signal::derive(move || t_string!(i18n, task_page.edit_title).to_owned())>
             {category_line}
             <AssigneeLine live />
+            {repeats_line}
             {state_line}
             {due_line}
         </PageHead>
@@ -516,7 +589,15 @@ fn TaskEditor(task: Task) -> impl IntoView {
         }}
         <SubTasksSection task=live sub_tasks />
         <form class="form" on:submit=save>
-            <TaskFields fields estimate_hint left=Some(left_field) excluded margin=Some(margin) />
+            <TaskFields
+                fields
+                estimate_hint
+                left=Some(left_field)
+                excluded
+                margin=Some(margin)
+                repeats=is_open
+                occurrence
+            />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">{t!(i18n, task_page.save)}</button>
@@ -539,6 +620,15 @@ fn TaskEditor(task: Task) -> impl IntoView {
                                 <Icon name=IconName::Check />
                                 {t!(i18n, task_page.complete)}
                             </button>
+                            {recurs
+                                .then(|| {
+                                    view! {
+                                        <button type="button" class="action" on:click=skip.clone()>
+                                            <Icon name=IconName::Skip />
+                                            {t!(i18n, task_page.skip)}
+                                        </button>
+                                    }
+                                })}
                             <button type="button" class="action" on:click=close(true, false)>
                                 <Icon name=IconName::Reject />
                                 {t!(i18n, task_page.reject)}
@@ -557,6 +647,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
                     {t!(i18n, task_page.delete)}
                 </button>
             </p>
+            {next_hint}
             {move || {
                 asking
                     .get()
@@ -902,6 +993,11 @@ fn TaskFields(
     /// safety margin moves it (M8).
     #[prop(default = None)]
     margin: Option<Signal<Option<(Date, i32)>>>,
+    /// Whether the Repeats field is offered: not on a closed task.
+    repeats: bool,
+    /// The day of the task's current occurrence, for a task that already recurs.
+    #[prop(default = None)]
+    occurrence: Option<Date>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -1002,6 +1098,55 @@ fn TaskFields(
             <span class="form-hint">{t!(i18n, task_page.start_hint)}</span>
             {start_problem}
         </div>
+        {repeats
+            .then(|| {
+                // the next occurrence can stay with its assignee only where there are others
+                let shared = Signal::derive(move || {
+                    fields
+                        .shared(app)
+                        .then(|| fields.category.get().and_then(|id| app.category(id)))
+                        .flatten()
+                        .map(|category| category_name(&category))
+                });
+                view! {
+                    <RepeatsField
+                        value=fields.recurrence
+                        problem=fields.recurrence_problem
+                        occurrence
+                        start=Signal::derive(move || fields.start.get().parse().ok())
+                        due=Signal::derive(move || fields.deadline.get().map(due))
+                        shared
+                        today
+                    />
+                }
+            })}
+    }
+}
+
+/// On a closed occurrence of a recurring task: the day of the one that replaced it, and the way to
+/// it (T13).
+#[component]
+fn NextOne(next_id: Option<i64>) -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let today = app.today();
+    let locale = date_locale(i18n.get_locale_untracked());
+    let next = LocalResource::new(move || async move {
+        match next_id {
+            Some(id) => api::task(id).await.ok(),
+            None => None,
+        }
+    });
+    move || {
+        let task = next.get().flatten()?;
+        let date = format::date(task.recurrence?.occurrence, today, locale);
+        let href = format!("/tasks/{}", task.id);
+        Some(view! {
+            {t!(i18n, task_page.next_one, <b> = <b />, date)}
+            " "
+            <a class="action" href=href>{t!(i18n, task_page.show_next)}</a>
+            " "
+        })
     }
 }
 

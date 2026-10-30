@@ -86,12 +86,13 @@ pub(super) fn EffortSplit(task: RwSignal<Task>, sub_tasks: Signal<Vec<Task>>) ->
         if task.sub_tasks == 0 {
             return None;
         }
-        // the estimates of its own sub-tasks that aren't rejected cover part of its own
+        // the estimates of its own sub-tasks that aren't rejected or skipped cover part of its own
         let covered: f64 = sub_tasks.with(|sub_tasks| {
             sub_tasks
                 .iter()
                 .filter(|sub_task| {
-                    sub_task.parent_id == Some(task.id) && sub_task.state != TaskState::Rejected
+                    sub_task.parent_id == Some(task.id)
+                        && !matches!(sub_task.state, TaskState::Rejected | TaskState::Skipped)
                 })
                 .filter_map(|sub_task| sub_task.effort)
                 .sum()

@@ -16,6 +16,7 @@ mod format;
 mod order;
 mod pages;
 mod ranking;
+mod recurrence;
 mod state;
 mod tree;
 mod words;

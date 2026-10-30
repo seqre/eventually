@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use eventually_api::{Place, Section, Task, TaskState, Why};
+use jiff::civil::Date;
 use leptos::html::Button;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -10,8 +11,8 @@ use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_wor
 use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
 use crate::components::{
-    DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, PersonMark, QuickAdd, WhyLine,
-    WhyMath,
+    DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, PersonMark, QuickAdd, RepeatMark,
+    WhyLine, WhyMath,
 };
 use crate::family::{self, Family};
 use crate::format;
@@ -60,6 +61,14 @@ impl ListView {
     }
 }
 
+/// How a row's task is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Closing {
+    Complete,
+    Reject,
+    Skip,
+}
+
 /// What the last action on the list did, announced under it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Done {
@@ -68,6 +77,8 @@ enum Done {
     /// Closed together with its open sub-tasks (K3).
     CompletedAll(String),
     RejectedAll(String),
+    /// An occurrence of a recurring task closed without being done (T12).
+    Skipped(String),
 }
 
 /// What the list's live region last read out about the order.
@@ -92,6 +103,8 @@ struct Rows {
     logged: RwSignal<Option<Logged>>,
     busy: RwSignal<bool>,
     done: RwSignal<Option<Done>>,
+    /// The occurrence that replaced a recurring task just closed, and its day (T13).
+    next_one: RwSignal<Option<(i64, Date)>>,
     error: RwSignal<Option<ApiError>>,
     /// The task whose note says where it moved.
     moved: RwSignal<Option<i64>>,
@@ -153,6 +166,9 @@ pub(crate) fn TaskList(
     hovered: Option<RwSignal<Option<i64>>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
+    let app = use_app();
+    let today = app.today();
+    let locale = date_locale(i18n.get_locale_untracked());
     let family = Memo::new(move |_| Family::of(tasks.get()));
     // only the tasks the list ranks have a place in it; sub-tasks follow their parent
     let roots = Signal::derive(move || family.with(|family| family.roots.clone()));
@@ -173,6 +189,7 @@ pub(crate) fn TaskList(
         logged: RwSignal::new(None),
         busy: RwSignal::new(false),
         done,
+        next_one: RwSignal::new(None),
         error: RwSignal::new(None),
         moved: RwSignal::new(None),
         announcement,
@@ -220,6 +237,18 @@ pub(crate) fn TaskList(
             Done::RejectedAll(title) => {
                 t!(i18n, tasks.rejected_all_status, <b> = <b />, title).into_any()
             }
+            Done::Skipped(title) => t!(i18n, tasks.skipped_status, <b> = <b />, title).into_any(),
+        })
+    };
+    let next_news = move || {
+        rows.done.with(Option::is_some).then_some(())?;
+        let (id, date) = rows.next_one.get()?;
+        let date = format::date(date, today, locale);
+        Some(view! {
+            " "
+            {t!(i18n, tasks.next_one, <b> = <b />, date)}
+            " "
+            <a class="action" href=format!("/tasks/{id}")>{t!(i18n, tasks.show_next)}</a>
         })
     };
 
@@ -235,6 +264,7 @@ pub(crate) fn TaskList(
         <Ghost drag=rows.drag sections />
         <p class="task-list-status" role="status">
             {done_news}
+            {next_news}
             // already on screen in the task's note
             {move || order_news().map(|news| view! { <span class="sr-only">{news}</span> })}
         </p>
@@ -658,6 +688,7 @@ fn TaskRow(
     let when = match (view_kind, task.state, closed_on) {
         (_, TaskState::Completed, Some(on)) => Some(t!(i18n, tasks.completed_on, on).into_any()),
         (_, TaskState::Rejected, Some(on)) => Some(t!(i18n, tasks.rejected_on, on).into_any()),
+        (_, TaskState::Skipped, Some(on)) => Some(t!(i18n, tasks.skipped_on, on).into_any()),
         (ListView::Upcoming, _, _) => task.start_date.map(|date| {
             view! {
                 <span class="task-list-due-label">{t!(i18n, tasks.starts)}" "</span>
@@ -708,6 +739,13 @@ fn TaskRow(
             .category(task.category_id)
             .is_some_and(|category| category.shared))
     .then(|| view! { <PersonMark assignee /> });
+    // an open occurrence of a recurring task says how it repeats (T12)
+    let recurs = task.recurrence.is_some();
+    let repeat_mark = task
+        .recurrence
+        .as_ref()
+        .filter(|_| is_open)
+        .map(|recurrence| view! { <RepeatMark schedule=recurrence.schedule.clone() /> });
 
     let (estimate, remaining, time_spent, deadline) = (
         task.effort,
@@ -743,29 +781,45 @@ fn TaskRow(
     let title = task.title.clone();
     let open_sub_tasks = task.open_sub_tasks;
     let title = StoredValue::new(title);
-    let close = move |reject: bool, with_sub_tasks: bool| {
-        // a task with open sub-tasks closes only with them, so the note asks first (K3)
-        if open_sub_tasks > 0 && !with_sub_tasks {
+    let close = move |closing: Closing, with_sub_tasks: bool| {
+        let reject = closing == Closing::Reject;
+        // a task with open sub-tasks closes only with them, so the note asks first (K3); skipping
+        // takes them along
+        if open_sub_tasks > 0 && !with_sub_tasks && closing != Closing::Skip {
             rows.adding.set(None);
             rows.asking.set(Some((id, reject)));
             return;
         }
         let title = title.get_value();
         spawn_local(async move {
-            let result = if reject {
-                api::reject_task(id, with_sub_tasks).await
-            } else {
-                api::complete_task(id, with_sub_tasks).await
+            let result = match closing {
+                Closing::Complete => api::complete_task(id, with_sub_tasks).await,
+                Closing::Reject => api::reject_task(id, with_sub_tasks).await,
+                Closing::Skip => api::skip_task(id).await,
+            };
+            // the occurrence that replaced it, and when it is
+            let next_one = match result
+                .as_ref()
+                .ok()
+                .and_then(|task| task.recurrence.as_ref()?.next_id)
+            {
+                Some(next) => api::task(next)
+                    .await
+                    .ok()
+                    .and_then(|task| Some((task.id, task.recurrence?.occurrence))),
+                None => None,
             };
             match result {
                 Ok(_) => {
                     rows.error.set(None);
                     rows.announcement.set(None);
-                    rows.done.set(Some(match (reject, with_sub_tasks) {
-                        (false, false) => Done::Completed(title),
-                        (true, false) => Done::Rejected(title),
-                        (false, true) => Done::CompletedAll(title),
-                        (true, true) => Done::RejectedAll(title),
+                    rows.next_one.set(next_one);
+                    rows.done.set(Some(match (closing, with_sub_tasks) {
+                        (Closing::Skip, _) => Done::Skipped(title),
+                        (Closing::Complete, false) => Done::Completed(title),
+                        (Closing::Reject, false) => Done::Rejected(title),
+                        (Closing::Complete, true) => Done::CompletedAll(title),
+                        (Closing::Reject, true) => Done::RejectedAll(title),
                     }));
                     rows.asking.set(None);
                     rows.selected.set(None);
@@ -944,6 +998,8 @@ fn TaskRow(
     // progress is logged on sub-tasks (T5, T6)
     let can_log = is_open && view_kind.acts() && task.sub_tasks == 0;
     let can_close = is_open && view_kind.acts();
+    // an occurrence can be skipped ahead of its day too, from Not started yet (T12)
+    let can_skip = is_open && recurs && (view_kind.acts() || view_kind == ListView::Upcoming);
     let edit_label = edit_label(i18n, &task.title);
     let title_for_add = task.title.clone();
     let actions = move || {
@@ -962,7 +1018,7 @@ fn TaskRow(
                     title=title_for_add.clone()
                     open=open_sub_tasks
                     reject
-                    on_close=Callback::new(move |()| close(reject, true))
+                    on_close=Callback::new(move |()| close(if reject { Closing::Reject } else { Closing::Complete }, true))
                     on_cancel=Callback::new(move |()| rows.asking.set(None))
                 />
             }
@@ -987,11 +1043,37 @@ fn TaskRow(
                 {can_close
                     .then(|| {
                         view! {
-                            <button type="button" class="action" on:click=move |_| close(false, false)>
+                            <button
+                                type="button"
+                                class="action"
+                                on:click=move |_| close(Closing::Complete, false)
+                            >
                                 <Icon name=IconName::Check />
                                 {t!(i18n, tasks.complete)}
                             </button>
-                            <button type="button" class="action" on:click=move |_| close(true, false)>
+                        }
+                    })}
+                {can_skip
+                    .then(|| {
+                        view! {
+                            <button
+                                type="button"
+                                class="action"
+                                on:click=move |_| close(Closing::Skip, false)
+                            >
+                                <Icon name=IconName::Skip />
+                                {t!(i18n, tasks.skip)}
+                            </button>
+                        }
+                    })}
+                {can_close
+                    .then(|| {
+                        view! {
+                            <button
+                                type="button"
+                                class="action"
+                                on:click=move |_| close(Closing::Reject, false)
+                            >
                                 <Icon name=IconName::Reject />
                                 {t!(i18n, tasks.reject)}
                             </button>
@@ -1103,6 +1185,7 @@ fn TaskRow(
                 {task.title.clone()}
                 {unestimated_tag}
                 {person}
+                {repeat_mark}
                 {paced.then(|| view! { <PaceMarks pacing=task.pacing /> })}
             </span>
             {category_line}

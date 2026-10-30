@@ -17,7 +17,7 @@ use crate::words::{self, DeadlineText};
 const PREVIEW_DELAY: Duration = Duration::from_millis(250);
 
 /// A one-line field that adds a task on Enter, and shows under it what it understood while you
-/// type: `#category`, `@name`, `~2h`, `next week`, `due fri`, `from mon` (A5). The server reads the line
+/// type: `#category`, `@name`, `~2h`, `next week`, `due fri`, `from mon`, `every mon` (A5, T12). The server reads the line
 /// in both cases, through `POST /tasks/parse`. Styles: `style/components/quick-add.css`.
 #[component]
 pub(crate) fn QuickAdd(
@@ -247,7 +247,8 @@ fn Preview(
     view! { <p class="quick-add-preview" aria-live="polite">{understood}</p> }
 }
 
-/// The parts of a task the preview shows: title, category, effort, deadline and start date.
+/// The parts of a task the preview shows: title, category, effort, deadline, schedule and start
+/// date.
 #[component]
 fn Understood(task: NewTask, parent: Option<String>) -> impl IntoView {
     let i18n = use_i18n();
@@ -295,6 +296,16 @@ fn Understood(task: NewTask, parent: Option<String>) -> impl IntoView {
             </span>
         }
     });
+    // `every mon`, `5 days after the last time` (T12)
+    let repeats = task.recurrence.map(|recurrence| {
+        let schedule = words::schedule(i18n, &recurrence.schedule);
+        view! {
+            <span class="quick-add-part">
+                <span class="quick-add-part-label">{t!(i18n, quick_add.repeats)}</span>
+                <span class="quick-add-part-value">{schedule}</span>
+            </span>
+        }
+    });
     let start = task.start_date.map(|date| {
         view! {
             <span class="quick-add-part">
@@ -327,6 +338,7 @@ fn Understood(task: NewTask, parent: Option<String>) -> impl IntoView {
         {assignee}
         {effort}
         {deadline}
+        {repeats}
         {start}
         <span class="quick-add-hint">{t!(i18n, quick_add.enter)}</span>
     }

@@ -1,0 +1,20 @@
+/* Recurring tasks: the Repeats field's sentence of boxes and choices, and the schedule after a title. */
+@layer components {
+  .repeats-line {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-2); min-height: 40px; font-size: 14px; color: var(--ink-2);
+    & .form-hours { margin-left: 0; }
+    & .form-options-row { clear: none; }
+  }
+  .repeats-select {
+    height: 36px; padding: 0 6px; border: 1px solid var(--rule); border-radius: 0; background: var(--paper-raised); font-weight: 600; color: var(--ink);
+    &:focus { border-color: var(--ink); outline: none; }
+  }
+  .repeats-dates { font-size: var(--text-s); color: var(--ink-2); & b { font-weight: 650; color: var(--ink); } &:empty { display: none; } }
+  .repeats-keep { min-height: 36px; font-size: 14px; }
+
+  /* "every Mon" after a recurring task's title, in lists and the quick-add preview */
+  .repeat-mark {
+    display: inline-flex; align-items: baseline; gap: 3px; margin-left: var(--gap-2); font-size: var(--text-s); font-weight: 400; color: var(--ink-2); white-space: nowrap;
+    & .icon { width: 14px; height: 14px; stroke-width: 2; align-self: center; }
+  }
+}

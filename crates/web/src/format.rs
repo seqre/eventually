@@ -112,6 +112,16 @@ pub(crate) fn weekday_day(date: Date, locale: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A weekday by its name, such as "Mon", or "Monday" when `long`; `date` is a day that falls on
+/// it.
+pub(crate) fn weekday_name(date: Date, long: bool, locale: &str) -> String {
+    let width = if long { "long" } else { "short" };
+    noon(date)
+        .to_locale_date_string(locale, &object(&[("weekday", width)]))
+        .as_string()
+        .unwrap_or_default()
+}
+
 /// A day's initial, such as "T", for the profile's axis on a phone.
 pub(crate) fn weekday_letter(date: Date, locale: &str) -> String {
     noon(date)

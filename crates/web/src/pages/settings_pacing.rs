@@ -85,7 +85,7 @@ fn SafetyMarginSection() -> impl IntoView {
     let rows = RwSignal::new(Vec::<RangeRow>::new());
     let next_key = StoredValue::new(0_u64);
     let soft = RwSignal::new(false);
-    let recurring = StoredValue::new(false);
+    let recurring = RwSignal::new(false);
     // the categories it is switched for, which are edited on their own pages and sent back as
     // they are
     let categories = StoredValue::new(Vec::new());
@@ -110,7 +110,7 @@ fn SafetyMarginSection() -> impl IntoView {
                 .collect(),
         );
         soft.set(margin.soft_deadlines);
-        recurring.set_value(margin.recurring);
+        recurring.set(margin.recurring);
         categories.set_value(margin.categories);
     };
     Effect::new(move || {
@@ -147,7 +147,7 @@ fn SafetyMarginSection() -> impl IntoView {
         let margin = Margin {
             ranges,
             soft_deadlines: soft.get_untracked(),
-            recurring: recurring.get_value(),
+            recurring: recurring.get_untracked(),
             categories: categories.get_value(),
         };
         spawn_local(async move {
@@ -200,6 +200,17 @@ fn SafetyMarginSection() -> impl IntoView {
                         }
                     />
                     {t!(i18n, settings.margin_soft)}
+                </label>
+                <label class="form-choice">
+                    <input
+                        type="checkbox"
+                        prop:checked=recurring
+                        on:change=move |event| {
+                            recurring.set(event_target_checked(&event));
+                            saved.set(false);
+                        }
+                    />
+                    {t!(i18n, settings.margin_recurring)}
                 </label>
                 <p class="form-hint">{t!(i18n, settings.margin_categories)}</p>
                 <ErrorLine error />
@@ -362,11 +373,12 @@ pub(crate) fn PacingSettings() -> impl IntoView {
     }
 }
 
-/// The user's limits for pacing nudges, as typed, with the one for recurring tasks as it is.
-fn limits(tight: &str, effort: &str, days: &str, recurring_effort: f64) -> Option<PacingLimits> {
+/// The user's limits for pacing nudges, as typed.
+fn limits(tight: &str, effort: &str, days: &str, recurring: &str) -> Option<PacingLimits> {
     let tight = parse_percent(tight).filter(|&tight| tight >= 1)?;
     let stalled_effort = parse_from(effort)?;
     let stalled_days: u32 = days.trim().parse().ok().filter(|&days| days >= 1)?;
+    let recurring_effort = parse_from(recurring)?;
     Some(PacingLimits {
         tight_percent: tight,
         stalled_effort,
@@ -375,9 +387,9 @@ fn limits(tight: &str, effort: &str, days: &str, recurring_effort: f64) -> Optio
     })
 }
 
-/// When Next up says a task needs attention: from what share of the free time it's tight, and
-/// how big a task has to be and how long it has to go with nothing logged to count as stalled
-/// (F5).
+/// When Next up says a task needs attention: from what share of the free time it's tight, how
+/// big a task has to be and how long it has to go with nothing logged to count as stalled (F5),
+/// and how small a recurring task is left unpaced (F6).
 #[component]
 fn PacingNudgesSection() -> impl IntoView {
     let i18n = use_i18n();
@@ -393,13 +405,14 @@ fn PacingNudgesSection() -> impl IntoView {
         RwSignal::new(current.map_or_else(String::new, |limits| limits.stalled_days.to_string()));
     let error = RwSignal::new(None::<ApiError>);
     let saved = RwSignal::new(false);
-    let recurring_effort = current.map_or(4.0, |limits| limits.recurring_effort);
+    let recurring =
+        RwSignal::new(current.map_or_else(String::new, |limits| box_text(limits.recurring_effort)));
     let typed = move || {
         limits(
             &tight.get(),
             &effort_text.get(),
             &days.get(),
-            recurring_effort,
+            &recurring.get(),
         )
     };
 
@@ -427,6 +440,7 @@ fn PacingNudgesSection() -> impl IntoView {
     let percent_problem =
         Signal::derive(move || parse_percent(&tight.get()).is_none_or(|tight| tight == 0));
     let effort_problem = Signal::derive(move || parse_from(&effort_text.get()).is_none());
+    let recurring_problem = Signal::derive(move || parse_from(&recurring.get()).is_none());
     let days_problem = Signal::derive(move || {
         days.get()
             .trim()
@@ -474,7 +488,18 @@ fn PacingNudgesSection() -> impl IntoView {
                             saved
                         />
                     </div>
+                    <div class="settings-limit">
+                        <span>{t!(i18n, settings.limit_recurring_before, <b> = <b />)}</span>
+                        <NumberBox
+                            text=recurring
+                            label=Signal::derive(move || t_string!(i18n, settings.limit_recurring_label).to_owned())
+                            suffix=Signal::derive(move || t_string!(i18n, settings.hours_suffix).to_owned())
+                            problem=recurring_problem
+                            saved
+                        />
+                    </div>
                 </div>
+                <p class="form-hint">{t!(i18n, settings.limit_recurring_hint)}</p>
                 <Show when=move || typed().is_none()>
                     <p class="free-time-problem" role="alert">{t!(i18n, settings.limits_unreadable, <b> = <b />)}</p>
                 </Show>
@@ -526,7 +551,7 @@ mod tests {
     #[test]
     fn limits_are_read() {
         assert_eq!(
-            limits("80", "8", "7", 4.0),
+            limits("80", "8", "7", "4"),
             Some(PacingLimits {
                 tight_percent: 80,
                 stalled_effort: 8.0,
@@ -534,7 +559,8 @@ mod tests {
                 recurring_effort: 4.0,
             })
         );
-        assert_eq!(limits("0", "8", "7", 4.0), None);
-        assert_eq!(limits("80", "8", "0", 4.0), None);
+        assert_eq!(limits("0", "8", "7", "4"), None);
+        assert_eq!(limits("80", "8", "0", "4"), None);
+        assert_eq!(limits("80", "8", "7", "x"), None);
     }
 }
