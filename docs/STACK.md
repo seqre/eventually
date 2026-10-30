@@ -133,14 +133,16 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 - The Gantt chart is a Leptos component that draws SVG: bars from start to deadline and dependency arrows (V3).
 - Styling is plain CSS with no preprocessor. Design tokens (colours, spacing, type scale) are custom properties on `:root`, used by the components and the Gantt SVG alike. Stylesheets use native nesting and cascade layers.
 - Each component has its own stylesheet, and its class names start with the component's name. Trunk includes each stylesheet through `rel="css"` and minifies it with lightningcss in release builds (`build.minify = "on_release"`).
-- The PWA parts are a hand-written `sw.js` (push handler, and the app shell cache with M11) and `manifest.webmanifest`. They are the only JavaScript (A4). The worker builds the notification's text from the pushed `PushMessage`, so its few English words are outside the locale files.
+- The PWA parts are a hand-written `sw.js` and `manifest.webmanifest`. The worker is the only JavaScript (A4). It builds a notification's text from the pushed `PushMessage`, so its few English words are outside the locale files.
+- The worker keeps the app shell in a cache: the page, the files it names and the fonts its styles load. A page load waits two seconds at most on the network before the kept page is used, so the app opens on a bad connection and with none. Trunk names its files by their content, so a kept file is served without asking the network, and files of older builds are dropped whenever a newer page arrives. The API is never cached: without a connection the app says so instead of showing old data.
+- The manifest names `/` as the start and the scope, opens the app standalone, and has one shortcut, "Add a task", to `/add`. The icon is drawn from the font by `e2e/scripts/icons.mjs` into `crates/web/icons`, and one drawing serves as both the plain and the maskable icon. The browser's `beforeinstallprompt` is kept from the start, so Settings and Next up can offer to install when the user asks; Safari on an iPhone has no such event, and gets the steps instead.
 
 ### 3.2 Serving the app
 
 - Trunk builds into `crates/server/static/web` with `public_url = "/static/web/"`. The server embeds that directory at compile time through `static_files!("web")` with directory support (6), so Cot serves the files with its cache headers. The server crate's build script tells Cargo to rebuild when the directory changes, because Cargo can't see files added to or removed from an embedded directory on its own.
 - `index.html` is served at `/` and by a `/{*path}` route, so reloading on a client-side route returns the app. `/api` routes are not affected by that route.
 - During development, `trunk serve` proxies `/api` to the Cot dev server, and bacon rebuilds the backend.
-- Trunk copies `sw.js` next to the app, and the server answers `/sw.js` with it, without caching, because a service worker only controls the pages under its own path.
+- Trunk copies `sw.js` next to the app, and the server answers `/sw.js` with it, without caching, because a service worker only controls the pages under its own path. The manifest and the icons are ordinary static files under `/static/web/`.
 
 ---
 
