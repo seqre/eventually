@@ -129,17 +129,18 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 - The app talks to the server only through the public API, using the same `eventually-api` types (compiled without schemars) and gloo-net for requests.
 - UI strings live in `crates/web/locales/<locale>.json` and are loaded with leptos_i18n 0.6, whose build script generates typed keys, so a missing key or interpolation value is a compile error. Translations use plural forms (`_one`, `_other`) and inline markup such as `<b>`. Dates are formatted by the browser's `Intl` in the locale named by the `date_locale` key.
 - Reordering and ties are dragged with pointer events, which work with a mouse, a pen and touch alike, unlike HTML5 drag and drop (O2). The app captures the pointer on the grip, finds what is under it with `elementFromPoint` and scrolls near the window's edges itself, through web-sys, so dragging needs no library. Every drag maps to one `POST /api/v1/tasks/{id}/place`, and the same moves are offered as actions in the selected task's note for anyone who can't or won't drag.
-- leptos-use 0.20 handles service worker registration and the notification permission (A4).
+- Service worker registration, the notification permission and the push subscription are a handful of browser calls, made through web-sys and wasm-bindgen-futures without a library (A4).
 - The Gantt chart is a Leptos component that draws SVG: bars from start to deadline and dependency arrows (V3).
 - Styling is plain CSS with no preprocessor. Design tokens (colours, spacing, type scale) are custom properties on `:root`, used by the components and the Gantt SVG alike. Stylesheets use native nesting and cascade layers.
 - Each component has its own stylesheet, and its class names start with the component's name. Trunk includes each stylesheet through `rel="css"` and minifies it with lightningcss in release builds (`build.minify = "on_release"`).
-- The PWA parts are a hand-written `sw.js` (app shell cache and push handler) and `manifest.webmanifest`. They are the only JavaScript (A4).
+- The PWA parts are a hand-written `sw.js` (push handler, and the app shell cache with M11) and `manifest.webmanifest`. They are the only JavaScript (A4). The worker builds the notification's text from the pushed `PushMessage`, so its few English words are outside the locale files.
 
 ### 3.2 Serving the app
 
 - Trunk builds into `crates/server/static/web` with `public_url = "/static/web/"`. The server embeds that directory at compile time through `static_files!("web")` with directory support (6), so Cot serves the files with its cache headers. The server crate's build script tells Cargo to rebuild when the directory changes, because Cargo can't see files added to or removed from an embedded directory on its own.
 - `index.html` is served at `/` and by a `/{*path}` route, so reloading on a client-side route returns the app. `/api` routes are not affected by that route.
 - During development, `trunk serve` proxies `/api` to the Cot dev server, and bacon rebuilds the backend.
+- Trunk copies `sw.js` next to the app, and the server answers `/sw.js` with it, without caching, because a service worker only controls the pages under its own path.
 
 ---
 
