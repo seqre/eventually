@@ -7,8 +7,8 @@ use eventually_api::{
     Account, Category, CategoryNotifications, CheckIn, CreatedInvitation, CreatedPasswordReset,
     DeleteCategoryQuery, FreeTime, Handover, Invitation, InvitationCheck, Join, LoginRequest,
     Margin, MarkRead, Member, NewCategory, NewCheckIn, NewInvitation, NewMember, NewPassword,
-    NewTask, NotificationChoices, NotificationFeed, NotificationSettings, PacingSummary,
-    PasswordResetCheck, Person, Place, Problem, PushKey, PushSubscription, QuickAdd,
+    NewPushDevice, NewTask, NotificationChoices, NotificationFeed, NotificationSettings,
+    PacingSummary, PasswordResetCheck, Person, Place, Problem, PushDevice, PushKey, QuickAdd,
     RankedListQuery, RankingWeights, ScheduleDates, SchedulePreview, Task, TaskStateFilter,
     UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile, UpdateTask, User,
 };
@@ -448,30 +448,21 @@ pub(crate) async fn push_key() -> ApiResult<PushKey> {
     get("/api/v1/push/key").await
 }
 
-/// Where the user's digests are pushed to, if anywhere.
-pub(crate) async fn push_subscription() -> ApiResult<Option<PushSubscription>> {
-    match get("/api/v1/me/push-subscription").await {
-        Ok(subscription) => Ok(Some(subscription)),
-        Err(ApiError { status: 404, .. }) => Ok(None),
-        Err(error) => Err(error),
-    }
+/// The devices the user's notifications are pushed to, oldest first.
+pub(crate) async fn push_devices() -> ApiResult<Vec<PushDevice>> {
+    get("/api/v1/me/push-devices").await
 }
 
-/// Pushes the user's digests to this browser, instead of any other.
-pub(crate) async fn set_push_subscription(
-    subscription: &PushSubscription,
-) -> ApiResult<PushSubscription> {
-    let request = Request::put("/api/v1/me/push-subscription").json(subscription);
+/// Pushes the user's notifications to this browser too.
+pub(crate) async fn register_push_device(device: &NewPushDevice) -> ApiResult<PushDevice> {
+    let request = Request::post("/api/v1/me/push-devices").json(device);
     json(send(request, true).await?).await
 }
 
-/// Stops pushing the user's digests.
-pub(crate) async fn delete_push_subscription() -> ApiResult<()> {
-    send(
-        Request::delete("/api/v1/me/push-subscription").build(),
-        true,
-    )
-    .await?;
+/// Stops pushing the user's notifications to one of their devices.
+pub(crate) async fn delete_push_device(id: i64) -> ApiResult<()> {
+    let url = format!("/api/v1/me/push-devices/{id}");
+    send(Request::delete(&url).build(), true).await?;
     Ok(())
 }
 

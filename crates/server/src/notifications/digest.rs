@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, LimitedString, Model, query};
-use cot::tasks::TaskRun;
 use eventually_api as api;
 use eventually_core::Clock;
 use eventually_core::deadline::Deadline;
@@ -20,7 +19,7 @@ use crate::api::lists::Whose;
 use crate::api::tasks::deadline;
 use crate::api::{categories, pacing};
 use crate::events::{self, Change};
-use crate::models::{Digest, Notice, NotificationSetting, Profile, PushSubscription, Reminder};
+use crate::models::{Digest, Notice, NotificationSetting, Profile, Reminder};
 use crate::ranking;
 use crate::tree::Tree;
 use crate::viewer::Viewer;
@@ -139,13 +138,7 @@ async fn send(
         Change::created("digest.sent", "digest", digest_id, &view),
     )
     .await?;
-    let subscribed = query!(PushSubscription, $user == user_key(user_id))
-        .exists(&mut transaction)
-        .await?;
-    if subscribed {
-        let run = TaskRun::new(push::TASK, now).with_payload(&digest_id)?;
-        cot::tasks::db::queue(&mut transaction, run).await?;
-    }
+    push::queue(&mut transaction, user_id, Some(digest_id), now).await?;
     transaction.commit().await?;
     Ok(())
 }

@@ -390,15 +390,21 @@ pub(crate) struct Notice {
     pub(crate) body: String,
 }
 
-/// Where a user's digests are pushed to: their browser's push subscription (N3). A user has one
-/// for now; subscribing again replaces it.
+/// The most characters a push device's name has.
+pub(crate) const MAX_DEVICE_NAME_LENGTH: u32 = 64;
+
+/// A device a user's notifications are pushed to: a browser's push subscription (A4, N3). A
+/// browser is one user's device at a time.
 #[derive(Debug, Clone)]
 #[model]
-pub(crate) struct PushSubscription {
+pub(crate) struct PushDevice {
     #[model(primary_key)]
     pub(crate) id: Auto<i64>,
-    #[model(unique, foreign_key(on_delete = "cascade"))]
+    #[model(foreign_key(on_delete = "cascade"))]
     pub(crate) user: ForeignKey<DatabaseUser>,
+    /// What the user calls it.
+    pub(crate) name: LimitedString<MAX_DEVICE_NAME_LENGTH>,
+    #[model(unique)]
     pub(crate) endpoint: String,
     /// The browser's public key, as unpadded URL-safe base64.
     pub(crate) p256dh: String,

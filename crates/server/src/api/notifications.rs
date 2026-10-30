@@ -10,10 +10,10 @@ use jiff::Timestamp;
 
 use super::responses::NoContent;
 use super::{ClockState, user_id};
-use crate::access::{self, Sharing};
+use crate::access::{self, Sharing, foreign_key_id};
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
-use crate::models::{Category, CategoryNotification, PushSubscription};
+use crate::models::{Category, CategoryNotification, PushDevice};
 use crate::notifications::settings::{self, Choices, Settings};
 use crate::notifications::{digest, push, user_key};
 
@@ -274,26 +274,25 @@ pub(super) async fn push_key(auth: Auth, db: Database) -> cot::Result<Json<api::
     }))
 }
 
-/// Returns where the user's digests are pushed to.
-pub(super) async fn subscription(
-    auth: Auth,
-    db: Database,
-) -> cot::Result<Json<api::PushSubscription>> {
+/// Returns the devices the user's notifications are pushed to, oldest first.
+pub(super) async fn devices(auth: Auth, db: Database) -> cot::Result<Json<Vec<api::PushDevice>>> {
     let user_id = user_id(&auth)?;
-    let stored = query!(PushSubscription, $user == user_key(user_id))
-        .get(&db)
-        .await?
-        .ok_or(ApiError::NotFound("push subscription"))?;
-    Ok(Json(push::view(&stored)))
+    let mut devices = query!(PushDevice, $user == user_key(user_id))
+        .all(&db)
+        .await?;
+    devices.sort_by_key(|device| device.id.expect("stored devices have an ID"));
+    Ok(Json(devices.iter().map(push::view).collect()))
 }
 
-/// Pushes the user's digests to this subscription from now on, replacing the one they had.
-pub(super) async fn subscribe(
+/// Pushes the user's notifications to a device from now on, along with their other devices. A
+/// device that is registered already only gets its new keys; a browser that was another user's
+/// device becomes this user's.
+pub(super) async fn register(
     auth: Auth,
     db: Database,
     State(clock): ClockState,
-    Json(request): Json<api::PushSubscription>,
-) -> cot::Result<Json<api::PushSubscription>> {
+    Json(request): Json<api::NewPushDevice>,
+) -> cot::Result<Json<api::PushDevice>> {
     let user_id = user_id(&auth)?;
     if !push::is_endpoint(&request.endpoint) {
         return Err(ApiError::invalid("the endpoint is an https:// URL").into());
@@ -304,49 +303,110 @@ pub(super) async fn subscribe(
         )
         .into());
     }
+    let name = push::device_name(&request.name).ok_or_else(name_error)?;
+
     let mut transaction = db.begin().await?;
-    let existing = query!(PushSubscription, $user == user_key(user_id))
+    let existing = query!(PushDevice, $endpoint == request.endpoint.clone())
         .get(&mut transaction)
         .await?;
-    let mut stored = push::stored(user_id, existing.as_ref(), &request, clock.now());
-    stored.save(&mut transaction).await?;
-    let id = stored.id.expect("saved subscriptions have an ID");
-    let view = push::view(&stored);
-    // the keys stay out of the history
-    let endpoint = |subscription: &api::PushSubscription| serde_json::json!({ "endpoint": subscription.endpoint });
-    let change = match &existing {
-        Some(existing) => Change::updated(
-            "push_subscription.updated",
-            "push_subscription",
-            id,
-            &endpoint(&push::view(existing)),
-            &endpoint(&view),
-        ),
-        None => Change::created(
-            "push_subscription.created",
-            "push_subscription",
-            id,
-            &endpoint(&view),
-        ),
+    if let Some(mut device) = existing.clone()
+        && foreign_key_id(&device.user) == user_id
+    {
+        device.p256dh = request.keys.p256dh;
+        device.auth = request.keys.auth;
+        device.update(&mut transaction).await?;
+        transaction.commit().await?;
+        return Ok(Json(push::view(&device)));
+    }
+    if let Some(theirs) = existing {
+        // a browser pushes to whoever turned push on in it last
+        query!(PushDevice, $id == theirs.id)
+            .delete(&mut transaction)
+            .await?;
+        events::record(
+            &mut transaction,
+            Some(user_id),
+            clock.now(),
+            Change::deleted(
+                "push_device.deleted",
+                "push_device",
+                theirs.id.expect("stored devices have an ID"),
+                &history(&theirs),
+            ),
+        )
+        .await?;
+    }
+    let mut device = PushDevice {
+        id: Auto::auto(),
+        user: user_key(user_id),
+        name,
+        endpoint: request.endpoint,
+        p256dh: request.keys.p256dh,
+        auth: request.keys.auth,
+        created: clock.now(),
     };
-    events::record(&mut transaction, Some(user_id), clock.now(), change).await?;
+    device.insert(&mut transaction).await?;
+    events::record(
+        &mut transaction,
+        Some(user_id),
+        clock.now(),
+        Change::created(
+            "push_device.created",
+            "push_device",
+            device.id.expect("saved devices have an ID"),
+            &history(&device),
+        ),
+    )
+    .await?;
     transaction.commit().await?;
-    Ok(Json(view))
+    Ok(Json(push::view(&device)))
 }
 
-/// Stops pushing the user's digests.
-pub(super) async fn unsubscribe(
+/// Renames one of the user's devices.
+pub(super) async fn rename_device(
     auth: Auth,
     db: Database,
     State(clock): ClockState,
+    Path(device_id): Path<i64>,
+    Json(request): Json<api::UpdatePushDevice>,
+) -> cot::Result<Json<api::PushDevice>> {
+    let user_id = user_id(&auth)?;
+    let name = push::device_name(&request.name).ok_or_else(name_error)?;
+    let mut transaction = db.begin().await?;
+    let mut device = own_device(&mut transaction, user_id, device_id).await?;
+    if device.name != name {
+        let before = history(&device);
+        device.name = name;
+        device.update(&mut transaction).await?;
+        events::record(
+            &mut transaction,
+            Some(user_id),
+            clock.now(),
+            Change::updated(
+                "push_device.updated",
+                "push_device",
+                device_id,
+                &before,
+                &history(&device),
+            ),
+        )
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(Json(push::view(&device)))
+}
+
+/// Stops pushing the user's notifications to one of their devices.
+pub(super) async fn remove_device(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Path(device_id): Path<i64>,
 ) -> cot::Result<NoContent> {
     let user_id = user_id(&auth)?;
     let mut transaction = db.begin().await?;
-    let stored = query!(PushSubscription, $user == user_key(user_id))
-        .get(&mut transaction)
-        .await?
-        .ok_or(ApiError::NotFound("push subscription"))?;
-    query!(PushSubscription, $id == stored.id)
+    let device = own_device(&mut transaction, user_id, device_id).await?;
+    query!(PushDevice, $id == device.id)
         .delete(&mut transaction)
         .await?;
     events::record(
@@ -354,13 +414,50 @@ pub(super) async fn unsubscribe(
         Some(user_id),
         clock.now(),
         Change::deleted(
-            "push_subscription.deleted",
-            "push_subscription",
-            stored.id.expect("stored subscriptions have an ID"),
-            &serde_json::json!({ "endpoint": stored.endpoint }),
+            "push_device.deleted",
+            "push_device",
+            device_id,
+            &history(&device),
         ),
     )
     .await?;
     transaction.commit().await?;
     Ok(NoContent)
+}
+
+/// Pushes a test notification to each of the user's devices, whatever their quiet hours.
+pub(super) async fn test_push(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+) -> cot::Result<Json<api::TestPush>> {
+    let user_id = user_id(&auth)?;
+    let mut transaction = db.begin().await?;
+    let devices = push::queue(&mut transaction, user_id, None, clock.now()).await?;
+    transaction.commit().await?;
+    Ok(Json(api::TestPush { devices }))
+}
+
+async fn own_device<DB: DatabaseBackend>(
+    db: DB,
+    user_id: i64,
+    device_id: i64,
+) -> cot::Result<PushDevice> {
+    query!(PushDevice, $id == device_id && $user == user_key(user_id))
+        .get(db)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("push device").into())
+}
+
+fn name_error() -> cot::Error {
+    ApiError::invalid(format!(
+        "the name must have 1 to {} characters",
+        api::MAX_DEVICE_NAME_LENGTH
+    ))
+    .into()
+}
+
+/// A device as the history keeps it: without its keys.
+fn history(device: &PushDevice) -> serde_json::Value {
+    serde_json::json!({ "name": device.name.as_str(), "endpoint": device.endpoint })
 }

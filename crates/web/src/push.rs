@@ -1,12 +1,12 @@
 //! Browser notifications (docs/STACK.md 2.8): the service worker that shows a pushed digest
 //! (`sw.js`), the browser's permission to show notifications, and this browser's push
-//! subscription. A user's digests are pushed to one browser at a time: the one they last turned
-//! push on in.
+//! subscription. A user's notifications are pushed to each device they turned push on in.
 
 use base64ct::{Base64UrlUnpadded, Encoding};
-use eventually_api::PushSubscription;
+use eventually_api::{NewPushDevice, PushKeys, guess_device_name};
 use js_sys::{Promise, Reflect, Uint8Array};
 use leptos::prelude::window;
+use serde::Deserialize;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
@@ -23,11 +23,11 @@ pub(crate) enum PushState {
     Unsupported,
     /// The browser blocks notifications from the app.
     Blocked,
-    /// Push is off: no browser gets the digests.
+    /// Push is off: no device gets the digests.
     Off,
     /// The digests are pushed to this browser.
     On,
-    /// The digests are pushed to another browser.
+    /// The digests are pushed to other devices, not this browser.
     Elsewhere,
 }
 
@@ -84,18 +84,49 @@ async fn local_subscription() -> Option<web_sys::PushSubscription> {
     JsFuture::from(promise).await.ok()?.dyn_into().ok()
 }
 
-/// A browser subscription as the API takes it: its `toJSON()`, with the keys unpadded.
-fn as_api(subscription: &web_sys::PushSubscription) -> Option<PushSubscription> {
+/// A browser subscription's `toJSON()`.
+#[derive(Deserialize)]
+struct BrowserSubscription {
+    endpoint: String,
+    keys: PushKeys,
+}
+
+/// A browser subscription as the API takes it, with the keys unpadded, for a device called
+/// `name`.
+fn as_api(subscription: &web_sys::PushSubscription, name: String) -> Option<NewPushDevice> {
     let json = js_sys::JSON::stringify(&subscription.to_json().ok()?.into()).ok()?;
-    let mut subscription: PushSubscription = serde_json::from_str(&json.as_string()?).ok()?;
-    for key in [&mut subscription.keys.p256dh, &mut subscription.keys.auth] {
+    let BrowserSubscription { endpoint, mut keys } =
+        serde_json::from_str(&json.as_string()?).ok()?;
+    for key in [&mut keys.p256dh, &mut keys.auth] {
         *key = key.trim_end_matches('=').to_owned();
     }
-    Some(subscription)
+    Some(NewPushDevice {
+        endpoint,
+        keys,
+        name,
+    })
+}
+
+/// What to call this browser's device.
+fn device_name() -> String {
+    let user_agent = window().navigator().user_agent().unwrap_or_default();
+    guess_device_name(&user_agent).unwrap_or_else(|| "Browser".to_owned())
+}
+
+/// The ID of this browser's device, if push is on in it.
+async fn this_device() -> Result<Option<i64>, ApiError> {
+    let devices = api::push_devices().await?;
+    let here = local_subscription().await.map(|here| here.endpoint());
+    Ok(here.and_then(|here| {
+        devices
+            .iter()
+            .find(|device| device.endpoint == here)
+            .map(|device| device.id)
+    }))
 }
 
 /// Where push stands: whether the browser allows it, and whether the server pushes to this
-/// browser, another one or none.
+/// browser, only to other devices or nowhere.
 pub(crate) async fn state() -> Result<PushState, ApiError> {
     if !supported() {
         return Ok(PushState::Unsupported);
@@ -103,14 +134,18 @@ pub(crate) async fn state() -> Result<PushState, ApiError> {
     if Notification::permission() == NotificationPermission::Denied {
         return Ok(PushState::Blocked);
     }
-    let Some(server) = api::push_subscription().await? else {
+    let devices = api::push_devices().await?;
+    if devices.is_empty() {
         return Ok(PushState::Off);
-    };
-    let here = local_subscription().await;
-    Ok(match here {
-        Some(here) if here.endpoint() == server.endpoint => PushState::On,
-        _ => PushState::Elsewhere,
-    })
+    }
+    let here = local_subscription().await.map(|here| here.endpoint());
+    Ok(
+        if here.is_some_and(|here| devices.iter().any(|device| device.endpoint == here)) {
+            PushState::On
+        } else {
+            PushState::Elsewhere
+        },
+    )
 }
 
 async fn wait(promise: Result<Promise, JsValue>) -> Result<JsValue, PushFailure> {
@@ -120,7 +155,7 @@ async fn wait(promise: Result<Promise, JsValue>) -> Result<JsValue, PushFailure>
 }
 
 /// Asks for permission to show notifications if the browser hasn't been asked yet, subscribes
-/// this browser to push and has the server push the digests here, instead of anywhere else.
+/// this browser to push and has the server push the digests here too.
 pub(crate) async fn turn_on() -> Result<(), PushFailure> {
     if !supported() {
         return Err(PushFailure::Browser);
@@ -152,8 +187,8 @@ pub(crate) async fn turn_on() -> Result<(), PushFailure> {
         .await?
         .dyn_into()
         .map_err(|_| PushFailure::Browser)?;
-    let subscription = as_api(&subscription).ok_or(PushFailure::Browser)?;
-    api::set_push_subscription(&subscription)
+    let device = as_api(&subscription, device_name()).ok_or(PushFailure::Browser)?;
+    api::register_push_device(&device)
         .await
         .map_err(PushFailure::Api)?;
     Ok(())
@@ -169,13 +204,15 @@ fn same_key(subscription: &web_sys::PushSubscription, key: &[u8]) -> bool {
         .is_some_and(|old| Uint8Array::new(&old).to_vec() == key)
 }
 
-/// Stops pushing the digests, and unsubscribes this browser.
+/// Stops pushing the digests to this browser, and unsubscribes it.
 pub(crate) async fn turn_off() -> Result<(), ApiError> {
-    api::delete_push_subscription().await?;
+    if let Some(id) = this_device().await? {
+        api::delete_push_device(id).await?;
+    }
     if let Some(here) = local_subscription().await
         && let Ok(promise) = here.unsubscribe()
     {
-        // the server pushes nowhere any more, which is what counts
+        // the server pushes here no more, which is what counts
         let _ = JsFuture::from(promise).await;
     }
     Ok(())

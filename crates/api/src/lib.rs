@@ -26,9 +26,10 @@ pub use crate::categories::{
     TaskDisposal, UpdateCategory,
 };
 pub use crate::notifications::{
-    Cadence, CategoryNotifications, Digest, DigestSlot, MarkRead, Notice, NoticeTask,
-    NotificationChoices, NotificationFeed, NotificationFeedQuery, NotificationSettings, PushKey,
-    PushKeys, PushMessage, PushSubscription, QuietHours, Reminders, UnreadCount,
+    Cadence, CategoryNotifications, Digest, DigestSlot, MAX_DEVICE_NAME_LENGTH, MarkRead,
+    NewPushDevice, Notice, NoticeTask, NotificationChoices, NotificationFeed,
+    NotificationFeedQuery, NotificationSettings, PushDevice, PushKey, PushKeys, PushMessage,
+    QuietHours, Reminders, TestPush, UnreadCount, UpdatePushDevice, guess_device_name,
 };
 pub use crate::pacing::{
     Margin, MarginCategory, MarginRange, Pacing, PacingDay, PacingLimits, PacingStatus,

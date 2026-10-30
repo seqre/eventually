@@ -1,24 +1,25 @@
 //! Browser push (docs/STACK.md 2.8): the server's VAPID key, and the queued task that pushes a
-//! digest to the user's browser. web-push-native encrypts a push (RFC 8291); the VAPID token that
+//! digest or a test notification to one of the user's devices. web-push-native encrypts a push (RFC 8291); the VAPID token that
 //! identifies the server to the push service (RFC 8292) is signed here, with p256.
 
 use async_trait::async_trait;
 use base64ct::{Base64UrlUnpadded, Encoding};
-use cot::db::{Auto, Database, DatabaseBackend, query};
-use cot::tasks::{Task, TaskContext};
+use cot::db::{Database, DatabaseBackend, LimitedString, query};
+use cot::tasks::{Task, TaskContext, TaskRun};
 use eventually_api as api;
 use jiff::{SignedDuration, Timestamp};
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
+use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 use web_push_native::p256::PublicKey;
 use web_push_native::{Auth, WebPushBuilder};
 
 use super::{digest, store, user_key};
 use crate::access::foreign_key_id;
-use crate::models::{Digest, PushSubscription};
+use crate::models::{Digest, PushDevice};
 
-/// The name of the queued task that pushes a digest.
+/// The name of the queued task that pushes to a device.
 pub(crate) const TASK: &str = "eventually_notifications::push";
 
 /// The server setting with the VAPID private key, as unpadded URL-safe base64.
@@ -101,8 +102,27 @@ pub(crate) fn keys(keys: &api::PushKeys) -> Option<(PublicKey, Auth)> {
     (auth.len() == 16).then(|| (public, Auth::clone_from_slice(&auth)))
 }
 
-/// Pushes a digest, queued with the digest's ID, to the browser of its user. A push service
-/// that no longer knows the subscription has it removed; any other failure is retried.
+/// What a queued push pushes, and where to: the payload of [`TASK`]. Each device gets its own
+/// run, so a device that fails is retried without pushing to the others again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "push", rename_all = "snake_case")]
+pub(crate) enum Push {
+    /// A digest that went out.
+    Digest { device: i64, digest: i64 },
+    /// A test notification the user asked for.
+    Test { device: i64 },
+}
+
+impl Push {
+    fn device(self) -> i64 {
+        match self {
+            Self::Digest { device, .. } | Self::Test { device } => device,
+        }
+    }
+}
+
+/// Pushes a digest or a test notification to a device. A push service that no longer knows the
+/// device's subscription has the device removed; any other failure is retried.
 pub(crate) struct PushDigest {
     client: reqwest::Client,
     /// Who the push service can contact about the pushes: the server's public URL.
@@ -125,32 +145,38 @@ impl Task for PushDigest {
     }
 
     async fn run(&self, context: &TaskContext<'_>) -> cot::Result<()> {
-        let digest_id: i64 = context.payload()?;
+        let Ok(push) = context.payload::<Push>() else {
+            // queued for the one subscription a user had before push devices
+            return Ok(());
+        };
         let db = context.project().database();
-        let Some(digest) = query!(Digest, $id == digest_id).get(db).await? else {
+        let Some(device) = query!(PushDevice, $id == push.device()).get(db).await? else {
             return Ok(());
         };
-        let user_id = foreign_key_id(&digest.user);
-        let Some(subscription) = query!(PushSubscription, $user == user_key(user_id))
-            .get(db)
-            .await?
-        else {
-            return Ok(());
+        let message = match push {
+            Push::Digest { digest, .. } => {
+                let Some(digest) = query!(Digest, $id == digest).get(db).await? else {
+                    return Ok(());
+                };
+                message(&digest::view(db, &digest).await?)
+            }
+            Push::Test { .. } => api::PushMessage::Test {
+                device: device.name.as_str().to_owned(),
+            },
         };
+        let user_id = foreign_key_id(&device.user);
         let Some((public, auth)) = keys(&api::PushKeys {
-            p256dh: subscription.p256dh.clone(),
-            auth: subscription.auth.clone(),
+            p256dh: device.p256dh.clone(),
+            auth: device.auth.clone(),
         }) else {
             return Ok(());
         };
-        let endpoint: cot::http::Uri = subscription
+        let endpoint: cot::http::Uri = device
             .endpoint
             .parse()
             .map_err(|_| cot::Error::internal(PushError("the endpoint isn't a URL".to_owned())))?;
         let key = key_pair(db).await?;
 
-        let view = digest::view(db, &digest).await?;
-        let message = message(&view);
         let body = serde_json::to_vec(&message).expect("messages always serialize");
         let authorization = vapid(
             &key,
@@ -174,14 +200,16 @@ impl Task for PushDigest {
 
         let status = response.status();
         if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE {
-            info!(user_id, "the push subscription has expired; removing it");
-            query!(PushSubscription, $id == subscription.id)
-                .delete(db)
-                .await?;
+            info!(
+                user_id,
+                device = device.name.as_str(),
+                "the push subscription has expired; removing the device"
+            );
+            query!(PushDevice, $id == device.id).delete(db).await?;
             return Ok(());
         }
         if !status.is_success() {
-            warn!(user_id, %status, "the push service refused a digest");
+            warn!(user_id, %status, "the push service refused a push");
             return Err(cot::Error::internal(PushError(format!(
                 "the push service answered {status}"
             ))));
@@ -210,7 +238,7 @@ fn message(digest: &api::Digest) -> api::PushMessage {
             titles.push(title.clone());
         }
     }
-    api::PushMessage {
+    api::PushMessage::Digest {
         digest_id: digest.id,
         slot: digest.slot,
         notices: u32::try_from(digest.notices.len()).unwrap_or(u32::MAX),
@@ -223,32 +251,49 @@ fn message(digest: &api::Digest) -> api::PushMessage {
 #[error("push: {0}")]
 struct PushError(String);
 
-/// The stored subscription of `user_id`, replaced by `subscription`.
-pub(crate) fn stored(
-    user_id: i64,
-    existing: Option<&PushSubscription>,
-    subscription: &api::PushSubscription,
-    now: Timestamp,
-) -> PushSubscription {
-    PushSubscription {
-        id: existing.map_or_else(Auto::auto, |existing| existing.id),
-        user: user_key(user_id),
-        endpoint: subscription.endpoint.clone(),
-        p256dh: subscription.keys.p256dh.clone(),
-        auth: subscription.keys.auth.clone(),
-        created: now,
+/// A device's name as the user gave it, without the spaces around it; `None` unless it has 1 to
+/// [`api::MAX_DEVICE_NAME_LENGTH`] characters.
+pub(crate) fn device_name(
+    name: &str,
+) -> Option<LimitedString<{ crate::models::MAX_DEVICE_NAME_LENGTH }>> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > api::MAX_DEVICE_NAME_LENGTH {
+        return None;
+    }
+    LimitedString::new(name).ok()
+}
+
+/// The API representation of a stored device.
+pub(crate) fn view(device: &PushDevice) -> api::PushDevice {
+    api::PushDevice {
+        id: device.id.expect("stored devices have an ID"),
+        name: device.name.as_str().to_owned(),
+        endpoint: device.endpoint.clone(),
+        created: device.created,
     }
 }
 
-/// The API representation of a stored subscription.
-pub(crate) fn view(stored: &PushSubscription) -> api::PushSubscription {
-    api::PushSubscription {
-        endpoint: stored.endpoint.clone(),
-        keys: api::PushKeys {
-            p256dh: stored.p256dh.clone(),
-            auth: stored.auth.clone(),
-        },
+/// Queues a push to each of `user_id`'s devices: the digest `digest`, or a test notification
+/// when it's `None`. Returns how many devices it goes to.
+pub(crate) async fn queue<DB: DatabaseBackend>(
+    db: &mut DB,
+    user_id: i64,
+    digest: Option<i64>,
+    now: Timestamp,
+) -> cot::Result<u32> {
+    let devices = query!(PushDevice, $user == user_key(user_id))
+        .all(&mut *db)
+        .await?;
+    for device in &devices {
+        let device = device.id.expect("stored devices have an ID");
+        let push = match digest {
+            Some(digest) => Push::Digest { device, digest },
+            None => Push::Test { device },
+        };
+        let run = TaskRun::new(TASK, now).with_payload(&push)?;
+        cot::tasks::db::queue(&mut *db, run).await?;
     }
+    Ok(u32::try_from(devices.len()).unwrap_or(u32::MAX))
 }
 
 /// Whether `endpoint` is a URL a push can go to: `https://`, or `http://` on this machine, for

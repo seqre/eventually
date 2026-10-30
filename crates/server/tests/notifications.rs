@@ -4,14 +4,19 @@
 //! gets one morning digest that includes a pacing warning and a task assigned to them the evening
 //! before, a muted shared category produces nothing, and a missed "sometime this week" deadline
 //! moves to the next week. The digest is in the notification feed and is pushed to their browser.
+//!
+//! The M11a scenario: a test notification reaches every registered device of a user.
 
 mod common;
 
 use std::sync::{Arc, Mutex};
 
+use base64ct::{Base64UrlUnpadded, Encoding};
 use common::{Session, TestServer};
 use cot::StatusCode;
 use jiff::{SignedDuration, Timestamp};
+use p256::SecretKey;
+use p256::elliptic_curve::sec1::ToEncodedPoint;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -67,17 +72,25 @@ fn notices(digest: &Value) -> Vec<String> {
         .collect()
 }
 
+/// A push the push service got: its request line and headers, in lower case, and its body.
+#[derive(Debug, Clone)]
+struct Pushed {
+    head: String,
+    body: Vec<u8>,
+}
+
 /// A push service that answers every push with `status`, and remembers the pushes.
 struct PushService {
     endpoint: String,
-    pushes: Arc<Mutex<Vec<String>>>,
+    pushes: Arc<Mutex<Vec<Pushed>>>,
     status: Arc<Mutex<u16>>,
 }
 
 impl PushService {
-    async fn start(status: u16) -> Self {
+    /// Starts a push service for one browser, whose pushes go to `/push/{name}`.
+    async fn start(status: u16, name: &str) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let endpoint = format!("http://{}/push/ann", listener.local_addr().unwrap());
+        let endpoint = format!("http://{}/push/{name}", listener.local_addr().unwrap());
         let pushes = Arc::new(Mutex::new(Vec::new()));
         let status = Arc::new(Mutex::new(status));
         let (seen, answer) = (Arc::clone(&pushes), Arc::clone(&status));
@@ -87,7 +100,7 @@ impl PushService {
                 let mut request = Vec::new();
                 let mut buffer = [0; 4096];
                 // the headers, then as much body as they announce
-                let length = loop {
+                let (end, length) = loop {
                     let read = stream.read(&mut buffer).await.unwrap();
                     request.extend_from_slice(&buffer[..read]);
                     let text = String::from_utf8_lossy(&request).to_lowercase();
@@ -96,15 +109,17 @@ impl PushService {
                             .lines()
                             .find_map(|line| line.strip_prefix("content-length: "))
                             .map_or(0, |length| length.trim().parse().unwrap());
-                        break end + 4 + length;
+                        break (end + 4, end + 4 + length);
                     }
                 };
                 while request.len() < length {
                     let read = stream.read(&mut buffer).await.unwrap();
                     request.extend_from_slice(&buffer[..read]);
                 }
-                let head = String::from_utf8_lossy(&request[..length]).to_lowercase();
-                seen.lock().unwrap().push(head);
+                seen.lock().unwrap().push(Pushed {
+                    head: String::from_utf8_lossy(&request[..end]).to_lowercase(),
+                    body: request[end..length].to_vec(),
+                });
                 let status = *answer.lock().unwrap();
                 let response = format!(
                     "HTTP/1.1 {status} Status\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
@@ -121,6 +136,45 @@ impl PushService {
 
     fn pushes(&self) -> usize {
         self.pushes.lock().unwrap().len()
+    }
+
+    fn pushed(&self, index: usize) -> Pushed {
+        self.pushes.lock().unwrap()[index].clone()
+    }
+}
+
+/// A browser's own keys for push, made from `seed`, to decrypt what is pushed to it.
+struct BrowserKeys {
+    secret: SecretKey,
+    auth: [u8; 16],
+}
+
+impl BrowserKeys {
+    fn new(seed: u8) -> Self {
+        Self {
+            secret: SecretKey::from_slice(&[seed; 32]).unwrap(),
+            auth: [seed; 16],
+        }
+    }
+
+    /// The device as `POST /api/v1/me/push-devices` takes it.
+    fn device(&self, push: &PushService, name: &str) -> Value {
+        let public = self.secret.public_key().to_encoded_point(false);
+        json!({
+            "endpoint": push.endpoint,
+            "keys": {
+                "p256dh": Base64UrlUnpadded::encode_string(public.as_bytes()),
+                "auth": Base64UrlUnpadded::encode_string(&self.auth),
+            },
+            "name": name,
+        })
+    }
+
+    /// What was pushed, decrypted as the browser does it.
+    fn decrypt(&self, pushed: &Pushed) -> Value {
+        let auth = web_push_native::Auth::clone_from_slice(&self.auth);
+        let message = web_push_native::decrypt(pushed.body.clone(), &self.secret, &auth).unwrap();
+        serde_json::from_slice(&message).unwrap()
     }
 }
 
@@ -165,15 +219,14 @@ async fn scenario() {
     .await;
 
     // her browser gets the digests
-    let push = PushService::start(201).await;
-    let subscription =
-        json!({ "endpoint": push.endpoint, "keys": { "p256dh": P256DH, "auth": AUTH } });
+    let push = PushService::start(201, "ann").await;
+    let browser = BrowserKeys::new(1);
     send(
         &mut server,
         &mut ann,
-        "PUT",
-        "/api/v1/me/push-subscription",
-        subscription.clone(),
+        "POST",
+        "/api/v1/me/push-devices",
+        browser.device(&push, "Firefox · Linux"),
     )
     .await;
 
@@ -317,7 +370,11 @@ async fn scenario() {
     // the push goes out right after, through the job queued with the digest
     server.client.run_due_tasks().await.unwrap();
     assert_eq!(push.pushes(), 1);
-    let pushed = push.pushes.lock().unwrap()[0].clone();
+    let pushed = push.pushed(0);
+    let message = browser.decrypt(&pushed);
+    assert_eq!(message["type"], "digest");
+    assert_eq!(message["slot"], "morning");
+    let pushed = pushed.head;
     assert!(pushed.starts_with("post /push/ann "), "{pushed}");
     assert!(pushed.contains("content-encoding: aes128gcm"), "{pushed}");
     assert!(pushed.contains("authorization: vapid t="), "{pushed}");
@@ -524,27 +581,32 @@ async fn settings_are_checked() {
 async fn pushes_are_retried_and_stop_when_the_subscription_is_gone() {
     let mut server = TestServer::new(NOW).await;
     let mut ann = server.user("ann").await;
-    let path = "/api/v1/me/push-subscription";
+    let path = "/api/v1/me/push-devices";
 
-    let (status, _) = ann.get(&mut server, path).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    for subscription in [
-        json!({ "endpoint": "http://push.example.com/ann", "keys": { "p256dh": P256DH, "auth": AUTH } }),
-        json!({ "endpoint": "https://push.example.com/ann", "keys": { "p256dh": "nope", "auth": AUTH } }),
-        json!({ "endpoint": "https://push.example.com/ann", "keys": { "p256dh": P256DH, "auth": "AAAA" } }),
+    let device = |endpoint: &str, p256dh: &str, auth: &str, name: &str| json!({ "endpoint": endpoint, "keys": { "p256dh": p256dh, "auth": auth }, "name": name });
+    let long = "x".repeat(65);
+    for invalid in [
+        device("http://push.example.com/ann", P256DH, AUTH, "Phone"),
+        device("https://push.example.com/ann", "nope", AUTH, "Phone"),
+        device("https://push.example.com/ann", P256DH, "AAAA", "Phone"),
+        device("https://push.example.com/ann", P256DH, AUTH, "  "),
+        device("https://push.example.com/ann", P256DH, AUTH, &long),
     ] {
-        let (status, body) = ann
-            .request(&mut server, "PUT", path, Some(subscription))
-            .await;
+        let (status, body) = ann.request(&mut server, "POST", path, Some(invalid)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
 
     // the push service fails at first
-    let push = PushService::start(500).await;
-    let subscription =
-        json!({ "endpoint": push.endpoint, "keys": { "p256dh": P256DH, "auth": AUTH } });
-    send(&mut server, &mut ann, "PUT", path, subscription.clone()).await;
-    assert_eq!(get(&mut server, &mut ann, path).await, subscription);
+    let push = PushService::start(500, "ann").await;
+    let registered = send(
+        &mut server,
+        &mut ann,
+        "POST",
+        path,
+        device(&push.endpoint, P256DH, AUTH, "Phone"),
+    )
+    .await;
+    assert_eq!(get(&mut server, &mut ann, path).await, json!([registered]));
     create(
         &mut server,
         &mut ann,
@@ -565,18 +627,157 @@ async fn pushes_are_retried_and_stop_when_the_subscription_is_gone() {
     server.client.run_due_tasks().await.unwrap();
     assert_eq!(push.pushes(), 2);
 
-    // a subscription the push service no longer knows is removed
+    // a device whose subscription the push service no longer knows is removed
     *push.status.lock().unwrap() = 410;
     at(&mut server, "2026-11-09T07:00:00Z").await;
     server.client.run_due_tasks().await.unwrap();
     assert_eq!(push.pushes(), 3);
-    let (status, _) = ann.get(&mut server, path).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(get(&mut server, &mut ann, path).await, json!([]));
+}
 
-    // and subscribing again, then unsubscribing
-    send(&mut server, &mut ann, "PUT", path, subscription).await;
-    ann.ok(&mut server, "DELETE", path, None, StatusCode::NO_CONTENT)
+#[cot::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the scenario reads best in one piece"
+)]
+async fn a_test_notification_reaches_every_device() {
+    let mut server = TestServer::new(NOW).await;
+    let mut ann = server.user("ann").await;
+    let mut ben = server.user("ben").await;
+    let path = "/api/v1/me/push-devices";
+    assert_eq!(get(&mut server, &mut ann, path).await, json!([]));
+
+    // Ann turns push on in her phone and her laptop
+    let (phone, phone_keys) = (PushService::start(201, "phone").await, BrowserKeys::new(1));
+    let (laptop, laptop_keys) = (PushService::start(201, "laptop").await, BrowserKeys::new(2));
+    let on_phone = send(
+        &mut server,
+        &mut ann,
+        "POST",
+        path,
+        phone_keys.device(&phone, " Firefox · Android "),
+    )
+    .await;
+    assert_eq!(on_phone["name"], "Firefox · Android");
+    assert_eq!(on_phone["endpoint"], json!(phone.endpoint));
+    assert_eq!(on_phone["created"], NOW);
+    let on_laptop = send(
+        &mut server,
+        &mut ann,
+        "POST",
+        path,
+        laptop_keys.device(&laptop, "Chrome · Linux"),
+    )
+    .await;
+
+    // turning it on again in the phone keeps the device and its name
+    let again = send(
+        &mut server,
+        &mut ann,
+        "POST",
+        path,
+        phone_keys.device(&phone, "Something else"),
+    )
+    .await;
+    assert_eq!(again, on_phone);
+
+    // she names her phone; Ben can't
+    let phone_path = format!("{path}/{}", on_phone["id"]);
+    let (status, _) = ben
+        .request(
+            &mut server,
+            "PATCH",
+            &phone_path,
+            Some(json!({ "name": "Ben's" })),
+        )
         .await;
-    let (status, _) = ann.get(&mut server, path).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = ann
+        .request(
+            &mut server,
+            "PATCH",
+            &phone_path,
+            Some(json!({ "name": "" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let renamed = send(
+        &mut server,
+        &mut ann,
+        "PATCH",
+        &phone_path,
+        json!({ "name": "Ann's phone" }),
+    )
+    .await;
+    assert_eq!(renamed["name"], "Ann's phone");
+    let devices = get(&mut server, &mut ann, path).await;
+    assert_eq!(devices, json!([renamed, on_laptop]));
+
+    // a test notification goes to both, each encrypted for its own browser, in her quiet hours too
+    at(&mut server, "2026-11-08T22:30:00Z").await;
+    let test = send(
+        &mut server,
+        &mut ann,
+        "POST",
+        &format!("{path}/test"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(test, json!({ "devices": 2 }));
+    server.client.run_due_tasks().await.unwrap();
+    assert_eq!((phone.pushes(), laptop.pushes()), (1, 1));
+    assert!(phone.pushed(0).head.starts_with("post /push/phone "));
+    assert!(laptop.pushed(0).head.starts_with("post /push/laptop "));
+    assert_eq!(
+        phone_keys.decrypt(&phone.pushed(0)),
+        json!({ "type": "test", "device": "Ann's phone" })
+    );
+    assert_eq!(
+        laptop_keys.decrypt(&laptop.pushed(0)),
+        json!({ "type": "test", "device": "Chrome · Linux" })
+    );
+
+    // Ben turns push on in the laptop's browser: it's his device now
+    send(
+        &mut server,
+        &mut ben,
+        "POST",
+        path,
+        laptop_keys.device(&laptop, "Chrome · Linux"),
+    )
+    .await;
+    assert_eq!(get(&mut server, &mut ann, path).await, json!([renamed]));
+    let test = send(
+        &mut server,
+        &mut ann,
+        "POST",
+        &format!("{path}/test"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(test, json!({ "devices": 1 }));
+    server.client.run_due_tasks().await.unwrap();
+    assert_eq!((phone.pushes(), laptop.pushes()), (2, 1));
+
+    // she turns it off in her phone
+    ann.ok(
+        &mut server,
+        "DELETE",
+        &phone_path,
+        None,
+        StatusCode::NO_CONTENT,
+    )
+    .await;
+    assert_eq!(get(&mut server, &mut ann, path).await, json!([]));
+    let (status, _) = ann.request(&mut server, "DELETE", &phone_path, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let test = send(
+        &mut server,
+        &mut ann,
+        "POST",
+        &format!("{path}/test"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(test, json!({ "devices": 0 }));
 }

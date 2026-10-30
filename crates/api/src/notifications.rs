@@ -264,16 +264,102 @@ pub struct PushKey {
     pub public_key: String,
 }
 
-/// Body and response of `PUT /api/v1/me/push-subscription`, and response of `GET`: where the
-/// user's digests are pushed to. It is the browser's `PushSubscription` as JSON. A user has one;
-/// subscribing in another browser replaces it.
+/// The most characters a push device's name has.
+pub const MAX_DEVICE_NAME_LENGTH: usize = 64;
+
+/// Body of `POST /api/v1/me/push-devices`: a device to push the user's notifications to (A4, N3).
+/// It is the browser's `PushSubscription` as JSON, with a name for the device. Registering a
+/// device again only renews its keys; it keeps its name. A browser registered by another user
+/// moves to this one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct PushSubscription {
+pub struct NewPushDevice {
     /// The push service's URL for this browser.
     pub endpoint: String,
     /// The browser's keys.
     pub keys: PushKeys,
+    /// What to call the device, such as `Firefox · Android`: 1 to 64 characters.
+    /// [`guess_device_name`] makes one from the browser's user agent.
+    pub name: String,
+}
+
+/// A device the user's notifications are pushed to: a browser they turned push on in. Response of
+/// `POST /api/v1/me/push-devices` and `PATCH /api/v1/me/push-devices/{id}`, and the items of
+/// `GET /api/v1/me/push-devices`, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct PushDevice {
+    pub id: i64,
+    /// What the user calls the device.
+    pub name: String,
+    /// The push service's URL for the device's browser, for a browser to find itself in the list.
+    pub endpoint: String,
+    /// When push was turned on in it.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
+    pub created: Timestamp,
+}
+
+/// Body of `PATCH /api/v1/me/push-devices/{id}`: a new name for the device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct UpdatePushDevice {
+    /// 1 to 64 characters.
+    pub name: String,
+}
+
+/// Response of `POST /api/v1/me/push-devices/test`: a test notification is on its way to each of
+/// the user's devices.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct TestPush {
+    /// How many devices it goes to.
+    pub devices: u32,
+}
+
+/// A name for the device a browser runs on, from its user agent, such as `Firefox · Android` or
+/// `Safari · iPhone`; `None` when neither the browser nor the system is known. It names products
+/// only, so it reads the same in any language.
+#[must_use]
+pub fn guess_device_name(user_agent: &str) -> Option<String> {
+    let has = |part: &str| user_agent.contains(part);
+    let browser = if has("Edg") {
+        Some("Edge")
+    } else if has("OPR/") || has("Opera") {
+        Some("Opera")
+    } else if has("SamsungBrowser") {
+        Some("Samsung Internet")
+    } else if has("Firefox/") || has("FxiOS") {
+        Some("Firefox")
+    } else if has("Chrome/") || has("CriOS") || has("Chromium/") {
+        Some("Chrome")
+    } else if has("Safari/") {
+        Some("Safari")
+    } else {
+        None
+    };
+    // iPads and iPhones say "like Mac OS X", and Android says "Linux"
+    let system = if has("iPhone") {
+        Some("iPhone")
+    } else if has("iPad") {
+        Some("iPad")
+    } else if has("Android") {
+        Some("Android")
+    } else if has("CrOS") {
+        Some("ChromeOS")
+    } else if has("Windows") {
+        Some("Windows")
+    } else if has("Macintosh") || has("Mac OS X") {
+        Some("macOS")
+    } else if has("Linux") {
+        Some("Linux")
+    } else {
+        None
+    };
+    match (browser, system) {
+        (Some(browser), Some(system)) => Some(format!("{browser} · {system}")),
+        (Some(name), None) | (None, Some(name)) => Some(name.to_owned()),
+        (None, None) => None,
+    }
 }
 
 /// The keys of a push subscription, as unpadded URL-safe base64.
@@ -286,16 +372,72 @@ pub struct PushKeys {
     pub auth: String,
 }
 
-/// What a digest's push notification carries, as JSON. The app's service worker shows it.
+/// What a push notification carries, as JSON. The app's service worker shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct PushMessage {
-    /// ID of the digest, to open it in the app.
-    pub digest_id: i64,
-    /// Which digest of the day it is.
-    pub slot: DigestSlot,
-    /// How many notices it has.
-    pub notices: u32,
-    /// The titles of the tasks of its first few notices, without repeats.
-    pub titles: Vec<String>,
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PushMessage {
+    /// A digest went out.
+    Digest {
+        /// ID of the digest, to open it in the app.
+        digest_id: i64,
+        /// Which digest of the day it is.
+        slot: DigestSlot,
+        /// How many notices it has.
+        notices: u32,
+        /// The titles of the tasks of its first few notices, without repeats.
+        titles: Vec<String>,
+    },
+    /// The user asked for a test notification, to see that push works on their devices.
+    Test {
+        /// The name of the device it was pushed to.
+        device: String,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::guess_device_name;
+
+    #[test]
+    fn device_names_come_from_the_browser_and_the_system() {
+        let cases = [
+            (
+                "Mozilla/5.0 (Android 15; Mobile; rv:144.0) Gecko/144.0 Firefox/144.0",
+                Some("Firefox · Android"),
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
+                Some("Chrome · Android"),
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36",
+                Some("Samsung Internet · Android"),
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1",
+                Some("Safari · iPhone"),
+            ),
+            (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0",
+                Some("Edge · Windows"),
+            ),
+            (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                Some("Safari · macOS"),
+            ),
+            (
+                "Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0",
+                Some("Firefox · Linux"),
+            ),
+            ("curl/8.9.1", None),
+        ];
+        for (user_agent, name) in cases {
+            assert_eq!(
+                guess_device_name(user_agent).as_deref(),
+                name,
+                "{user_agent}"
+            );
+        }
+    }
 }

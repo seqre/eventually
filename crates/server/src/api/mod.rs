@@ -66,10 +66,16 @@ impl App for ApiApp {
                 api_get(notifications::settings).put(notifications::set_settings),
             ),
             Route::with_api_handler(
-                "/v1/me/push-subscription",
-                api_get(notifications::subscription)
-                    .put(notifications::subscribe)
-                    .delete(notifications::unsubscribe),
+                "/v1/me/push-devices",
+                api_get(notifications::devices).post(notifications::register),
+            ),
+            Route::with_api_handler(
+                "/v1/me/push-devices/test",
+                api_post(notifications::test_push),
+            ),
+            Route::with_api_handler(
+                "/v1/me/push-devices/{id}",
+                api_patch(notifications::rename_device).delete(notifications::remove_device),
             ),
             Route::with_api_handler("/v1/push/key", api_get(notifications::push_key)),
             Route::with_api_handler(

@@ -1174,6 +1174,35 @@ expression: spec
         ],
         "type": "object"
       },
+      "PushDevice": {
+        "description": "A device the user's notifications are pushed to: a browser they turned push on in. Response of\n`POST /api/v1/me/push-devices` and `PATCH /api/v1/me/push-devices/{id}`, and the items of\n`GET /api/v1/me/push-devices`, oldest first.",
+        "properties": {
+          "created": {
+            "description": "When push was turned on in it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "The push service's URL for the device's browser, for a browser to find itself in the list.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the user calls the device.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "endpoint",
+          "created"
+        ],
+        "type": "object"
+      },
       "PushKeys": {
         "description": "The keys of a push subscription, as unpadded URL-safe base64.",
         "properties": {
@@ -4203,36 +4232,17 @@ expression: spec
         }
       }
     },
-    "/api/v1/me/push-subscription": {
-      "delete": {
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        }
-      },
+    "/api/v1/me/push-devices": {
       "get": {
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Body and response of `PUT /api/v1/me/push-subscription`, and response of `GET`: where the\nuser's digests are pushed to. It is the browser's `PushSubscription` as JSON. A user has one;\nsubscribing in another browser replaces it.",
-                  "properties": {
-                    "endpoint": {
-                      "description": "The push service's URL for this browser.",
-                      "type": "string"
-                    },
-                    "keys": {
-                      "$ref": "#/components/schemas/PushKeys",
-                      "description": "The browser's keys."
-                    }
+                  "items": {
+                    "$ref": "#/components/schemas/PushDevice"
                   },
-                  "required": [
-                    "endpoint",
-                    "keys"
-                  ],
-                  "type": "object"
+                  "type": "array"
                 }
               }
             },
@@ -4240,12 +4250,12 @@ expression: spec
           }
         }
       },
-      "put": {
+      "post": {
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "description": "Body and response of `PUT /api/v1/me/push-subscription`, and response of `GET`: where the\nuser's digests are pushed to. It is the browser's `PushSubscription` as JSON. A user has one;\nsubscribing in another browser replaces it.",
+                "description": "Body of `POST /api/v1/me/push-devices`: a device to push the user's notifications to (A4, N3).\nIt is the browser's `PushSubscription` as JSON, with a name for the device. Registering a\ndevice again only renews its keys; it keeps its name. A browser registered by another user\nmoves to this one.",
                 "properties": {
                   "endpoint": {
                     "description": "The push service's URL for this browser.",
@@ -4254,11 +4264,16 @@ expression: spec
                   "keys": {
                     "$ref": "#/components/schemas/PushKeys",
                     "description": "The browser's keys."
+                  },
+                  "name": {
+                    "description": "What to call the device, such as `Firefox · Android`: 1 to 64 characters.\n[`guess_device_name`] makes one from the browser's user agent.",
+                    "type": "string"
                   }
                 },
                 "required": [
                   "endpoint",
-                  "keys"
+                  "keys",
+                  "name"
                 ],
                 "type": "object"
               }
@@ -4271,20 +4286,152 @@ expression: spec
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Body and response of `PUT /api/v1/me/push-subscription`, and response of `GET`: where the\nuser's digests are pushed to. It is the browser's `PushSubscription` as JSON. A user has one;\nsubscribing in another browser replaces it.",
+                  "description": "A device the user's notifications are pushed to: a browser they turned push on in. Response of\n`POST /api/v1/me/push-devices` and `PATCH /api/v1/me/push-devices/{id}`, and the items of\n`GET /api/v1/me/push-devices`, oldest first.",
                   "properties": {
-                    "endpoint": {
-                      "description": "The push service's URL for this browser.",
+                    "created": {
+                      "description": "When push was turned on in it.",
+                      "format": "date-time",
                       "type": "string"
                     },
-                    "keys": {
-                      "$ref": "#/components/schemas/PushKeys",
-                      "description": "The browser's keys."
+                    "endpoint": {
+                      "description": "The push service's URL for the device's browser, for a browser to find itself in the list.",
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "description": "What the user calls the device.",
+                      "type": "string"
                     }
                   },
                   "required": [
+                    "id",
+                    "name",
                     "endpoint",
-                    "keys"
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/push-devices/test": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `POST /api/v1/me/push-devices/test`: a test notification is on its way to each of\nthe user's devices.",
+                  "properties": {
+                    "devices": {
+                      "description": "How many devices it goes to.",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "devices"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/push-devices/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `PATCH /api/v1/me/push-devices/{id}`: a new name for the device.",
+                "properties": {
+                  "name": {
+                    "description": "1 to 64 characters.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A device the user's notifications are pushed to: a browser they turned push on in. Response of\n`POST /api/v1/me/push-devices` and `PATCH /api/v1/me/push-devices/{id}`, and the items of\n`GET /api/v1/me/push-devices`, oldest first.",
+                  "properties": {
+                    "created": {
+                      "description": "When push was turned on in it.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "endpoint": {
+                      "description": "The push service's URL for the device's browser, for a browser to find itself in the list.",
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "description": "What the user calls the device.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "endpoint",
+                    "created"
                   ],
                   "type": "object"
                 }
