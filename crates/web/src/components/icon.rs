@@ -21,6 +21,8 @@ pub(crate) enum IconName {
     Repeat,
     /// Play to a bar: on to the next one without doing this one.
     Skip,
+    /// A bell: notifications.
+    Bell,
 }
 
 /// An inline SVG icon, hidden from screen readers: the text next to it names the action.
@@ -68,6 +70,11 @@ pub(crate) fn Icon(name: IconName) -> impl IntoView {
         }
         .into_any(),
         IconName::Skip => view! { <path d="M5.5 6.5 13 12l-7.5 5.5zM17.5 6v12" /> }.into_any(),
+        IconName::Bell => view! {
+            <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
+            <path d="M10 20.5a2 2 0 0 0 4 0" />
+        }
+        .into_any(),
         IconName::Settings => view! {
             <circle cx="12" cy="8" r="3.75" />
             <path d="M4.5 20c.9-3.9 3.9-6 7.5-6s6.6 2.1 7.5 6" />

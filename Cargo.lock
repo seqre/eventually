@@ -1532,6 +1532,7 @@ dependencies = [
 name = "eventually-web"
 version = "0.1.0"
 dependencies = [
+ "base64ct",
  "console_error_panic_hook",
  "eventually-api",
  "gloo-net 0.7.0",
@@ -1544,6 +1545,7 @@ dependencies = [
  "serde",
  "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

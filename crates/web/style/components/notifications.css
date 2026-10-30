@@ -1,0 +1,81 @@
+/* Notifications (N1–N5): the feed of digests, the unread mark in the sidebar and top bar, the
+   offer to turn on browser notifications, the settings for digests and reminders, and a
+   member's choices for a shared category. */
+@layer components {
+  /* ---------- the feed: one section per digest, newest first ---------- */
+  .feed { max-width: 46rem; }
+  .digest { margin-top: var(--gap-5); border-top: 2px solid var(--rule-strong); }
+  .digest-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: var(--gap-3); padding: 6px 0 4px;
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
+    & .digest-when { font-size: var(--text-s); font-weight: 400; font-stretch: 100%; text-transform: none; letter-spacing: 0; }
+  }
+  /* unread: the head in ink, led by a solid square, so it isn't told apart by colour alone */
+  .digest.is-unread .digest-name {
+    color: var(--ink);
+    &::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: var(--ink); vertical-align: 1px; }
+  }
+  .notices { list-style: none; margin: 0; padding: 0; }
+  .notice {
+    display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--gap-3); align-items: baseline;
+    padding: 8px 0; border-top: 1px solid var(--rule);
+    & b { font-weight: 650; }
+    & i { font-style: italic; }
+    & .pace-mark { margin: 0; }
+    & .action { min-height: 28px; font-size: var(--text-s); }
+  }
+  /* what a notice is about, where a pacing notice has its status mark */
+  .notice-kind {
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; line-height: 18px; color: var(--ink-2);
+    &.is-overdue { color: var(--ink); }
+  }
+  .notice-cat { margin-left: var(--gap-2); font-size: var(--text-s); color: var(--ink-2); white-space: nowrap; }
+  .feed-empty {
+    margin-top: var(--gap-5); max-width: 34rem; padding: var(--gap-3); border: 1px dashed var(--ink-2); font-size: var(--text-s); color: var(--ink-2);
+  }
+  .feed-more { margin-top: var(--gap-3); }
+  @media (max-width: 760px) {
+    .notice { grid-template-columns: minmax(0, 1fr) auto; & > :first-child { grid-column: 1 / -1; justify-self: start; } }
+  }
+
+  /* ---------- the one offer to turn on browser notifications, above the feed ---------- */
+  .push-offer {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-5); margin-top: var(--gap-4); max-width: 46rem;
+    border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+    & > p { flex: 1 1 18rem; padding: 8px 0; & b { font-weight: 650; } }
+    & .form-actions { gap: 0 var(--gap-4); }
+  }
+
+  /* ---------- unread in the navigation ---------- */
+  .topbar-actions { display: flex; align-items: center; gap: var(--gap-1); margin-right: -10px; & .topbar-button { margin-right: 0; } }
+  .topbar-button.has-unread { position: relative; color: var(--ink); }
+  .topbar-button.has-unread::after {
+    content: ""; position: absolute; top: 11px; right: 11px; width: 7px; height: 7px; background: var(--ink); outline: 2px solid var(--paper);
+  }
+
+  /* ---------- settings: digests, quiet hours and how often reminders come ---------- */
+  .notify-lines { display: grid; gap: var(--gap-2); margin-top: var(--gap-3); }
+  .notify-line {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-2); min-height: 40px; font-size: 14px; color: var(--ink-2);
+    & .form-choice { min-height: 36px; color: var(--ink); & b { font-weight: 650; } }
+    & .form-hours { margin-left: 0; & input { width: 4.5em; text-align: center; } }
+    & .form-hours:has(input:disabled) { opacity: .55; }
+    & .form-hours.is-problem input { border-style: dashed; border-color: var(--ink); }
+  }
+  .push-line { margin-top: var(--gap-2); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); & b { font-weight: 650; } & > p { flex: 1 1 20rem; color: var(--ink); } }
+  .cadences { list-style: none; margin: var(--gap-3) 0 0; padding: 0; }
+  .cadence {
+    display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: var(--gap-2); border-bottom: 1px solid var(--rule); padding: 2px 0;
+    & > b { font-size: 14px; font-weight: 650; }
+    & .form-options-row { gap: 0; }
+    & .form-option { padding: 0 8px; }
+  }
+  @media (max-width: 760px) {
+    .cadence { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: var(--gap-2); & .form-option { padding: 0 6px; } & .form-options-row { margin-left: -6px; } }
+  }
+
+  /* ---------- a shared category: what reaches this member from it ---------- */
+  .choices { display: grid; margin-top: var(--gap-2); }
+  .choices-group { display: grid; padding-left: 26px; &:has(input:disabled) { color: var(--ink-2); } & .form-choice:has(input:disabled) { cursor: default; } }
+  .choices-lead { margin-top: var(--gap-2); font-size: 14px; color: var(--ink-2); }
+}

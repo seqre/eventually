@@ -28,7 +28,7 @@ pub(crate) use gantt::Gantt;
 pub(crate) use icon::{Icon, IconName};
 pub(crate) use layout::{Layout, LayoutSwitch, opens, use_layout};
 pub(crate) use messages::{ErrorLine, ServerError};
-pub(crate) use pacing::{Attention, DueText, PaceMarks, PaceReason, PacingSection};
+pub(crate) use pacing::{Attention, DueText, Mark, PaceMark, PaceMarks, PaceReason, PacingSection};
 pub(crate) use page_head::PageHead;
 pub(crate) use person::PersonMark;
 pub(crate) use profile::Profile;

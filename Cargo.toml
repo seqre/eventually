@@ -56,6 +56,7 @@ web-sys = "0.3"
 winnow = "1"
 # Pinned to the wasm-bindgen-cli in the dev shell (flake.nix) and the Dockerfile.
 wasm-bindgen = "=0.2.129"
+wasm-bindgen-futures = "0.4"
 
 [patch.crates-io]
 cot = { git = "https://github.com/seqre-contrib/cot-eventually", branch = "eventually" }

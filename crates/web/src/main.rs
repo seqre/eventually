@@ -15,6 +15,7 @@ mod family;
 mod format;
 mod order;
 mod pages;
+mod push;
 mod ranking;
 mod recurrence;
 mod state;
@@ -39,8 +40,9 @@ use crate::components::Shell;
 use crate::i18n::I18nContextProvider;
 use crate::pages::{
     AccountsPage, CategoriesPage, CategoryPage, EditCategoryPage, InboxPage, InvitationsPage,
-    JoinPage, LoginPage, NewTaskPage, NextUpPage, NotFoundPage, QuickWinsPage, RankingPage,
-    ResetPasswordPage, SettingsPage, SharingPage, TaskPage, UpForGrabsPage, WheneverPage,
+    JoinPage, LoginPage, NewTaskPage, NextUpPage, NotFoundPage, NotificationsPage, QuickWinsPage,
+    RankingPage, ResetPasswordPage, SettingsPage, SharingPage, TaskPage, UpForGrabsPage,
+    WheneverPage,
 };
 
 fn main() {
@@ -70,6 +72,7 @@ fn App() -> impl IntoView {
                         <Route path=path!("/tasks/new") view=NewTaskPage />
                         <Route path=path!("/tasks/:id") view=TaskPage />
                         <Route path=path!("/settings") view=SettingsPage />
+                        <Route path=path!("/notifications") view=NotificationsPage />
                         <Route path=path!("/admin") view=AccountsPage />
                         <Route path=path!("/admin/invitations") view=InvitationsPage />
                         <Route path=path!("/admin/ranking") view=RankingPage />

@@ -3,9 +3,13 @@ use leptos::task::spawn_local;
 use leptos_router::components::Outlet;
 use leptos_router::hooks::use_location;
 
+use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
+
 use crate::api;
 use crate::components::{Icon, IconName, PageHead, QuickAdd, ServerError};
 use crate::i18n::{t, t_string, use_i18n};
+use crate::push;
 use crate::state::{AppState, category_name, category_url, use_app};
 use crate::tree;
 
@@ -15,6 +19,7 @@ use crate::tree;
 pub(crate) fn Shell() -> impl IntoView {
     let app = AppState::new();
     provide_context(app);
+    listen_for_digests(app);
 
     // a 401 sends the browser to the login page, so an error here is anything else
     let failed = RwSignal::new(false);
@@ -49,6 +54,26 @@ pub(crate) fn Shell() -> impl IntoView {
             </div>
             <TabBar />
         </Show>
+    }
+}
+
+/// Keeps the unread count current: on start, whenever the app comes back into view, and when the
+/// service worker says a digest was pushed.
+fn listen_for_digests(app: AppState) {
+    push::register();
+    app.notifications_changed();
+    let on_visible = window_event_listener(leptos::ev::visibilitychange, move |_| {
+        if document().visibility_state() == web_sys::VisibilityState::Visible {
+            app.notifications_changed();
+        }
+    });
+    on_cleanup(move || on_visible.remove());
+    if let Some(workers) = push::container() {
+        let on_message = Closure::<dyn Fn(web_sys::MessageEvent)>::new(move |_| {
+            app.notifications_changed();
+        });
+        workers.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
+        on_message.forget();
     }
 }
 
@@ -156,6 +181,20 @@ fn Sidebar() -> impl IntoView {
                         }}
                     </a>
                 </Show>
+                <a
+                    class="sidebar-item"
+                    href="/notifications"
+                    aria-current=current("/notifications", false)
+                >
+                    {t!(i18n, nav.notifications)}
+                    {move || {
+                        let count = app.unread.get();
+                        (count > 0).then(|| view! {
+                            <span class="sidebar-count" aria-hidden="true">{count}</span>
+                            <span class="sr-only">", "{t!(i18n, nav.unread_count, count)}</span>
+                        })
+                    }}
+                </a>
             </section>
             <section>
                 <h2 class="sidebar-heading">{t!(i18n, nav.categories)}</h2>
@@ -185,17 +224,43 @@ fn Sidebar() -> impl IntoView {
 #[component]
 fn TopBar() -> impl IntoView {
     let i18n = use_i18n();
+    let unread = use_app().unread;
+    // the count is a small square on the bell, and in its name
+    let bell_label = move || {
+        let count = unread.get();
+        if count > 0 {
+            format!(
+                "{}, {}",
+                t_string!(i18n, nav.notifications),
+                t_string!(i18n, nav.unread_count, count)
+            )
+        } else {
+            t_string!(i18n, nav.notifications).to_owned()
+        }
+    };
     view! {
         <header class="topbar">
             <a class="topbar-mark" href="/">"eventually"</a>
-            <a
-                class="topbar-button"
-                href="/settings"
-                aria-label=move || t_string!(i18n, nav.settings)
-                aria-current=current("/settings", false)
-            >
-                <Icon name=IconName::Settings />
-            </a>
+            <span class="topbar-actions">
+                <a
+                    class=move || {
+                        if unread.get() > 0 { "topbar-button has-unread" } else { "topbar-button" }
+                    }
+                    href="/notifications"
+                    aria-label=bell_label
+                    aria-current=current("/notifications", false)
+                >
+                    <Icon name=IconName::Bell />
+                </a>
+                <a
+                    class="topbar-button"
+                    href="/settings"
+                    aria-label=move || t_string!(i18n, nav.settings)
+                    aria-current=current("/settings", false)
+                >
+                    <Icon name=IconName::Settings />
+                </a>
+            </span>
         </header>
     }
 }

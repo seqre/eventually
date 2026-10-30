@@ -3,6 +3,7 @@
 use eventually_api::{Category, Person, RankedListQuery, Task, User};
 use jiff::civil::Date;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 
 use crate::api::{self, ApiResult, RankedList};
 use crate::family::Family;
@@ -25,6 +26,10 @@ pub(crate) struct AppState {
     tasks_version: RwSignal<u64>,
     /// The category the current page shows, where the tab bar's Add puts a new task.
     pub(crate) current_category: RwSignal<Option<i64>>,
+    /// How many digests are unread, for the count in the navigation; refetched by
+    /// [`Self::notifications_changed`].
+    pub(crate) unread: RwSignal<u32>,
+    notifications_version: RwSignal<u64>,
 }
 
 impl AppState {
@@ -51,7 +56,25 @@ impl AppState {
             categories_version,
             tasks_version,
             current_category: RwSignal::new(None),
+            unread: RwSignal::new(0),
+            notifications_version: RwSignal::new(0),
         }
+    }
+
+    /// Reloads the notification feed and the unread count, as after a digest was pushed.
+    pub(crate) fn notifications_changed(&self) {
+        self.notifications_version.update(|version| *version += 1);
+        let unread = self.unread;
+        spawn_local(async move {
+            if let Ok(feed) = api::notifications(None).await {
+                unread.set(feed.unread);
+            }
+        });
+    }
+
+    /// Subscribes to [`Self::notifications_changed`].
+    pub(crate) fn track_notifications(&self) {
+        self.notifications_version.track();
     }
 
     /// Reloads the categories after one was created, changed or deleted.

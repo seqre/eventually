@@ -11,6 +11,10 @@ const INDEX_HTML: &str = include_str!(concat!(
     "/static/web/index.html"
 ));
 
+/// The service worker, which shows pushed digests. Served at the root, since a worker only
+/// controls the pages under its own path.
+const SERVICE_WORKER: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/web/sw.js"));
+
 pub(crate) struct WebApp;
 
 impl App for WebApp {
@@ -24,6 +28,7 @@ impl App for WebApp {
             // else under /static/ is a missing file, not a page of the app.
             Route::with_handler("/static/{*path}", missing_static_file),
             Route::with_handler("/", index),
+            Route::with_handler("/sw.js", service_worker),
             // Client-side routes: reloading any of them returns the app.
             Route::with_handler("/{*path}", index),
         ])
@@ -36,6 +41,13 @@ impl App for WebApp {
 
 async fn index() -> cot::Result<Response> {
     Html::new(INDEX_HTML)
+        .with_header(cot::http::header::CACHE_CONTROL, "no-cache")
+        .into_response()
+}
+
+async fn service_worker() -> cot::Result<Response> {
+    SERVICE_WORKER
+        .with_content_type("text/javascript; charset=utf-8")
         .with_header(cot::http::header::CACHE_CONTROL, "no-cache")
         .into_response()
 }

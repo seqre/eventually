@@ -4,12 +4,13 @@
 //! ended; logging in itself is the exception.
 
 use eventually_api::{
-    Account, Category, CheckIn, CreatedInvitation, CreatedPasswordReset, DeleteCategoryQuery,
-    FreeTime, Handover, Invitation, InvitationCheck, Join, LoginRequest, Margin, Member,
-    NewCategory, NewCheckIn, NewInvitation, NewMember, NewPassword, NewTask, PacingSummary,
-    PasswordResetCheck, Person, Place, Problem, QuickAdd, RankedListQuery, RankingWeights,
-    ScheduleDates, SchedulePreview, Task, TaskStateFilter, UpdateAccount, UpdateCategory,
-    UpdateProfile, UpdateTask, User,
+    Account, Category, CategoryNotifications, CheckIn, CreatedInvitation, CreatedPasswordReset,
+    DeleteCategoryQuery, FreeTime, Handover, Invitation, InvitationCheck, Join, LoginRequest,
+    Margin, MarkRead, Member, NewCategory, NewCheckIn, NewInvitation, NewMember, NewPassword,
+    NewTask, NotificationChoices, NotificationFeed, NotificationSettings, PacingSummary,
+    PasswordResetCheck, Person, Place, Problem, PushKey, PushSubscription, QuickAdd,
+    RankedListQuery, RankingWeights, ScheduleDates, SchedulePreview, Task, TaskStateFilter,
+    UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile, UpdateTask, User,
 };
 use gloo_net::http::{Request, Response};
 use leptos::prelude::window;
@@ -391,6 +392,86 @@ pub(crate) async fn check_in(task_id: i64, check_in: &NewCheckIn) -> ApiResult<C
 pub(crate) async fn undo_check_in(task_id: i64, id: i64) -> ApiResult<()> {
     let url = format!("/api/v1/tasks/{task_id}/check-ins/{id}");
     send(Request::delete(&url).build(), true).await?;
+    Ok(())
+}
+
+/// The user's digests, newest first, 20 at a time: those older than `before`, or the latest.
+pub(crate) async fn notifications(before: Option<i64>) -> ApiResult<NotificationFeed> {
+    let url = match before {
+        Some(id) => format!("/api/v1/me/notifications?before={id}"),
+        None => "/api/v1/me/notifications".to_owned(),
+    };
+    get(&url).await
+}
+
+/// Marks the user's digests read, up to and including one, or all of them.
+pub(crate) async fn mark_read(mark: &MarkRead) -> ApiResult<UnreadCount> {
+    let request = Request::post("/api/v1/me/notifications/read").json(mark);
+    json(send(request, true).await?).await
+}
+
+/// When the user's digests go out and how often reminders come back (N2, N3).
+pub(crate) async fn notification_settings() -> ApiResult<NotificationSettings> {
+    get("/api/v1/me/notifications/settings").await
+}
+
+/// Changes when the user's digests go out and how often reminders come back.
+pub(crate) async fn set_notification_settings(
+    settings: &NotificationSettings,
+) -> ApiResult<NotificationSettings> {
+    let request = Request::put("/api/v1/me/notifications/settings").json(settings);
+    json(send(request, true).await?).await
+}
+
+/// What notifies the user about a shared category (N5).
+pub(crate) async fn category_notifications(id: i64) -> ApiResult<CategoryNotifications> {
+    get(&format!("/api/v1/categories/{id}/notifications")).await
+}
+
+/// Sets the user's own choices for a shared category.
+pub(crate) async fn set_category_notifications(
+    id: i64,
+    choices: &NotificationChoices,
+) -> ApiResult<CategoryNotifications> {
+    let url = format!("/api/v1/categories/{id}/notifications");
+    json(send(Request::put(&url).json(choices), true).await?).await
+}
+
+/// Drops the user's own choices for a shared category, so it follows the one above it again.
+pub(crate) async fn reset_category_notifications(id: i64) -> ApiResult<CategoryNotifications> {
+    let url = format!("/api/v1/categories/{id}/notifications");
+    json(send(Request::delete(&url).build(), true).await?).await
+}
+
+/// The server's public key, for subscribing to push.
+pub(crate) async fn push_key() -> ApiResult<PushKey> {
+    get("/api/v1/push/key").await
+}
+
+/// Where the user's digests are pushed to, if anywhere.
+pub(crate) async fn push_subscription() -> ApiResult<Option<PushSubscription>> {
+    match get("/api/v1/me/push-subscription").await {
+        Ok(subscription) => Ok(Some(subscription)),
+        Err(ApiError { status: 404, .. }) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Pushes the user's digests to this browser, instead of any other.
+pub(crate) async fn set_push_subscription(
+    subscription: &PushSubscription,
+) -> ApiResult<PushSubscription> {
+    let request = Request::put("/api/v1/me/push-subscription").json(subscription);
+    json(send(request, true).await?).await
+}
+
+/// Stops pushing the user's digests.
+pub(crate) async fn delete_push_subscription() -> ApiResult<()> {
+    send(
+        Request::delete("/api/v1/me/push-subscription").build(),
+        true,
+    )
+    .await?;
     Ok(())
 }
 

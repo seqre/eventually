@@ -7,6 +7,7 @@ use crate::api::{self, ApiError};
 use crate::components::{ErrorLine, PageHead};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
+use crate::pages::settings_notifications::NotificationSettingsSections;
 use crate::pages::settings_pacing::PacingSettings;
 use crate::pages::settings_ranking::{FreeTimeSection, QuickWinsSection};
 use crate::state::use_app;
@@ -18,7 +19,6 @@ pub(crate) fn SettingsPage() -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
 
-    let saved_zone = move || app.time_zone();
     let zone = RwSignal::new(app.time_zone());
     let device_zone = format::browser_time_zone();
     let error = RwSignal::new(None::<ApiError>);
@@ -95,7 +95,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
             <p class="form-message" role="status">
                 {move || {
                     saved.get().then(|| {
-                        let zone = saved_zone();
+                        let zone = app.time_zone();
                         t!(i18n, settings.saved, <b> = <b />, zone)
                     })
                 }}
@@ -118,6 +118,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
         <FreeTimeSection />
         <PacingSettings />
         <QuickWinsSection />
+        <NotificationSettingsSections />
         <AccountSection />
     }
 }
