@@ -7,7 +7,7 @@ pub(crate) mod digest;
 mod follow;
 pub(crate) mod push;
 pub(crate) mod settings;
-mod store;
+pub(crate) mod store;
 
 use std::sync::Arc;
 use std::time::Duration;

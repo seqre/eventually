@@ -284,6 +284,14 @@ pub(crate) struct Event {
     /// The entity after the change; `None` when it was deleted.
     pub(crate) after: Option<String>,
     pub(crate) at: Timestamp,
+    /// The category the change happened in (H2): a task's category after the change, or before
+    /// it for a deleted task, or the category that changed itself; `None` for anything else.
+    pub(crate) category: Option<i64>,
+    /// The category a task was in before a change that moved it to another.
+    pub(crate) moved_from: Option<i64>,
+    /// The user whose settings or account changed, who can read the change in their history
+    /// (H2); `None` for anything else.
+    pub(crate) subject: Option<i64>,
 }
 
 /// Room for the name of a reminder's cadence or kind, or a digest's slot, such as
@@ -423,4 +431,69 @@ pub(crate) struct ServerSetting {
     #[model(unique)]
     pub(crate) name: LimitedString<MAX_SETTING_NAME_LENGTH>,
     pub(crate) value: String,
+}
+
+/// The most characters a webhook's name has.
+pub(crate) const MAX_WEBHOOK_NAME_LENGTH: u32 = 64;
+
+/// Room for the name of a webhook's scope or a delivery's state, such as `delivered`.
+pub(crate) const MAX_WEBHOOK_STATE_LENGTH: u32 = 16;
+
+/// A URL the changes are sent to as they happen (A3).
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct Webhook {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    /// What it is for.
+    pub(crate) name: LimitedString<MAX_WEBHOOK_NAME_LENGTH>,
+    pub(crate) url: String,
+    /// Which changes it gets: `user`, `category` or `server`.
+    pub(crate) scope: LimitedString<MAX_WEBHOOK_STATE_LENGTH>,
+    /// The user a `user` webhook gets the changes of; it goes with their account.
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) owner: Option<ForeignKey<DatabaseUser>>,
+    /// The category a `category` webhook is for, or the one the others are narrowed to; the
+    /// webhook goes with it.
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) category: Option<ForeignKey<Category>>,
+    /// The user whose changes a `server` webhook is narrowed to. Not a foreign key, like the
+    /// actors of events.
+    pub(crate) actor: Option<i64>,
+    /// The actions it gets, such as `task.completed` or `task.*`, separated by commas; empty for
+    /// every change.
+    pub(crate) actions: String,
+    /// The signing secret, `whsec_` and base64; it has to be kept as it is to sign with.
+    pub(crate) secret: String,
+    pub(crate) active: bool,
+    /// ID of the user who set it up.
+    pub(crate) created_by: i64,
+    pub(crate) created: Timestamp,
+    /// ID of the last event before it was set up: it gets only the ones after.
+    pub(crate) after_event: i64,
+}
+
+/// A change sent to a webhook, or a test, with how its tries went (A3).
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct WebhookDelivery {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) webhook: ForeignKey<Webhook>,
+    /// ID of the event sent; `None` for a test.
+    pub(crate) event: Option<i64>,
+    /// The `type` sent, such as `task.created` or `webhook.test`.
+    pub(crate) action: String,
+    /// The body sent, as JSON, the same on each try.
+    pub(crate) body: String,
+    /// `pending`, `delivered`, `retrying` or `failed`.
+    pub(crate) state: LimitedString<MAX_WEBHOOK_STATE_LENGTH>,
+    pub(crate) attempts: i64,
+    /// The status of the last answer; `None` when there was none.
+    pub(crate) status_code: Option<i64>,
+    /// Why the last try failed.
+    pub(crate) error: Option<String>,
+    pub(crate) created: Timestamp,
+    pub(crate) last_attempt: Option<Timestamp>,
 }

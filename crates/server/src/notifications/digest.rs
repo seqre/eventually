@@ -135,7 +135,7 @@ async fn send(
         &mut transaction,
         None,
         now,
-        Change::created("digest.sent", "digest", digest_id, &view),
+        Change::created("digest.sent", "digest", digest_id, &view).for_user(user_id),
     )
     .await?;
     push::queue(&mut transaction, user_id, Some(digest_id), now).await?;

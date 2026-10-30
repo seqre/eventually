@@ -2,15 +2,13 @@
 //! soft deadlines the server moves, become notices that wait for each user's next digest (N1,
 //! N4, N5).
 
-use std::collections::HashMap;
-
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, Model, query};
 use eventually_api as api;
 
 use super::settings::Choices;
 use super::store;
 use crate::access::{Sharing, foreign_key_id};
-use crate::accounts;
+use crate::history::People;
 use crate::models::{Category, Event, Notice};
 
 /// The server setting with the ID of the last event followed.
@@ -66,36 +64,6 @@ pub(crate) async fn follow(db: &Database) -> cot::Result<()> {
     store::set(&mut transaction, CURSOR, last.to_string()).await?;
     transaction.commit().await?;
     Ok(())
-}
-
-/// The people events name, looked up once each.
-#[derive(Default)]
-struct People(HashMap<i64, Option<api::Person>>);
-
-impl People {
-    async fn get<DB: DatabaseBackend>(
-        &mut self,
-        db: DB,
-        user_id: Option<i64>,
-    ) -> cot::Result<Option<api::Person>> {
-        let Some(user_id) = user_id else {
-            return Ok(None);
-        };
-        if let Some(person) = self.0.get(&user_id) {
-            return Ok(person.clone());
-        }
-        let person = match accounts::get(db, user_id).await {
-            Ok((user, profile)) => Some(api::Person {
-                id: user_id,
-                username: user.username().to_owned(),
-                display_name: accounts::display_name(&user, &profile),
-            }),
-            // an account deleted since
-            Err(_) => None,
-        };
-        self.0.insert(user_id, person.clone());
-        Ok(person)
-    }
 }
 
 /// Who gets a notice about an event, and the notice.

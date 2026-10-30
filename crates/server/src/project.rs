@@ -27,6 +27,7 @@ use crate::backup::BackupApp;
 use crate::config::{self, AdminAccount};
 use crate::notifications::NotificationsApp;
 use crate::web::WebApp;
+use crate::webhooks::WebhooksApp;
 
 /// The eventually Cot project.
 #[derive(Debug)]
@@ -87,6 +88,7 @@ impl Project for EventuallyProject {
             clock: Arc::clone(&self.clock),
             contact: config::push_contact(),
         });
+        apps.register(WebhooksApp);
         apps.register_with_views(ApiApp, "/api");
         apps.register_with_views(SwaggerUi::with_api_at("/api/openapi.json"), "/api/docs");
         apps.register_with_views(WebApp, "");

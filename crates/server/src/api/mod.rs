@@ -4,15 +4,18 @@ pub(crate) mod categories;
 mod check_ins;
 pub(crate) mod error;
 mod free_time;
+mod history;
 mod invitations;
 pub(crate) mod lists;
 mod members;
 mod notifications;
 pub(crate) mod pacing;
 mod responses;
+mod search;
 mod session;
 pub(crate) mod tasks;
 mod users;
+mod webhooks;
 
 use std::sync::Arc;
 
@@ -56,6 +59,25 @@ impl App for ApiApp {
                 api_get(pacing::margin).put(pacing::set_margin),
             ),
             Route::with_api_handler("/v1/me/pacing", api_get(pacing::summary)),
+            Route::with_api_handler("/v1/me/history", api_get(history::mine)),
+            Route::with_api_handler("/v1/history", api_get(history::all)),
+            Route::with_api_handler("/v1/search", api_get(search::search)),
+            Route::with_api_handler(
+                "/v1/webhooks",
+                api_get(webhooks::list).post(webhooks::create),
+            ),
+            Route::with_api_handler(
+                "/v1/webhooks/{id}",
+                api_get(webhooks::get)
+                    .patch(webhooks::update)
+                    .delete(webhooks::delete),
+            ),
+            Route::with_api_handler("/v1/webhooks/{id}/secret", api_post(webhooks::new_secret)),
+            Route::with_api_handler("/v1/webhooks/{id}/test", api_post(webhooks::test)),
+            Route::with_api_handler(
+                "/v1/webhooks/{id}/deliveries",
+                api_get(webhooks::deliveries),
+            ),
             Route::with_api_handler("/v1/me/notifications", api_get(notifications::feed)),
             Route::with_api_handler(
                 "/v1/me/notifications/read",
@@ -125,6 +147,7 @@ impl App for ApiApp {
                     .delete(categories::delete),
             ),
             Route::with_api_handler("/v1/categories/{id}/tasks", api_get(tasks::list)),
+            Route::with_api_handler("/v1/categories/{id}/history", api_get(history::category)),
             Route::with_api_handler(
                 "/v1/categories/{id}/members",
                 api_get(members::list).post(members::add),
@@ -155,6 +178,7 @@ impl App for ApiApp {
             Route::with_api_handler("/v1/tasks/{id}/claim", api_post(tasks::claim)),
             Route::with_api_handler("/v1/tasks/{id}/place", api_post(tasks::place)),
             Route::with_api_handler("/v1/tasks/{id}/sub-tasks", api_get(tasks::sub_tasks)),
+            Route::with_api_handler("/v1/tasks/{id}/history", api_get(history::task)),
             Route::with_api_handler(
                 "/v1/tasks/{id}/check-ins",
                 api_get(check_ins::list).post(check_ins::create),

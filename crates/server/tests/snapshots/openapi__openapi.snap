@@ -217,6 +217,39 @@ expression: spec
           }
         ]
       },
+      "DeliveryState": {
+        "description": "Where a delivery stands.",
+        "oneOf": [
+          {
+            "description": "Not tried yet.",
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The receiver answered with a 2xx status.",
+            "enum": [
+              "delivered"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The last try failed; it is tried again later.",
+            "enum": [
+              "retrying"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Every try failed, over about two days; it isn't tried again.",
+            "enum": [
+              "failed"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "Digest": {
         "description": "A digest: what came up since the one before, sent together (N3).",
         "properties": {
@@ -297,6 +330,27 @@ expression: spec
           }
         ]
       },
+      "FieldChange": {
+        "description": "A field that changed.",
+        "properties": {
+          "after": {
+            "description": "The value after; `null` when it was cleared."
+          },
+          "before": {
+            "description": "The value before; `null` when it had none."
+          },
+          "field": {
+            "description": "The field's name in the API representation, such as `title`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
       "FreeTimeOverride": {
         "description": "Free time for specific dates instead of the usual, such as a vacation or a busy day (F2).",
         "properties": {
@@ -320,6 +374,81 @@ expression: spec
           "first",
           "last",
           "hours"
+        ],
+        "type": "object"
+      },
+      "HistoryEntry": {
+        "description": "One change from the history (H2): who did what and when.",
+        "properties": {
+          "action": {
+            "description": "What happened, such as `task.created`, `task.completed`, `task.rejected`,\n`task.updated`, `task.moved`, `category.member_added` or `free_time.updated`.",
+            "type": "string"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "The user who made it; `null` for the server, and for an account deleted since."
+          },
+          "actor_id": {
+            "description": "ID of the user who made it; `null` for a change the server made itself, such as a soft\ndeadline moved forward (N4).",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "at": {
+            "description": "When it was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "category_id": {
+            "description": "The category the change happened in; `null` for settings, and for a category the reader\ncan't see.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "changes": {
+            "description": "The fields that changed, in the thing's API representation, such as a task's `title` or\n`state`. Empty for something created or deleted. A category the reader can't see, such\nas the one a task was moved from, is `null`.",
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "type": "array"
+          },
+          "entity": {
+            "description": "The kind of thing that changed, such as `task`, `category` or `free_time`.",
+            "type": "string"
+          },
+          "entity_id": {
+            "description": "ID of the thing that changed: for a user's settings, the user's.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID of the change; later changes have greater IDs.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "The task's title or the category's name after the change, or before it when it was\ndeleted; `null` for settings.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "action",
+          "entity",
+          "entity_id",
+          "changes"
         ],
         "type": "object"
       },
@@ -2131,6 +2260,208 @@ expression: spec
           }
         ]
       },
+      "Webhook": {
+        "description": "A webhook: `GET /api/v1/webhooks`.",
+        "properties": {
+          "actions": {
+            "description": "Only these kinds of changes: actions such as `task.completed`, or every action of a kind\nof thing, such as `task.*`. Empty for every change.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "active": {
+            "description": "Whether changes are sent; changes made while a webhook is paused aren't sent later.",
+            "type": "boolean"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "ID of the user who set it up.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebhookDelivery"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "The latest delivery, if there has been one."
+          },
+          "name": {
+            "description": "What the webhook is for.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WebhookScope"
+          },
+          "url": {
+            "description": "Where the changes are sent, as a `POST` of a [`WebhookEvent`].",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "scope",
+          "actions",
+          "active",
+          "created_by",
+          "created"
+        ],
+        "type": "object"
+      },
+      "WebhookDelivery": {
+        "description": "One change sent to a webhook, or a test: `GET /api/v1/webhooks/{id}/deliveries`, newest first.",
+        "properties": {
+          "action": {
+            "description": "The `type` of the [`WebhookEvent`] sent, such as `task.created` or `webhook.test`.",
+            "type": "string"
+          },
+          "attempts": {
+            "description": "How many times it was tried.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "created": {
+            "description": "When the change was queued to be sent.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the last try failed.",
+            "nullable": true,
+            "type": "string"
+          },
+          "event_id": {
+            "description": "The change sent, as the `id` of its history entry; `null` for a test.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID of the delivery, also its `webhook-id` header; the same on each try.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_attempt": {
+            "description": "When it was last tried.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeliveryState"
+          },
+          "status_code": {
+            "description": "The status the receiver answered the last try with; `null` when it didn't answer.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "state",
+          "attempts",
+          "created"
+        ],
+        "type": "object"
+      },
+      "WebhookScope": {
+        "description": "Which changes a webhook gets.",
+        "oneOf": [
+          {
+            "description": "The changes its owner can read in the history (H2): in the categories they can see, and\nto their own settings and account. Anyone can add one for themselves.",
+            "properties": {
+              "category_id": {
+                "default": null,
+                "description": "Only changes in this category and the categories nested in it.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "user"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The changes in a category and the categories nested in it. Set up and managed by the\ncategory's owner, whoever that is at the time.",
+            "properties": {
+              "category_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "category"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "category_id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Every change on the server. Set up and managed by admins.",
+            "properties": {
+              "category_id": {
+                "default": null,
+                "description": "Only changes in this category and the categories nested in it.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "server"
+                ],
+                "type": "string"
+              },
+              "user_id": {
+                "default": null,
+                "description": "Only changes made by this user.",
+                "format": "int64",
+                "nullable": true,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Week": {
         "description": "The usual free time in a week, in hours per day (F1).",
         "oneOf": [
@@ -2742,6 +3073,81 @@ expression: spec
         }
       }
     },
+    "/api/v1/categories/{id}/history": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "default": null,
+              "description": "Only changes older than the one with this ID: the `next_before` of the previous page.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": null,
+              "description": "How many changes a page has: 1 to 200, 50 when left out.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A page of the history, newest first.",
+                  "properties": {
+                    "entries": {
+                      "items": {
+                        "$ref": "#/components/schemas/HistoryEntry"
+                      },
+                      "type": "array"
+                    },
+                    "next_before": {
+                      "description": "The `before` that asks for the next, older page; `null` on the last page.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "entries"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/categories/{id}/members": {
       "get": {
         "parameters": [
@@ -3276,6 +3682,109 @@ expression: spec
         }
       }
     },
+    "/api/v1/history": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "default": null,
+              "description": "Only these kinds of changes: an action such as `task.completed`, or every action of a\nkind of thing, such as `task.*`.",
+              "type": [
+                "string"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "schema": {
+              "default": null,
+              "description": "Only changes made by this user.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "default": null,
+              "description": "Only changes older than the one with this ID: the `next_before` of the previous page.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "default": null,
+              "description": "Only changes in this category and the categories nested in it.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": null,
+              "description": "How many changes a page has: 1 to 200, 50 when left out.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A page of the history, newest first.",
+                  "properties": {
+                    "entries": {
+                      "items": {
+                        "$ref": "#/components/schemas/HistoryEntry"
+                      },
+                      "type": "array"
+                    },
+                    "next_before": {
+                      "description": "The `before` that asks for the next, older page; `null` on the last page.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "entries"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/invitations": {
       "get": {
         "responses": {
@@ -3791,6 +4300,71 @@ expression: spec
                       "description": "The usual free time in a week; `null` while the user hasn't set it. Without it, deadline\npressure compares remaining effort with the calendar days left (P3)."
                     }
                   },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/history": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "default": null,
+              "description": "Only changes older than the one with this ID: the `next_before` of the previous page.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": null,
+              "description": "How many changes a page has: 1 to 200, 50 when left out.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A page of the history, newest first.",
+                  "properties": {
+                    "entries": {
+                      "items": {
+                        "$ref": "#/components/schemas/HistoryEntry"
+                      },
+                      "type": "array"
+                    },
+                    "next_before": {
+                      "description": "The `before` that asks for the next, older page; `null` on the last page.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "entries"
+                  ],
                   "type": "object"
                 }
               }
@@ -4925,6 +5499,110 @@ expression: spec
                     "occurrence",
                     "next",
                     "upcoming"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/search": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "default": null,
+              "description": "Only tasks in this category and the categories nested in it.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": null,
+              "description": "How many tasks a page has: 1 to 200, 50 when left out.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": null,
+              "description": "How many tasks to skip, for the next page.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "The words to look for in the tasks' titles, in any order. Accents and case don't matter,\nand the last word can be the start of one: `dent` finds \"Dentist\".",
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TaskStateFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Which tasks to look through; all of them, closed ones included, when left out."
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/search`: the tasks found, open ones first, newest first, then closed\nones, the most recently closed first.",
+                  "properties": {
+                    "more": {
+                      "description": "Whether there are more after these.",
+                      "type": "boolean"
+                    },
+                    "tasks": {
+                      "items": {
+                        "$ref": "#/components/schemas/Task"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "tasks",
+                    "more"
                   ],
                   "type": "object"
                 }
@@ -6586,6 +7264,81 @@ expression: spec
         }
       }
     },
+    "/api/v1/tasks/{id}/history": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "default": null,
+              "description": "Only changes older than the one with this ID: the `next_before` of the previous page.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": null,
+              "description": "How many changes a page has: 1 to 200, 50 when left out.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A page of the history, newest first.",
+                  "properties": {
+                    "entries": {
+                      "items": {
+                        "$ref": "#/components/schemas/HistoryEntry"
+                      },
+                      "type": "array"
+                    },
+                    "next_before": {
+                      "description": "The `before` that asks for the next, older page; `null` on the last page.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "entries"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{id}/place": {
       "post": {
         "parameters": [
@@ -7805,6 +8558,484 @@ expression: spec
                     "user_id",
                     "expires",
                     "token"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Webhook"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `POST /api/v1/webhooks`.",
+                "properties": {
+                  "actions": {
+                    "default": [],
+                    "description": "Only these kinds of changes; every change when left out.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "description": "1 to 64 characters.",
+                    "type": "string"
+                  },
+                  "scope": {
+                    "$ref": "#/components/schemas/WebhookScope"
+                  },
+                  "url": {
+                    "description": "An `http://` or `https://` URL, of any host, local network ones included.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "scope"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `POST /api/v1/webhooks`: the new webhook and its signing secret.",
+                  "properties": {
+                    "secret": {
+                      "description": "The secret each delivery is signed with, `whsec_` and base64, as Standard Webhooks\nlibraries take it. It is shown only once, and again only by making a new one.",
+                      "type": "string"
+                    },
+                    "webhook": {
+                      "$ref": "#/components/schemas/Webhook"
+                    }
+                  },
+                  "required": [
+                    "webhook",
+                    "secret"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A webhook: `GET /api/v1/webhooks`.",
+                  "properties": {
+                    "actions": {
+                      "description": "Only these kinds of changes: actions such as `task.completed`, or every action of a kind\nof thing, such as `task.*`. Empty for every change.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "active": {
+                      "description": "Whether changes are sent; changes made while a webhook is paused aren't sent later.",
+                      "type": "boolean"
+                    },
+                    "created": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "created_by": {
+                      "description": "ID of the user who set it up.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "id": {
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "last_delivery": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/WebhookDelivery"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The latest delivery, if there has been one."
+                    },
+                    "name": {
+                      "description": "What the webhook is for.",
+                      "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/WebhookScope"
+                    },
+                    "url": {
+                      "description": "Where the changes are sent, as a `POST` of a [`WebhookEvent`].",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "scope",
+                    "actions",
+                    "active",
+                    "created_by",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `PATCH /api/v1/webhooks/{id}`: the fields to change.",
+                "properties": {
+                  "actions": {
+                    "description": "Only these kinds of changes; empty for every change.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "active": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A webhook: `GET /api/v1/webhooks`.",
+                  "properties": {
+                    "actions": {
+                      "description": "Only these kinds of changes: actions such as `task.completed`, or every action of a kind\nof thing, such as `task.*`. Empty for every change.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "active": {
+                      "description": "Whether changes are sent; changes made while a webhook is paused aren't sent later.",
+                      "type": "boolean"
+                    },
+                    "created": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "created_by": {
+                      "description": "ID of the user who set it up.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "id": {
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "last_delivery": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/WebhookDelivery"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The latest delivery, if there has been one."
+                    },
+                    "name": {
+                      "description": "What the webhook is for.",
+                      "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/WebhookScope"
+                    },
+                    "url": {
+                      "description": "Where the changes are sent, as a `POST` of a [`WebhookEvent`].",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "scope",
+                    "actions",
+                    "active",
+                    "created_by",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/{id}/deliveries": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookDelivery"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/{id}/secret": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `POST /api/v1/webhooks/{id}/secret`: the webhook's new signing secret, which\nreplaces the old one at once.",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "secret"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/{id}/test": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "One change sent to a webhook, or a test: `GET /api/v1/webhooks/{id}/deliveries`, newest first.",
+                  "properties": {
+                    "action": {
+                      "description": "The `type` of the [`WebhookEvent`] sent, such as `task.created` or `webhook.test`.",
+                      "type": "string"
+                    },
+                    "attempts": {
+                      "description": "How many times it was tried.",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "created": {
+                      "description": "When the change was queued to be sent.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "error": {
+                      "description": "Why the last try failed.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "event_id": {
+                      "description": "The change sent, as the `id` of its history entry; `null` for a test.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "ID of the delivery, also its `webhook-id` header; the same on each try.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "last_attempt": {
+                      "description": "When it was last tried.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/DeliveryState"
+                    },
+                    "status_code": {
+                      "description": "The status the receiver answered the last try with; `null` when it didn't answer.",
+                      "format": "uint16",
+                      "maximum": 65535,
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "state",
+                    "attempts",
+                    "created"
                   ],
                   "type": "object"
                 }

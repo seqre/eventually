@@ -5,6 +5,7 @@
 
 mod accounts;
 mod categories;
+mod history;
 mod notifications;
 mod pacing;
 mod problem;
@@ -12,6 +13,7 @@ mod ranking;
 mod recurrence;
 mod tasks;
 mod update;
+mod webhooks;
 
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -24,6 +26,9 @@ pub use crate::accounts::{
 pub use crate::categories::{
     Category, DeleteCategoryQuery, ExistingTasks, Handover, Member, NewCategory, NewMember, Role,
     TaskDisposal, UpdateCategory,
+};
+pub use crate::history::{
+    FieldChange, HistoryEntry, HistoryFilter, HistoryPage, HistoryQuery, SearchQuery, SearchResults,
 };
 pub use crate::notifications::{
     Cadence, CategoryNotifications, Digest, DigestSlot, MAX_DEVICE_NAME_LENGTH, MarkRead,
@@ -48,6 +53,11 @@ pub use crate::tasks::{
     SubTasksQuery, Task, TaskListQuery, TaskState, TaskStateFilter, UpdateTask,
 };
 pub use crate::update::Update;
+pub use crate::webhooks::{
+    CreatedWebhook, DeliveryState, MAX_WEBHOOK_NAME_LENGTH, MAX_WEBHOOK_URL_LENGTH, NewWebhook,
+    UpdateWebhook, Webhook, WebhookChange, WebhookDelivery, WebhookEvent, WebhookScope,
+    WebhookSecret,
+};
 
 /// Response of `GET /api/v1/health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
