@@ -171,15 +171,27 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
         t_string!(i18n, category_page.add_to, name)
     });
     let edit_link = move || {
-        let category = category.get().filter(|c| !c.is_inbox)?;
-        Some(view! {
-            <a class="action" href=format!("/categories/{}/sharing", category.id)>
-                {t!(i18n, category_page.sharing)}
+        let category = category.get()?;
+        let history = view! {
+            <a class="action" href=format!("/categories/{}/history", category.id)>
+                {t!(i18n, history.link)}
             </a>
-            <a class="action" href=format!("/categories/{}/edit", category.id)>
-                {t!(i18n, category_page.edit)}
-            </a>
-        })
+        };
+        if category.is_inbox {
+            return Some(history.into_any());
+        }
+        Some(
+            view! {
+                {history}
+                <a class="action" href=format!("/categories/{}/sharing", category.id)>
+                    {t!(i18n, category_page.sharing)}
+                </a>
+                <a class="action" href=format!("/categories/{}/edit", category.id)>
+                    {t!(i18n, category_page.edit)}
+                </a>
+            }
+            .into_any(),
+        )
     };
     // under the list: the way to the tasks that haven't started, and back
     let more = move || match view_kind.get() {

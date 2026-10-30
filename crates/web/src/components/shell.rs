@@ -1,7 +1,8 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::NavigateOptions;
 use leptos_router::components::Outlet;
-use leptos_router::hooks::use_location;
+use leptos_router::hooks::{use_location, use_navigate, use_query_map};
 
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -20,6 +21,7 @@ pub(crate) fn Shell() -> impl IntoView {
     let app = AppState::new();
     provide_context(app);
     listen_for_digests(app);
+    search_on_slash();
 
     // a 401 sends the browser to the login page, so an error here is anything else
     let failed = RwSignal::new(false);
@@ -75,6 +77,38 @@ fn listen_for_digests(app: AppState) {
         workers.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
         on_message.forget();
     }
+}
+
+/// "/" anywhere but in a field goes to search (H3): the search page's field, the sidebar's, or
+/// the search page on a phone.
+fn search_on_slash() {
+    let navigate = use_navigate();
+    let on_key = window_event_listener(leptos::ev::keydown, move |event| {
+        if event.key() != "/" || event.ctrl_key() || event.meta_key() || event.alt_key() {
+            return;
+        }
+        let typing = document().active_element().is_some_and(|element| {
+            matches!(element.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")
+                || element.has_attribute("contenteditable")
+        });
+        if typing {
+            return;
+        }
+        event.prevent_default();
+        let field = ["search-page-input", "sidebar-search-input"]
+            .into_iter()
+            .filter_map(|id| document().get_element_by_id(id))
+            .filter_map(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+            // the sidebar is hidden on a phone
+            .find(|element| element.offset_parent().is_some());
+        match field {
+            Some(field) => {
+                let _ = field.focus();
+            }
+            None => navigate("/search", NavigateOptions::default()),
+        }
+    });
+    on_cleanup(move || on_key.remove());
 }
 
 /// Whether the page at `path` is the one `href` leads to, or one under it.
@@ -147,6 +181,7 @@ fn Sidebar() -> impl IntoView {
                 label=Signal::derive(move || t_string!(i18n, nav.quick_add).to_owned())
                 syntax=false
             />
+            <SidebarSearch />
             <section>
                 <h2 class="sidebar-heading">{t!(i18n, nav.lists)}</h2>
                 <a class="sidebar-item" href="/" aria-current=current("/", false)>
@@ -195,6 +230,9 @@ fn Sidebar() -> impl IntoView {
                         })
                     }}
                 </a>
+                <a class="sidebar-item" href="/history" aria-current=current("/history", false)>
+                    {t!(i18n, nav.history)}
+                </a>
             </section>
             <section>
                 <h2 class="sidebar-heading">{t!(i18n, nav.categories)}</h2>
@@ -221,6 +259,71 @@ fn Sidebar() -> impl IntoView {
     }
 }
 
+/// The search field at the top of the sidebar (H3): typing in it goes to the search page and
+/// keeps its words up to date there.
+#[component]
+fn SidebarSearch() -> impl IntoView {
+    let i18n = use_i18n();
+    let navigate = use_navigate();
+    let location = use_location();
+    let query = use_query_map();
+    let on_search = move || location.pathname.get() == "/search";
+    // on the search page it shows the words searched for, elsewhere what's typed
+    let typed = RwSignal::new(String::new());
+    let shown = move || {
+        if on_search() {
+            query.read().get("q").unwrap_or_default()
+        } else {
+            typed.get()
+        }
+    };
+    let go = move |words: &str, replace: bool| {
+        let words = js_sys::encode_uri_component(words);
+        navigate(
+            &format!("/search?q={words}"),
+            NavigateOptions {
+                replace,
+                ..NavigateOptions::default()
+            },
+        );
+    };
+    let on_input = {
+        let go = go.clone();
+        move |event| {
+            let words = event_target_value(&event);
+            if on_search() {
+                go(&words, true);
+            } else {
+                typed.set(words);
+            }
+        }
+    };
+    let on_submit = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        if !on_search() {
+            go(&typed.get_untracked(), false);
+            typed.set(String::new());
+        }
+    };
+    view! {
+        <form class="search-field" role="search" on:submit=on_submit>
+            <label class="search-box">
+                <Icon name=IconName::Search />
+                <span class="sr-only">{t!(i18n, search.label)}</span>
+                <input
+                    id="sidebar-search-input"
+                    type="search"
+                    autocomplete="off"
+                    placeholder=move || t_string!(i18n, nav.search_placeholder)
+                    prop:value=shown
+                    on:input=on_input
+                />
+                <kbd aria-hidden="true">"/"</kbd>
+            </label>
+        </form>
+    }
+}
+
 #[component]
 fn TopBar() -> impl IntoView {
     let i18n = use_i18n();
@@ -242,6 +345,14 @@ fn TopBar() -> impl IntoView {
         <header class="topbar">
             <a class="topbar-mark" href="/">"eventually"</a>
             <span class="topbar-actions">
+                <a
+                    class="topbar-button"
+                    href="/search"
+                    aria-label=move || t_string!(i18n, nav.search)
+                    aria-current=current("/search", false)
+                >
+                    <Icon name=IconName::Search />
+                </a>
                 <a
                     class=move || {
                         if unread.get() > 0 { "topbar-button has-unread" } else { "topbar-button" }

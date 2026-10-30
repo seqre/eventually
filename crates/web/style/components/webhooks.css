@@ -1,0 +1,40 @@
+/* Webhooks (A3): lists of them like the people lists, the kinds of change a webhook sends, its
+   secret shown once, and its deliveries. */
+@layer components {
+  .webhooks-section { max-width: 46rem; }
+  .webhook-url { overflow-wrap: anywhere; }
+  .webhook-paused {
+    margin-left: var(--gap-2); padding: 0 4px; border: 1px dashed var(--ink-2);
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
+  }
+  .webhook-kinds { display: grid; gap: var(--gap-3); margin-top: var(--gap-2); }
+  .webhook-kind-all { font-weight: 650; }
+  .webhook-kind-group {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); column-gap: var(--gap-4); padding-left: 26px;
+    & .form-choice { min-height: 36px; }
+    &:has(input:disabled) { color: var(--ink-2); }
+  }
+  .webhook-secret {
+    display: grid; gap: 6px; margin-top: var(--gap-4); max-width: 46rem; padding: var(--gap-3) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+    & b { font-weight: 650; }
+    & code { font-size: .92em; }
+    & .form-input { font-size: var(--text-s); }
+  }
+  .deliveries { list-style: none; margin: var(--gap-3) 0 0; padding: 0; }
+  .delivery {
+    display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; column-gap: var(--gap-3); align-items: baseline; padding: 8px 0; border-top: 1px solid var(--rule);
+    & .delivery-what { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+    & .delivery-when { font-size: var(--text-s); color: var(--ink-2); white-space: nowrap; }
+    & .delivery-detail { grid-column: 2 / -1; font-size: var(--text-s); color: var(--ink-2); overflow-wrap: anywhere; & b { color: var(--ink); font-weight: 650; } }
+  }
+  /* what became of it: a word, a failed one in ink and led by a solid square, so it isn't told by colour alone */
+  .delivery-state {
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; line-height: 18px; color: var(--ink-2);
+    &.is-retrying { color: var(--ink); }
+    &.is-failed { color: var(--ink); }
+    &.is-failed::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: var(--ink); vertical-align: 0; }
+  }
+  @media (max-width: 760px) {
+    .delivery { grid-template-columns: minmax(0, 1fr) auto; & .delivery-state { grid-column: 1 / -1; } & .delivery-detail { grid-column: 1 / -1; } }
+  }
+}

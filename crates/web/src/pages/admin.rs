@@ -1,5 +1,5 @@
-//! The admin pages (S2, P5): the accounts, the invitations and the ranking weights, each at its
-//! own address under `/admin`. Styles: `style/components/people.css`.
+//! The admin pages (S2, P5, A3): the accounts, the invitations, the ranking weights and the
+//! server's webhooks, each at its own address under `/admin`. Styles: `style/components/people.css`.
 
 use eventually_api::{
     Account, CreatedInvitation, CreatedPasswordReset, Invitation, LinkState, NewInvitation,
@@ -15,6 +15,7 @@ use crate::components::{ErrorLine, Icon, IconName, PageHead, ServerError};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::settings_pacing::{NumberBox, box_text, parse_from};
+use crate::pages::webhooks::ServerWebhooks;
 use crate::state::{AppState, date_locale, use_app};
 
 /// One of the admin pages.
@@ -23,16 +24,23 @@ enum AdminPage {
     Accounts,
     Invitations,
     Ranking,
+    Webhooks,
 }
 
 impl AdminPage {
-    const ALL: [Self; 3] = [Self::Accounts, Self::Invitations, Self::Ranking];
+    const ALL: [Self; 4] = [
+        Self::Accounts,
+        Self::Invitations,
+        Self::Ranking,
+        Self::Webhooks,
+    ];
 
     fn href(self) -> &'static str {
         match self {
             Self::Accounts => "/admin",
             Self::Invitations => "/admin/invitations",
             Self::Ranking => "/admin/ranking",
+            Self::Webhooks => "/admin/webhooks",
         }
     }
 }
@@ -55,6 +63,12 @@ pub(crate) fn RankingPage() -> impl IntoView {
     view! { <AdminOnly page=AdminPage::Ranking /> }
 }
 
+/// The server's webhooks, at `/admin/webhooks` (A3).
+#[component]
+pub(crate) fn ServerWebhooksPage() -> impl IntoView {
+    view! { <AdminOnly page=AdminPage::Webhooks /> }
+}
+
 /// An admin page, or a line saying it's for admins.
 #[component]
 fn AdminOnly(page: AdminPage) -> impl IntoView {
@@ -66,6 +80,14 @@ fn AdminOnly(page: AdminPage) -> impl IntoView {
                 AdminPage::Accounts => view! { <Accounts /> }.into_any(),
                 AdminPage::Invitations => view! { <Invitations /> }.into_any(),
                 AdminPage::Ranking => view! { <Ranking /> }.into_any(),
+                AdminPage::Webhooks => view! {
+                    <PageHead title=Signal::derive(move || t_string!(i18n, admin.webhooks).to_owned())>
+                        {t!(i18n, webhooks.admin_lede)}
+                    </PageHead>
+                    <Tabs current=AdminPage::Webhooks />
+                    <ServerWebhooks />
+                }
+                .into_any(),
             }
         } else {
             view! {
@@ -89,6 +111,7 @@ fn Tabs(current: AdminPage) -> impl IntoView {
                 AdminPage::Accounts => t!(i18n, admin.accounts).into_any(),
                 AdminPage::Invitations => t!(i18n, admin.invitations).into_any(),
                 AdminPage::Ranking => t!(i18n, admin.ranking).into_any(),
+                AdminPage::Webhooks => t!(i18n, admin.webhooks).into_any(),
             };
             view! {
                 <a

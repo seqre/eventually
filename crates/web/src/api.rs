@@ -5,13 +5,14 @@
 
 use eventually_api::{
     Account, Category, CategoryNotifications, CheckIn, CreatedInvitation, CreatedPasswordReset,
-    DeleteCategoryQuery, FreeTime, Handover, Invitation, InvitationCheck, Join, LoginRequest,
-    Margin, MarkRead, Member, NewCategory, NewCheckIn, NewInvitation, NewMember, NewPassword,
-    NewPushDevice, NewTask, NotificationChoices, NotificationFeed, NotificationSettings,
-    PacingSummary, PasswordResetCheck, Person, Place, Problem, PushDevice, PushKey, QuickAdd,
-    RankedListQuery, RankingWeights, ScheduleDates, SchedulePreview, Task, TaskStateFilter,
-    TestPush, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile, UpdatePushDevice,
-    UpdateTask, User,
+    CreatedWebhook, DeleteCategoryQuery, FreeTime, Handover, HistoryFilter, HistoryPage,
+    Invitation, InvitationCheck, Join, LoginRequest, Margin, MarkRead, Member, NewCategory,
+    NewCheckIn, NewInvitation, NewMember, NewPassword, NewPushDevice, NewTask, NewWebhook,
+    NotificationChoices, NotificationFeed, NotificationSettings, PacingSummary, PasswordResetCheck,
+    Person, Place, Problem, PushDevice, PushKey, QuickAdd, RankedListQuery, RankingWeights,
+    ScheduleDates, SchedulePreview, SearchQuery, SearchResults, Task, TaskStateFilter, TestPush,
+    UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile, UpdatePushDevice, UpdateTask,
+    UpdateWebhook, User, Webhook, WebhookDelivery, WebhookSecret,
 };
 use gloo_net::http::{Request, Response};
 use leptos::prelude::window;
@@ -479,6 +480,105 @@ pub(crate) async fn delete_push_device(id: i64) -> ApiResult<()> {
     let url = format!("/api/v1/me/push-devices/{id}");
     send(Request::delete(&url).build(), true).await?;
     Ok(())
+}
+
+/// Whose history is read (H2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum History {
+    /// A category's and the categories nested in it.
+    Category(i64),
+    /// A task's, while it was in categories the user can see.
+    Task(i64),
+    /// The user's own settings and account.
+    Mine,
+    /// Everything the user can read, narrowed down; for an admin, everything on the server.
+    All(HistoryFilter),
+}
+
+/// A page of a history, newest first: the changes older than `before`, or the latest.
+pub(crate) async fn history(history: &History, before: Option<i64>) -> ApiResult<HistoryPage> {
+    let (url, mut query) = match history {
+        History::Category(id) => (format!("/api/v1/categories/{id}/history"), Vec::new()),
+        History::Task(id) => (format!("/api/v1/tasks/{id}/history"), Vec::new()),
+        History::Mine => ("/api/v1/me/history".to_owned(), Vec::new()),
+        History::All(filter) => {
+            let mut query = Vec::new();
+            if let Some(category) = filter.category {
+                query.push(("category", category.to_string()));
+            }
+            if let Some(actor) = filter.actor {
+                query.push(("actor", actor.to_string()));
+            }
+            if let Some(action) = &filter.action {
+                query.push(("action", action.clone()));
+            }
+            ("/api/v1/history".to_owned(), query)
+        }
+    };
+    if let Some(before) = before {
+        query.push(("before", before.to_string()));
+    }
+    json(send(Request::get(&url).query(query).build(), true).await?).await
+}
+
+/// The tasks whose titles have the words searched for (H3).
+pub(crate) async fn search(search: &SearchQuery) -> ApiResult<SearchResults> {
+    let mut query = vec![("q", search.q.clone())];
+    if let Some(category) = search.category {
+        query.push(("category", category.to_string()));
+    }
+    if let Some(state) = search.state {
+        query.push(("state", query_value(&state)));
+    }
+    if let Some(offset) = search.offset {
+        query.push(("offset", offset.to_string()));
+    }
+    let request = Request::get("/api/v1/search").query(query).build();
+    json(send(request, true).await?).await
+}
+
+/// The webhooks the user manages: their own, their categories', and for an admin the server's
+/// (A3).
+pub(crate) async fn webhooks() -> ApiResult<Vec<Webhook>> {
+    get("/api/v1/webhooks").await
+}
+
+pub(crate) async fn webhook(id: i64) -> ApiResult<Webhook> {
+    get(&format!("/api/v1/webhooks/{id}")).await
+}
+
+/// Sets up a webhook; the answer has its secret, which isn't shown again.
+pub(crate) async fn create_webhook(webhook: &NewWebhook) -> ApiResult<CreatedWebhook> {
+    let response = send(Request::post("/api/v1/webhooks").json(webhook), true).await?;
+    json(response).await
+}
+
+pub(crate) async fn update_webhook(id: i64, update: &UpdateWebhook) -> ApiResult<Webhook> {
+    let url = format!("/api/v1/webhooks/{id}");
+    json(send(Request::patch(&url).json(update), true).await?).await
+}
+
+pub(crate) async fn delete_webhook(id: i64) -> ApiResult<()> {
+    let url = format!("/api/v1/webhooks/{id}");
+    send(Request::delete(&url).build(), true).await?;
+    Ok(())
+}
+
+/// Gives a webhook a new secret; the old one stops working.
+pub(crate) async fn new_webhook_secret(id: i64) -> ApiResult<WebhookSecret> {
+    let url = format!("/api/v1/webhooks/{id}/secret");
+    json(send(Request::post(&url).build(), true).await?).await
+}
+
+/// Sends a webhook a test, and answers with its delivery.
+pub(crate) async fn test_webhook(id: i64) -> ApiResult<WebhookDelivery> {
+    let url = format!("/api/v1/webhooks/{id}/test");
+    json(send(Request::post(&url).build(), true).await?).await
+}
+
+/// A webhook's latest deliveries, newest first.
+pub(crate) async fn webhook_deliveries(id: i64) -> ApiResult<Vec<WebhookDelivery>> {
+    get(&format!("/api/v1/webhooks/{id}/deliveries")).await
 }
 
 async fn get<T: DeserializeOwned>(url: &str) -> ApiResult<T> {

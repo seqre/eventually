@@ -15,8 +15,8 @@ use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use crate::api::{self, ApiError};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
 use crate::components::{
-    CategorySelect, DeadlineField, EffortField, ErrorLine, Icon, IconName, PacingSection, PageHead,
-    RepeatsField, ServerError,
+    CategorySelect, DeadlineField, EffortField, ErrorLine, History, HistoryPlace, Icon, IconName,
+    PacingSection, PageHead, RepeatsField, ServerError,
 };
 use crate::effort;
 use crate::format;
@@ -713,6 +713,23 @@ fn TaskEditor(task: Task) -> impl IntoView {
                     </p>
                 </div>
             </Show>
+        </section>
+        <TaskHistory id live />
+    }
+}
+
+/// What happened to the task, read again whenever it changes here (H2).
+#[component]
+fn TaskHistory(id: i64, live: RwSignal<Task>) -> impl IntoView {
+    let i18n = use_i18n();
+    let source = Signal::derive(move || {
+        live.track();
+        api::History::Task(id)
+    });
+    view! {
+        <section class="form-section task-history">
+            <h2 class="form-section-heading">{t!(i18n, history.task_heading)}</h2>
+            <History source place=HistoryPlace::Task />
         </section>
     }
 }

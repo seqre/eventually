@@ -16,6 +16,7 @@ use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
 use crate::pages::category_notifications::YourNotifications;
+use crate::pages::webhooks::CategoryWebhooks;
 use crate::state::{AppState, category_name, category_url, date_locale, use_app};
 use crate::words;
 
@@ -169,6 +170,7 @@ fn Sharing(category: Category, done: RwSignal<Option<Done>>) -> impl IntoView {
             </ul>
         })}
         {(page.owner && !category.is_inbox).then(|| view! { <AddMember category=category.clone() page /> })}
+        {(page.owner && !category.is_inbox).then(|| view! { <CategoryWebhooks category_id=id name=name.clone() /> })}
         // only once it's shared: a private category notifies nobody
         {move || {
             app.category(id)

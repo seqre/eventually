@@ -10,11 +10,13 @@ use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::settings_notifications::NotificationSettingsSections;
 use crate::pages::settings_pacing::PacingSettings;
 use crate::pages::settings_ranking::{FreeTimeSection, QuickWinsSection};
+use crate::pages::webhooks::WebhooksSection;
 use crate::push;
 use crate::state::use_app;
 
 /// The user's settings: the time zone their days follow (S8), their free time (F1, F2), Quick
-/// wins (P12), installing the app (A4), notifications, and logging out.
+/// wins (P12), installing the app (A4), notifications, webhooks (A3), and the user's history
+/// (H2) and logging out.
 #[component]
 pub(crate) fn SettingsPage() -> impl IntoView {
     let i18n = use_i18n();
@@ -107,6 +109,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
         <QuickWinsSection />
         <InstallSection />
         <NotificationSettingsSections />
+        <WebhooksSection />
         <AccountSection />
     }
 }
@@ -148,7 +151,9 @@ fn AccountSection() -> impl IntoView {
         <section class="form-section">
             <h2 class="form-section-heading">{t!(i18n, settings.account_heading)}</h2>
             <p class="form-actions">
+                <a class="action" href="/settings/history">{t!(i18n, history.mine_link)}</a>
                 // the sidebar's way to them isn't there on a phone
+                <a class="action settings-phone-only" href="/history">{t!(i18n, history.link)}</a>
                 <Show when=move || app.is_admin()>
                     <a class="action" href="/admin">{t!(i18n, settings.admin_link)}</a>
                 </Show>

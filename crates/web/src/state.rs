@@ -30,6 +30,8 @@ pub(crate) struct AppState {
     /// [`Self::notifications_changed`].
     pub(crate) unread: RwSignal<u32>,
     notifications_version: RwSignal<u64>,
+    /// A webhook's secret just made, with the webhook's ID, shown once on its page (A3).
+    pub(crate) webhook_secret: RwSignal<Option<(i64, String)>>,
 }
 
 impl AppState {
@@ -58,6 +60,7 @@ impl AppState {
             current_category: RwSignal::new(None),
             unread: RwSignal::new(0),
             notifications_version: RwSignal::new(0),
+            webhook_secret: RwSignal::new(None),
         }
     }
 

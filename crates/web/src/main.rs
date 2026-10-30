@@ -40,10 +40,11 @@ use leptos_router::path;
 use crate::components::Shell;
 use crate::i18n::I18nContextProvider;
 use crate::pages::{
-    AccountsPage, AddPage, CategoriesPage, CategoryPage, EditCategoryPage, InboxPage,
-    InvitationsPage, JoinPage, LoginPage, NewTaskPage, NextUpPage, NotFoundPage, NotificationsPage,
-    QuickWinsPage, RankingPage, ResetPasswordPage, SettingsPage, SharingPage, TaskPage,
-    UpForGrabsPage, WheneverPage,
+    AccountsPage, AddPage, CategoriesPage, CategoryHistoryPage, CategoryPage, EditCategoryPage,
+    HistoryPage, InboxPage, InvitationsPage, JoinPage, LoginPage, MyHistoryPage, NewTaskPage,
+    NewWebhookPage, NextUpPage, NotFoundPage, NotificationsPage, QuickWinsPage, RankingPage,
+    ResetPasswordPage, SearchPage, ServerWebhooksPage, SettingsPage, SharingPage, TaskPage,
+    UpForGrabsPage, WebhookPage, WheneverPage,
 };
 
 fn main() {
@@ -72,14 +73,21 @@ fn App() -> impl IntoView {
                         <Route path=path!("/categories/:id") view=CategoryPage />
                         <Route path=path!("/categories/:id/edit") view=EditCategoryPage />
                         <Route path=path!("/categories/:id/sharing") view=SharingPage />
+                        <Route path=path!("/categories/:id/history") view=CategoryHistoryPage />
                         <Route path=path!("/add") view=AddPage />
                         <Route path=path!("/tasks/new") view=NewTaskPage />
                         <Route path=path!("/tasks/:id") view=TaskPage />
                         <Route path=path!("/settings") view=SettingsPage />
+                        <Route path=path!("/settings/history") view=MyHistoryPage />
+                        <Route path=path!("/history") view=HistoryPage />
+                        <Route path=path!("/search") view=SearchPage />
                         <Route path=path!("/notifications") view=NotificationsPage />
                         <Route path=path!("/admin") view=AccountsPage />
                         <Route path=path!("/admin/invitations") view=InvitationsPage />
                         <Route path=path!("/admin/ranking") view=RankingPage />
+                        <Route path=path!("/admin/webhooks") view=ServerWebhooksPage />
+                        <Route path=path!("/webhooks/new") view=NewWebhookPage />
+                        <Route path=path!("/webhooks/:id") view=WebhookPage />
                     </ParentRoute>
                 </Routes>
             </Router>

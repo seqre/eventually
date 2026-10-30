@@ -23,6 +23,8 @@ pub(crate) enum IconName {
     Skip,
     /// A bell: notifications.
     Bell,
+    /// A magnifying glass: search.
+    Search,
 }
 
 /// An inline SVG icon, hidden from screen readers: the text next to it names the action.
@@ -30,6 +32,11 @@ pub(crate) enum IconName {
 pub(crate) fn Icon(name: IconName) -> impl IntoView {
     let paths = match name {
         IconName::Plus => view! { <path d="M12 5v14M5 12h14" /> }.into_any(),
+        IconName::Search => view! {
+            <circle cx="10.5" cy="10.5" r="6" />
+            <path d="m15 15 5 5" />
+        }
+        .into_any(),
         IconName::Chevron => view! { <path d="M6.5 9.5 12 15l5.5-5.5" /> }.into_any(),
         IconName::SortUp => view! { <path d="M12 19V5M6 11l6-6 6 6" /> }.into_any(),
         IconName::Check => view! { <path d="M5 12.5 10 17l9-10" /> }.into_any(),
