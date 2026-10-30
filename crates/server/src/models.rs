@@ -8,6 +8,9 @@ use jiff::civil::Date;
 /// The longest IANA time zone name is 32 characters; this leaves room.
 pub(crate) const MAX_TIME_ZONE_LENGTH: u32 = 64;
 
+/// Room for a recurring task's schedule, such as `weeks/2/tue,thu`.
+pub(crate) const MAX_SCHEDULE_LENGTH: u32 = 64;
+
 /// Room for the name of a soft deadline's window, such as `three_days`.
 pub(crate) const MAX_WINDOW_LENGTH: u32 = 16;
 
@@ -48,6 +51,9 @@ pub(crate) struct Profile {
     /// Whether the safety margin applies to soft deadlines too (M6).
     #[model(default = false)]
     pub(crate) margin_soft_deadlines: bool,
+    /// Whether the safety margin applies to recurring tasks too (M6).
+    #[model(default = false)]
+    pub(crate) margin_recurring: bool,
     /// The percentage of the free time from which the hours needed count as tight (F5).
     #[model(default = 80)]
     pub(crate) pacing_tight_percent: i64,
@@ -57,6 +63,9 @@ pub(crate) struct Profile {
     /// How many days without anything logged make a big task stalled (F5).
     #[model(default = 7)]
     pub(crate) stalled_days: i64,
+    /// The least estimate, in minutes, that gets a recurring task pacing nudges (F6).
+    #[model(default = 240)]
+    pub(crate) recurring_pacing_minutes: i64,
 }
 
 /// A row of a user's safety margin table (M2). A user without any has no margin (M3).
@@ -220,7 +229,23 @@ pub(crate) struct Task {
     pub(crate) assignee: Option<ForeignKey<DatabaseUser>>,
     pub(crate) created: Timestamp,
     pub(crate) completed: Option<Timestamp>,
+    /// When the task was rejected, or skipped if `skipped` is set.
     pub(crate) rejected: Option<Timestamp>,
+    /// Whether the rejection was skipping an occurrence of a recurring task, or of one of its
+    /// sub-tasks (T12): a skipped task counts as rejected, but the next occurrence still comes.
+    #[model(default = false)]
+    pub(crate) skipped: bool,
+    /// The schedule the task recurs on, by `eventually_core::recurrence::Schedule::code`; `None`
+    /// for a one-off task (T12).
+    pub(crate) recurrence: Option<LimitedString<MAX_SCHEDULE_LENGTH>>,
+    /// The day this occurrence of a recurring task is for (T13, T14); set with `recurrence`.
+    pub(crate) occurrence: Option<Date>,
+    /// Whether the next occurrence stays with the assignee in a shared category (T15).
+    #[model(default = false)]
+    pub(crate) keep_assignee: bool,
+    /// The occurrence this one was copied from when it was closed (T13).
+    #[model(foreign_key(on_delete = "set_none"))]
+    pub(crate) previous: Option<ForeignKey<Task>>,
 }
 
 /// A "worked on it" check-in (T5). The task's time spent is the sum of its check-ins.

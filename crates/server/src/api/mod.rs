@@ -112,6 +112,7 @@ impl App for ApiApp {
             Route::with_api_handler("/v1/categories/{id}/owner", api_post(members::hand_over_to)),
             Route::with_api_handler("/v1/tasks", api_post(tasks::create)),
             Route::with_api_handler("/v1/tasks/parse", api_post(tasks::parse)),
+            Route::with_api_handler("/v1/schedules/preview", api_post(tasks::preview_schedule)),
             Route::with_api_handler(
                 "/v1/tasks/{id}",
                 api_get(tasks::get)
@@ -120,6 +121,7 @@ impl App for ApiApp {
             ),
             Route::with_api_handler("/v1/tasks/{id}/complete", api_post(tasks::complete)),
             Route::with_api_handler("/v1/tasks/{id}/reject", api_post(tasks::reject)),
+            Route::with_api_handler("/v1/tasks/{id}/skip", api_post(tasks::skip)),
             Route::with_api_handler("/v1/tasks/{id}/claim", api_post(tasks::claim)),
             Route::with_api_handler("/v1/tasks/{id}/place", api_post(tasks::place)),
             Route::with_api_handler("/v1/tasks/{id}/sub-tasks", api_get(tasks::sub_tasks)),

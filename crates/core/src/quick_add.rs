@@ -9,6 +9,12 @@
 //!   `next 3 days` are soft deadlines
 //! - `due <day>` is a hard deadline
 //! - `from <day>`, `from next week` or `from next month` is the start date
+//! - `every ...` is a schedule the task recurs on (T12): `every day`, `every 3 days`, `every mon`,
+//!   `every mon, thu`, `every weekday`, `every 2 weeks on tue`, `every month on the 15th`,
+//!   `every 15th`, `every first mon`, `every last fri of the month`, `every year on 14 feb`;
+//!   `every week`, `every month` and `every year` alone recur on today's weekday or date
+//! - `5 days after the last time` or `every 2 weeks after last time` recurs relative to when
+//!   the task was last closed
 //!
 //! A `<day>` is `today`, `tomorrow`, a weekday (`fri` or `friday`, the next one after today) or a
 //! date such as `2026-11-03`. Words are matched regardless of case, and each part can be given
@@ -23,6 +29,7 @@ use winnow::token::{literal, take_till, take_while};
 
 use crate::deadline::{Deadline, SoftWindow};
 use crate::effort::MAX_MINUTES;
+use crate::recurrence::{MAX_EVERY, Nth, Schedule, Unit, Weekdays};
 
 /// What a line of quick-add text says about the task.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +46,8 @@ pub struct QuickAdd {
     pub deadline: Option<Deadline>,
     /// The start date.
     pub start: Option<Date>,
+    /// The schedule the task recurs on.
+    pub recurrence: Option<Schedule>,
 }
 
 /// A part of a quick-add line that can be given only once.
@@ -54,6 +63,8 @@ pub enum Part {
     Deadline,
     /// `from <day>`
     Start,
+    /// `every ...`
+    Recurrence,
 }
 
 impl std::fmt::Display for Part {
@@ -64,6 +75,7 @@ impl std::fmt::Display for Part {
             Self::Effort => "effort",
             Self::Deadline => "deadline",
             Self::Start => "start date",
+            Self::Recurrence => "schedule",
         })
     }
 }
@@ -99,6 +111,7 @@ pub fn parse(text: &str, today: Date) -> Result<QuickAdd, QuickAddError> {
     let mut effort = None;
     let mut deadline = None;
     let mut start = None;
+    let mut recurrence = None;
 
     loop {
         let _: PResult<&str> = multispace0.parse_next(&mut input);
@@ -113,6 +126,7 @@ pub fn parse(text: &str, today: Date) -> Result<QuickAdd, QuickAddError> {
             Item::Effort(raw) => set_once(&mut effort, Part::Effort, effort_minutes(raw)?)?,
             Item::Deadline(value) => set_once(&mut deadline, Part::Deadline, value)?,
             Item::Start(date) => set_once(&mut start, Part::Start, date)?,
+            Item::Recurrence(schedule) => set_once(&mut recurrence, Part::Recurrence, schedule)?,
         }
     }
 
@@ -126,6 +140,7 @@ pub fn parse(text: &str, today: Date) -> Result<QuickAdd, QuickAddError> {
         effort,
         deadline,
         start,
+        recurrence,
     })
 }
 
@@ -184,6 +199,7 @@ enum Item<'i> {
     Effort(&'i str),
     Deadline(Deadline),
     Start(Date),
+    Recurrence(Schedule),
 }
 
 fn item<'i>(today: Date) -> impl Parser<&'i str, Item<'i>, ContextError> {
@@ -192,9 +208,13 @@ fn item<'i>(today: Date) -> impl Parser<&'i str, Item<'i>, ContextError> {
         start,
     };
     alt((
-        preceded((keyword("due"), multispace1), day(today))
-            .map(Deadline::Hard)
-            .map(Item::Deadline),
+        // winnow's `alt` takes up to 9 parsers
+        alt((
+            recurrence(today).map(Item::Recurrence),
+            preceded((keyword("due"), multispace1), day(today))
+                .map(Deadline::Hard)
+                .map(Item::Deadline),
+        )),
         preceded(
             (keyword("from"), multispace1),
             alt((day(today), window(today).map(|(_, start)| start))),
@@ -290,6 +310,301 @@ fn window<'i>(today: Date) -> impl Parser<&'i str, (SoftWindow, Date), ContextEr
     ))
 }
 
+/// A schedule: `every ...`, or `<n> <unit>s after the last time`.
+fn recurrence<'i>(today: Date) -> impl Parser<&'i str, Schedule, ContextError> {
+    alt((
+        preceded((keyword("every"), multispace1), every(today)),
+        relative,
+    ))
+}
+
+/// What follows `every`.
+fn every<'i>(today: Date) -> impl Parser<&'i str, Schedule, ContextError> {
+    move |input: &mut &'i str| {
+        alt((
+            relative,
+            keyword("day").value(Schedule::Days { every: 1 }),
+            alt((keyword("weekday"), keyword("workday"))).value(Schedule::Weeks {
+                every: 1,
+                on: Weekdays::WORKDAYS,
+            }),
+            keyword("weekend").value(Schedule::Weeks {
+                every: 1,
+                on: Weekdays::WEEKEND,
+            }),
+            weekdays.map(|on| Schedule::Weeks { every: 1, on }),
+            terminated(day_of_month, of_the_month).map(|day| Schedule::MonthDay { every: 1, day }),
+            terminated(nth_weekday, of_the_month).map(|(nth, weekday)| Schedule::MonthWeekday {
+                every: 1,
+                nth,
+                weekday,
+            }),
+            periodic(today),
+        ))
+        .parse_next(input)
+    }
+}
+
+/// `[<n>] days`, `[<n>] weeks [on <weekdays>]`, `[<n>] months [on the <day>]` or `[<n>] years
+/// [on <date>]`, which without a day recur on today's weekday or date.
+fn periodic<'i>(today: Date) -> impl Parser<&'i str, Schedule, ContextError> {
+    move |input: &mut &'i str| {
+        let every = winnow::combinator::opt(terminated(count, multispace1))
+            .parse_next(input)?
+            .unwrap_or(1);
+        let unit = alt((
+            plural("day").value(Period::Days),
+            plural("week").value(Period::Weeks),
+            plural("month").value(Period::Months),
+            plural("year").value(Period::Years),
+        ))
+        .parse_next(input)?;
+        let on = |input: &mut &'i str| -> PResult<()> {
+            (multispace1, keyword("on"), multispace1)
+                .void()
+                .parse_next(input)
+        };
+        let schedule = match unit {
+            Period::Days => Schedule::Days { every },
+            Period::Weeks => Schedule::Weeks {
+                every,
+                on: winnow::combinator::opt(preceded(on, weekdays))
+                    .parse_next(input)?
+                    .unwrap_or(Weekdays::of([today.weekday()])),
+            },
+            Period::Months => winnow::combinator::opt(preceded(
+                (on, winnow::combinator::opt((keyword("the"), multispace1))),
+                alt((
+                    day_of_month.map(MonthDay::Day),
+                    nth_weekday.map(|(nth, weekday)| MonthDay::Weekday(nth, weekday)),
+                )),
+            ))
+            .parse_next(input)?
+            .map_or(
+                Schedule::MonthDay {
+                    every,
+                    day: today.day(),
+                },
+                |day| match day {
+                    MonthDay::Day(day) => Schedule::MonthDay { every, day },
+                    MonthDay::Weekday(nth, weekday) => Schedule::MonthWeekday {
+                        every,
+                        nth,
+                        weekday,
+                    },
+                },
+            ),
+            Period::Years => {
+                let (month, day) = winnow::combinator::opt(preceded(on, date_of_year))
+                    .parse_next(input)?
+                    .unwrap_or((today.month(), today.day()));
+                Schedule::Years { every, month, day }
+            }
+        };
+        Ok(schedule)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Period {
+    Days,
+    Weeks,
+    Months,
+    Years,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum MonthDay {
+    Day(i8),
+    Weekday(Nth, Weekday),
+}
+
+/// `<n> days after the last time`, or `a day after ...`, with `the` and `time` optional, and
+/// weeks or months instead of days.
+fn relative(input: &mut &str) -> PResult<Schedule> {
+    let count = winnow::combinator::opt(alt((
+        terminated(count, multispace1),
+        terminated(alt((keyword("a"), keyword("an"))), multispace1).value(1),
+    )))
+    .parse_next(input)?
+    .unwrap_or(1);
+    let unit = alt((
+        plural("day").value(Unit::Days),
+        plural("week").value(Unit::Weeks),
+        plural("month").value(Unit::Months),
+    ))
+    .parse_next(input)?;
+    (
+        multispace1,
+        keyword("after"),
+        multispace1,
+        winnow::combinator::opt((keyword("the"), multispace1)),
+        keyword("last"),
+        winnow::combinator::opt((multispace1, keyword("time"))),
+    )
+        .void()
+        .parse_next(input)?;
+    Ok(Schedule::After { count, unit })
+}
+
+/// A word and its plural, such as `week` or `weeks`.
+fn plural<'i>(word: &'static str) -> impl Parser<&'i str, (), ContextError> {
+    move |input: &mut &'i str| {
+        terminated(
+            (
+                literal(Caseless(word)),
+                winnow::combinator::opt(Caseless("s")),
+            ),
+            word_end,
+        )
+        .void()
+        .parse_next(input)
+    }
+}
+
+/// How many units apart, from 1 to [`MAX_EVERY`].
+fn count(input: &mut &str) -> PResult<u32> {
+    terminated(take_while(1..=3, |c: char| c.is_ascii_digit()), word_end)
+        .try_map(str::parse::<u32>)
+        .verify(|count| (1..=MAX_EVERY).contains(count))
+        .parse_next(input)
+}
+
+/// `of the month` or `of month`, or nothing.
+fn of_the_month(input: &mut &str) -> PResult<()> {
+    winnow::combinator::opt((
+        multispace1,
+        keyword("of"),
+        multispace1,
+        winnow::combinator::opt((keyword("the"), multispace1)),
+        keyword("month"),
+    ))
+    .void()
+    .parse_next(input)
+}
+
+/// A day of the month such as `15th` or `1st`.
+fn day_of_month(input: &mut &str) -> PResult<i8> {
+    terminated(
+        (
+            take_while(1..=2, |c: char| c.is_ascii_digit()),
+            alt((
+                Caseless("st"),
+                Caseless("nd"),
+                Caseless("rd"),
+                Caseless("th"),
+            )),
+        ),
+        word_end,
+    )
+    .try_map(|(digits, _): (&str, &str)| digits.parse::<i8>())
+    .verify(|day| (1..=31).contains(day))
+    .parse_next(input)
+}
+
+/// `first mon` to `fourth mon`, or `last mon`.
+fn nth_weekday(input: &mut &str) -> PResult<(Nth, Weekday)> {
+    let nth = alt((
+        alt((keyword("first"), keyword("1st"))).value(Nth::First),
+        alt((keyword("second"), keyword("2nd"))).value(Nth::Second),
+        alt((keyword("third"), keyword("3rd"))).value(Nth::Third),
+        alt((keyword("fourth"), keyword("4th"))).value(Nth::Fourth),
+        keyword("last").value(Nth::Last),
+    ));
+    (terminated(nth, multispace1), weekday).parse_next(input)
+}
+
+/// A day of the year: `14 feb`, `14th february` or `feb 14`.
+fn date_of_year(input: &mut &str) -> PResult<(i8, i8)> {
+    let day = |input: &mut &str| -> PResult<i8> {
+        alt((
+            day_of_month,
+            terminated(take_while(1..=2, |c: char| c.is_ascii_digit()), word_end)
+                .try_map(str::parse::<i8>),
+        ))
+        .parse_next(input)
+    };
+    alt((
+        (terminated(day, multispace1), month).map(|(day, month)| (month, day)),
+        (terminated(month, multispace1), day),
+    ))
+    .verify(|&(month, day)| Date::new(2024, month, day).is_ok())
+    .parse_next(input)
+}
+
+fn month(input: &mut &str) -> PResult<i8> {
+    let names = [
+        ("january", "jan"),
+        ("february", "feb"),
+        ("march", "mar"),
+        ("april", "apr"),
+        ("may", "may"),
+        ("june", "jun"),
+        ("july", "jul"),
+        ("august", "aug"),
+        ("september", "sep"),
+        ("october", "oct"),
+        ("november", "nov"),
+        ("december", "dec"),
+    ];
+    for (number, (long, short)) in (1..).zip(names) {
+        if alt((keyword(long), keyword(short)))
+            .parse_next(input)
+            .is_ok()
+        {
+            return Ok(number);
+        }
+    }
+    Err(winnow::error::ParserError::from_input(input))
+}
+
+/// One weekday or several, as in `mon`, `mon, thu`, `mon and thu` or `mon, wed and fri`.
+fn weekdays(input: &mut &str) -> PResult<Weekdays> {
+    let mut days = vec![listed_weekday.parse_next(input)?];
+    loop {
+        let next = winnow::combinator::opt(preceded(
+            alt((
+                (
+                    ',',
+                    multispace0,
+                    winnow::combinator::opt((keyword("and"), multispace1)),
+                )
+                    .void(),
+                (multispace1, keyword("and"), multispace1).void(),
+            )),
+            listed_weekday,
+        ))
+        .parse_next(input)?;
+        match next {
+            Some(day) => days.push(day),
+            None => return Ok(Weekdays::of(days)),
+        }
+    }
+}
+
+/// A weekday in a list, which can be followed by a comma.
+fn listed_weekday(input: &mut &str) -> PResult<Weekday> {
+    let end = |input: &mut &str| -> PResult<()> {
+        peek(alt((multispace1.void(), eof.void(), ','.void()))).parse_next(input)
+    };
+    let name = |long: &'static str, short: &'static str| {
+        alt((
+            terminated(literal(Caseless(long)), end),
+            terminated(literal(Caseless(short)), end),
+        ))
+    };
+    alt((
+        name("monday", "mon").value(Weekday::Monday),
+        name("tuesday", "tue").value(Weekday::Tuesday),
+        name("wednesday", "wed").value(Weekday::Wednesday),
+        name("thursday", "thu").value(Weekday::Thursday),
+        name("friday", "fri").value(Weekday::Friday),
+        name("saturday", "sat").value(Weekday::Saturday),
+        name("sunday", "sun").value(Weekday::Sunday),
+    ))
+    .parse_next(input)
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date;
@@ -318,6 +633,7 @@ mod tests {
                 effort: Some(120),
                 deadline: None,
                 start: None,
+                recurrence: None,
             }
         );
     }
@@ -459,6 +775,225 @@ mod tests {
             parse("x #a #b", TODAY),
             Err(QuickAddError::Repeated(Part::Category))
         );
+    }
+
+    fn schedule(text: &str) -> Schedule {
+        let parsed = quick_add(&format!("task {text} #house"));
+        assert_eq!(parsed.title, "task", "{text}");
+        parsed
+            .recurrence
+            .unwrap_or_else(|| panic!("{text}: no schedule"))
+    }
+
+    fn on(days: &[Weekday]) -> Weekdays {
+        Weekdays::of(days.iter().copied())
+    }
+
+    #[test]
+    #[expect(clippy::too_many_lines, reason = "a case a line reads best")]
+    fn fixed_schedules() {
+        use Weekday::{Monday, Thursday, Tuesday, Wednesday};
+
+        let parsed = quick_add("vacuum every mon #house ~30min");
+        assert_eq!(parsed.title, "vacuum");
+        assert_eq!(parsed.effort, Some(30));
+        assert_eq!(parsed.category, Some(vec!["house".to_owned()]));
+        assert_eq!(
+            parsed.recurrence,
+            Some(Schedule::Weeks {
+                every: 1,
+                on: on(&[Monday])
+            })
+        );
+
+        for (text, expected) in [
+            ("every day", Schedule::Days { every: 1 }),
+            ("every 3 days", Schedule::Days { every: 3 }),
+            (
+                "every Monday",
+                Schedule::Weeks {
+                    every: 1,
+                    on: on(&[Monday]),
+                },
+            ),
+            (
+                "every mon, thu",
+                Schedule::Weeks {
+                    every: 1,
+                    on: on(&[Monday, Thursday]),
+                },
+            ),
+            (
+                "every mon,thu",
+                Schedule::Weeks {
+                    every: 1,
+                    on: on(&[Monday, Thursday]),
+                },
+            ),
+            (
+                "every mon and thu",
+                Schedule::Weeks {
+                    every: 1,
+                    on: on(&[Monday, Thursday]),
+                },
+            ),
+            (
+                "every weekday",
+                Schedule::Weeks {
+                    every: 1,
+                    on: Weekdays::WORKDAYS,
+                },
+            ),
+            (
+                "every weekend",
+                Schedule::Weeks {
+                    every: 1,
+                    on: Weekdays::WEEKEND,
+                },
+            ),
+            // today is a Wednesday, the 28th
+            (
+                "every week",
+                Schedule::Weeks {
+                    every: 1,
+                    on: on(&[Wednesday]),
+                },
+            ),
+            (
+                "every 2 weeks",
+                Schedule::Weeks {
+                    every: 2,
+                    on: on(&[Wednesday]),
+                },
+            ),
+            (
+                "every 2 weeks on tue, thu",
+                Schedule::Weeks {
+                    every: 2,
+                    on: on(&[Tuesday, Thursday]),
+                },
+            ),
+            ("every month", Schedule::MonthDay { every: 1, day: 28 }),
+            (
+                "every month on the 15th",
+                Schedule::MonthDay { every: 1, day: 15 },
+            ),
+            ("every 15th", Schedule::MonthDay { every: 1, day: 15 }),
+            (
+                "every 31st of the month",
+                Schedule::MonthDay { every: 1, day: 31 },
+            ),
+            (
+                "every first mon",
+                Schedule::MonthWeekday {
+                    every: 1,
+                    nth: Nth::First,
+                    weekday: Monday,
+                },
+            ),
+            (
+                "every last thursday of the month",
+                Schedule::MonthWeekday {
+                    every: 1,
+                    nth: Nth::Last,
+                    weekday: Thursday,
+                },
+            ),
+            (
+                "every 3 months on the second tue",
+                Schedule::MonthWeekday {
+                    every: 3,
+                    nth: Nth::Second,
+                    weekday: Tuesday,
+                },
+            ),
+            (
+                "every year",
+                Schedule::Years {
+                    every: 1,
+                    month: 10,
+                    day: 28,
+                },
+            ),
+            (
+                "every year on 14 feb",
+                Schedule::Years {
+                    every: 1,
+                    month: 2,
+                    day: 14,
+                },
+            ),
+            (
+                "every year on February 29",
+                Schedule::Years {
+                    every: 1,
+                    month: 2,
+                    day: 29,
+                },
+            ),
+        ] {
+            assert_eq!(schedule(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn relative_schedules() {
+        let parsed = quick_add("water plants every 5 days after last time");
+        assert_eq!(parsed.title, "water plants");
+        let five_days = Schedule::After {
+            count: 5,
+            unit: Unit::Days,
+        };
+        assert_eq!(parsed.recurrence, Some(five_days));
+        assert_eq!(
+            quick_add("water the plants 5 days after the last time").recurrence,
+            Some(five_days)
+        );
+        assert_eq!(
+            schedule("every 2 weeks after the last time"),
+            Schedule::After {
+                count: 2,
+                unit: Unit::Weeks
+            }
+        );
+        assert_eq!(
+            schedule("a month after last time"),
+            Schedule::After {
+                count: 1,
+                unit: Unit::Months
+            }
+        );
+    }
+
+    #[test]
+    fn schedules_with_deadlines() {
+        let parsed = quick_add("standup every weekday due tomorrow");
+        assert_eq!(parsed.title, "standup");
+        assert_eq!(parsed.deadline, Some(Deadline::Hard(date(2026, 10, 29))));
+        // `on` after a weekly schedule is its weekday, not a deadline
+        let parsed = quick_add("bins every week on thu");
+        assert_eq!(parsed.deadline, None);
+        assert_eq!(parsed.title, "bins");
+        assert_eq!(
+            parse("x every mon every tue", TODAY),
+            Err(QuickAddError::Repeated(Part::Recurrence))
+        );
+    }
+
+    #[test]
+    fn words_that_only_look_like_schedules_stay_in_the_title() {
+        for text in [
+            "read every chapter",
+            "every",
+            "everyday carry",
+            "call every 0 days",
+            "plan every month's budget",
+            "days after christmas",
+        ] {
+            let parsed = quick_add(text);
+            assert_eq!(parsed.title, text);
+            assert_eq!(parsed.recurrence, None, "{text}");
+        }
     }
 
     #[test]

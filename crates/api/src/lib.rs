@@ -8,6 +8,7 @@ mod categories;
 mod pacing;
 mod problem;
 mod ranking;
+mod recurrence;
 mod tasks;
 mod update;
 
@@ -30,6 +31,10 @@ pub use crate::pacing::{
 pub use crate::problem::Problem;
 pub use crate::ranking::{
     FreeTime, FreeTimeOverride, RankedListQuery, RankingWeights, Urgency, Week, Why,
+};
+pub use crate::recurrence::{
+    NewRecurrence, Nth, Recurrence, RecurrenceUnit, Schedule, ScheduleDates, SchedulePreview,
+    Weekday,
 };
 pub use crate::tasks::{
     CheckIn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow, SubTaskListQuery,

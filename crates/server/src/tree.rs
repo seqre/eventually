@@ -15,6 +15,7 @@ use crate::access::foreign_key_id;
 use crate::api::tasks::{deadline, deadline_view, effort};
 use crate::models::{Category, CheckIn, Task};
 use crate::queries::CheckIns;
+use crate::recurrence;
 
 /// The tasks of one category, with what is needed to tell their effort, time spent, section
 /// and rank.
@@ -29,6 +30,8 @@ pub(crate) struct Tree {
     /// The tasks whose check-ins are known, with their sub-tasks; `None` when they are known for
     /// all of them.
     timed: Option<HashSet<i64>>,
+    /// The occurrence that followed each closed occurrence of a recurring task (T13).
+    next_occurrences: HashMap<i64, i64>,
 }
 
 impl Tree {
@@ -49,11 +52,16 @@ impl Tree {
         for siblings in children.values_mut() {
             siblings.sort_unstable();
         }
+        let next_occurrences = tasks
+            .iter()
+            .filter_map(|(&id, task)| Some((foreign_key_id(task.previous.as_ref()?), id)))
+            .collect();
         Self {
             tasks,
             children,
             check_ins,
             timed: None,
+            next_occurrences,
         }
     }
 
@@ -125,6 +133,22 @@ impl Tree {
     /// Whether the task is still open (K1).
     pub(crate) fn is_open(&self, id: i64) -> bool {
         is_open(self.task(id))
+    }
+
+    /// Whether the task recurs, or is a sub-task of one that does (T12): what the safety
+    /// margin's and pacing's limits for recurring tasks apply to (M6, F6).
+    pub(crate) fn is_recurring(&self, id: i64) -> bool {
+        let mut task = Some(self.task(id));
+        while let Some(current) = task {
+            if current.recurrence.is_some() {
+                return true;
+            }
+            task = current
+                .parent
+                .as_ref()
+                .and_then(|parent| self.tasks.get(&foreign_key_id(parent)));
+        }
+        false
     }
 
     /// The task's effort, rolled up from its sub-tasks if it has any (T6).
@@ -240,6 +264,7 @@ impl Tree {
         let task = self.task(id);
         let state = match (task.completed, task.rejected) {
             (Some(_), _) => api::TaskState::Completed,
+            (None, Some(_)) if task.skipped => api::TaskState::Skipped,
             (None, Some(_)) => api::TaskState::Rejected,
             (None, None) => api::TaskState::Open,
         };
@@ -280,6 +305,14 @@ impl Tree {
             rank,
             why: None,
             pacing: None,
+            recurrence: recurrence::schedule(task).map(|schedule| api::Recurrence {
+                schedule: recurrence::view(schedule),
+                keep_assignee: task.keep_assignee,
+                occurrence: task.occurrence.expect("recurring tasks have an occurrence"),
+                next: None,
+                previous_id: task.previous.as_ref().map(foreign_key_id),
+                next_id: self.next_occurrences.get(&id).copied(),
+            }),
             created: task.created,
             closed: task.completed.or(task.rejected),
         }

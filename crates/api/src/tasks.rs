@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::{Pacing, Update, Why};
+use crate::{NewRecurrence, Pacing, Recurrence, Update, Why};
 
 /// A task.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -76,12 +76,16 @@ pub struct Task {
     /// Why the task is where it is in the list it came in (P6); `null` outside lists.
     pub why: Option<Why>,
     /// How the task is paced for the reader (F4, F5): for an open task with a deadline of its
-    /// own and an estimate; `null` otherwise, and in the history of changes.
+    /// own and an estimate; `null` otherwise, and in the history of changes. A recurring task,
+    /// or a sub-task of one, is paced only when its estimate is at or above the reader's limit
+    /// for recurring tasks (F6).
     pub pacing: Option<Pacing>,
+    /// How the task recurs (T12); `null` for a task that doesn't.
+    pub recurrence: Option<Recurrence>,
     /// When the task was created.
     #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date-time")))]
     pub created: Timestamp,
-    /// When the task was completed or rejected; `null` while it is open.
+    /// When the task was completed, rejected or skipped; `null` while it is open.
     #[cfg_attr(
         feature = "schemars",
         schemars(with = "Option<String>", extend("format" = "date-time"))
@@ -135,8 +139,12 @@ pub enum TaskState {
     Open,
     /// Done.
     Completed,
-    /// Won't be done. Unlike a deleted task, a rejected one keeps its history.
+    /// Won't be done. Unlike a deleted task, a rejected one keeps its history. Rejecting a
+    /// recurring task ends the routine.
     Rejected,
+    /// An occurrence of a recurring task that was skipped, with its sub-tasks: the next one
+    /// comes as if it had been done (T12).
+    Skipped,
 }
 
 /// The sections of a category's list (C4). A list returns them in this order.
@@ -210,6 +218,9 @@ pub struct NewTask {
     /// task in a private category is always its owner's (P9).
     #[serde(default)]
     pub assignee_id: Option<i64>,
+    /// How the task recurs (T12); a one-off task when left out.
+    #[serde(default)]
+    pub recurrence: Option<NewRecurrence>,
 }
 
 /// Request of `PATCH /api/v1/tasks/{id}`: edits or moves a task (T16). Fields left out stay as
@@ -254,6 +265,11 @@ pub struct UpdateTask {
     #[serde(default, skip_serializing_if = "Update::is_keep")]
     #[cfg_attr(feature = "schemars", schemars(with = "Option<i64>"))]
     pub assignee_id: Update<i64>,
+    /// How the task recurs, or `null` to stop repeating it, which makes it a one-off task
+    /// (T12). A task already recurring keeps the day of its occurrence.
+    #[serde(default, skip_serializing_if = "Update::is_keep")]
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<NewRecurrence>"))]
+    pub recurrence: Update<NewRecurrence>,
 }
 
 /// Query of `GET /api/v1/categories/{id}/tasks`.
@@ -283,6 +299,7 @@ pub struct SubTaskListQuery {
 }
 
 /// Query of `POST /api/v1/tasks/{id}/complete` and `/reject`, and of `DELETE /api/v1/tasks/{id}`.
+/// Skipping an occurrence of a recurring task always skips its open sub-tasks with it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct SubTasksQuery {
@@ -302,7 +319,7 @@ pub enum TaskStateFilter {
     Open,
     /// Open tasks whose start date is still to come.
     Upcoming,
-    /// Completed and rejected tasks.
+    /// Completed, rejected and skipped tasks.
     Closed,
     /// All tasks.
     All,
@@ -337,7 +354,8 @@ pub struct NewCheckIn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct QuickAdd {
-    /// The text, such as `read chapter 3 #course-x ~2h next week` or `mow @ben #house`.
+    /// The text, such as `read chapter 3 #course-x ~2h next week`, `mow @ben #house` or
+    /// `vacuum every mon #house ~30min`.
     pub text: String,
     /// The category to use when the text has no `#category`; the Inbox when left out.
     #[serde(default)]

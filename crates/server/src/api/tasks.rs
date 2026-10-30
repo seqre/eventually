@@ -1,6 +1,7 @@
 //! Tasks: creating, editing, moving, closing and deleting them, with their effort, deadlines and
 //! start dates (T1–T5, T8, T9, T16, K1, K4, K6), their sub-tasks (T6, T7, K2, K3), their place in
-//! the category's order (C4, O1, O2, O4), who they are assigned to (S6, P11), and quick-add (A5).
+//! the category's order (C4, O1, O2, O4), who they are assigned to (S6, P11), how they recur
+//! (T12–T15), and quick-add (A5).
 
 use std::collections::HashSet;
 
@@ -26,6 +27,7 @@ use crate::assignment;
 use crate::events::{self, Change};
 use crate::models::{Category, Task};
 use crate::ranking;
+use crate::recurrence;
 use crate::tree::{self, Tree};
 use crate::viewer::Viewer;
 
@@ -160,7 +162,8 @@ pub(super) async fn get(
 }
 
 /// Creates a task, in the Inbox unless a category is given (C2), or as a sub-task of an open task
-/// in its category (T7). In a shared category it is unassigned unless a member is given (S6).
+/// in its category (T7). In a shared category it is unassigned unless a member is given (S6). A
+/// recurring task is the first occurrence of its routine (T12).
 pub(super) async fn create(
     auth: Auth,
     db: Database,
@@ -176,6 +179,8 @@ pub(super) async fn create(
     let now = clock.now();
 
     let mut transaction = db.begin().await?;
+    let (_, profile) = accounts::get(&mut transaction, user_id).await?;
+    let today = accounts::today(&profile, clock.as_ref());
     let (category, parent) = match (request.parent_id, request.category_id) {
         (Some(parent_id), category_id) => {
             let (parent, category) = access::task(&mut transaction, user_id, parent_id).await?;
@@ -210,9 +215,17 @@ pub(super) async fn create(
         created: now,
         completed: None,
         rejected: None,
+        skipped: false,
+        recurrence: None,
+        occurrence: None,
+        keep_assignee: false,
+        previous: None,
     };
     set_deadline(&mut task, request.deadline.as_ref())?;
     set_effort(&mut task, effort);
+    if let Some(repeat) = &request.recurrence {
+        recurrence::set(&mut task, Some(repeat), today)?;
+    }
     check_dates(&task)?;
     task.insert(&mut transaction).await?;
     let view = load_view(&mut transaction, &task).await?;
@@ -261,6 +274,8 @@ pub(super) async fn update(
     let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
     let tree = Tree::around(&mut transaction, &task).await?;
     let before = tree.view(task_id);
+    let (_, profile) = accounts::get(&mut transaction, user_id).await?;
+    let today = accounts::today(&profile, clock.as_ref());
 
     if let Some(new_title) = &request.title {
         task.title = title(new_title)?;
@@ -293,6 +308,14 @@ pub(super) async fn update(
             .map_err(|error| ApiError::invalid(error.to_string()))?;
     }
     set_effort(&mut task, effort);
+    match &request.recurrence {
+        api::Update::Keep => {}
+        _ if !tree::is_open(&task) => {
+            return Err(ApiError::conflict("the task is closed, so it can't recur").into());
+        }
+        api::Update::Set(repeat) => recurrence::set(&mut task, Some(repeat), today)?,
+        api::Update::Clear => recurrence::set(&mut task, None, today)?,
+    }
     check_dates(&task)?;
 
     let category = relocate(&mut transaction, user_id, &tree, &mut task, &request).await?;
@@ -412,7 +435,7 @@ async fn relocate<DB: DatabaseBackend>(
 }
 
 /// Completes an open task (K1). A task with open sub-tasks can be completed only together with
-/// them (K2, K3).
+/// them (K2, K3). Completing a recurring task makes its next occurrence (T13, T14).
 pub(super) async fn complete(
     auth: Auth,
     db: Database,
@@ -433,7 +456,8 @@ pub(super) async fn complete(
 }
 
 /// Rejects an open task: it won't be done, but it keeps its history (K1). A task with open
-/// sub-tasks can be rejected only together with them (K3).
+/// sub-tasks can be rejected only together with them (K3). Rejecting a recurring task ends its
+/// routine: no next occurrence comes (T12).
 pub(super) async fn reject(
     auth: Auth,
     db: Database,
@@ -448,6 +472,28 @@ pub(super) async fn reject(
         clock.as_ref(),
         task_id,
         closing,
+        query,
+    )
+    .await
+}
+
+/// Skips the open occurrence of a recurring task with its open sub-tasks, even one that hasn't
+/// appeared yet: it isn't done, and the next occurrence comes as if it had been (T12, T14).
+pub(super) async fn skip(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Path(task_id): Path<i64>,
+) -> cot::Result<Json<api::Task>> {
+    let query = api::SubTasksQuery {
+        with_sub_tasks: true,
+    };
+    close(
+        &db,
+        user_id(&auth)?,
+        clock.as_ref(),
+        task_id,
+        Closing::Skip,
         query,
     )
     .await
@@ -562,6 +608,39 @@ pub(super) async fn parse(
         start_date: parsed.start,
         effort: parsed.effort.map(hours_from_minutes),
         assignee_id,
+        recurrence: parsed.recurrence.map(|schedule| api::NewRecurrence {
+            schedule: recurrence::view(schedule),
+            keep_assignee: false,
+        }),
+    }))
+}
+
+/// Works out when a schedule's occurrences would land, for the user, before it is saved (T12,
+/// T14).
+pub(super) async fn preview_schedule(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Json(request): Json<api::SchedulePreview>,
+) -> cot::Result<Json<api::ScheduleDates>> {
+    let user_id = user_id(&auth)?;
+    let (_, profile) = accounts::get(&db, user_id).await?;
+    let today = accounts::today(&profile, clock.as_ref());
+    let schedule = recurrence::from_view(&request.schedule)?;
+    let occurrence = request
+        .occurrence
+        .or(request.start_date)
+        .unwrap_or_else(|| schedule.first_occurrence(today, request.due));
+    let mut upcoming = Vec::new();
+    let mut last = occurrence;
+    for _ in 0..3 {
+        last = schedule.next(last, last);
+        upcoming.push(last);
+    }
+    Ok(Json(api::ScheduleDates {
+        occurrence,
+        next: schedule.next(occurrence, today),
+        upcoming,
     }))
 }
 
@@ -659,14 +738,15 @@ fn ancestry<'a>(categories: &'a [Category], category: &'a Category) -> Vec<&'a s
     names
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Closing {
     Complete,
     Reject,
+    Skip,
 }
 
 /// Closes an open task, and its open sub-tasks the same way when asked to (K2, K3), the deepest
-/// first.
+/// first. A recurring task that is completed or skipped makes its next occurrence (T13, T14).
 async fn close(
     db: &Database,
     user_id: i64,
@@ -677,10 +757,17 @@ async fn close(
 ) -> cot::Result<Json<api::Task>> {
     let now = clock.now();
     let mut transaction = db.begin().await?;
-    let (task, _) = access::task(&mut transaction, user_id, task_id).await?;
+    let (task, category) = access::task(&mut transaction, user_id, task_id).await?;
     let before = Tree::around(&mut transaction, &task).await?;
     if !before.is_open(task_id) {
         return Err(ApiError::conflict("the task is already closed").into());
+    }
+    let recurs = task.recurrence.is_some();
+    if closing == Closing::Skip && !recurs {
+        return Err(ApiError::conflict(
+            "only an occurrence of a recurring task can be skipped; reject a one-off task instead",
+        )
+        .into());
     }
     let mut closed: Vec<i64> = before
         .subtree(task_id)
@@ -695,7 +782,7 @@ async fn close(
                 "the task has {open_below}, and it can be completed only once they are closed: \
                  close them first, or complete them with it with `with_sub_tasks=true`"
             ),
-            Closing::Reject => {
+            Closing::Reject | Closing::Skip => {
                 format!("the task has {open_below}: reject them with it with `with_sub_tasks=true`")
             }
         })
@@ -709,24 +796,43 @@ async fn close(
         match closing {
             Closing::Complete => task.completed = Some(now),
             Closing::Reject => task.rejected = Some(now),
+            Closing::Skip => {
+                task.rejected = Some(now);
+                task.skipped = true;
+            }
         }
         task.update(&mut transaction).await?;
     }
     let action = match closing {
         Closing::Complete => "task.completed",
         Closing::Reject => "task.rejected",
+        Closing::Skip => "task.skipped",
     };
-    let after = Tree::around(&mut transaction, &task).await?;
+    let closed_tree = Tree::around(&mut transaction, &task).await?;
     for &id in &closed {
         events::record(
             &mut transaction,
             Some(user_id),
             now,
-            Change::updated(action, "task", id, &before.view(id), &after.view(id)),
+            Change::updated(action, "task", id, &before.view(id), &closed_tree.view(id)),
         )
         .await?;
     }
     let viewer = Viewer::load(&mut transaction, user_id, clock).await?;
+    if recurs && closing != Closing::Reject {
+        let sharing = Sharing::around(&mut transaction, &category).await?;
+        recurrence::next_occurrence(
+            &mut transaction,
+            user_id,
+            now,
+            viewer.today(),
+            &closed_tree,
+            task_id,
+            &sharing,
+        )
+        .await?;
+    }
+    let after = Tree::around(&mut transaction, &task).await?;
     transaction.commit().await?;
 
     Ok(Json(viewer.view(&after, task_id)))
@@ -988,11 +1094,11 @@ pub(crate) fn deadline(task: &Task) -> Option<Deadline> {
     })
 }
 
-/// Sets or removes the task's deadline. A soft deadline is stored as its last day and its window.
+/// Sets or removes the deadline a request asks for.
 fn set_deadline(task: &mut Task, deadline: Option<&api::Deadline>) -> Result<(), ApiError> {
-    let (due, window) = match deadline {
-        None => (None, None),
-        Some(api::Deadline::Hard { date }) => (Some(*date), None),
+    let deadline = match deadline {
+        None => None,
+        Some(api::Deadline::Hard { date }) => Some(Deadline::Hard(*date)),
         Some(api::Deadline::Soft { window, start }) => {
             let window = soft_window(*window);
             if !window.can_start_on(*start) {
@@ -1000,13 +1106,25 @@ fn set_deadline(task: &mut Task, deadline: Option<&api::Deadline>) -> Result<(),
                     "a week starts on a Monday, and a month on its first day",
                 ));
             }
-            (Some(window.end(*start)), Some(window))
+            Some(Deadline::Soft {
+                window,
+                start: *start,
+            })
         }
     };
-    task.deadline = due;
-    task.deadline_window =
-        window.map(|window| LimitedString::new(window.name()).expect("window names are short"));
+    set_deadline_to(task, deadline);
     Ok(())
+}
+
+/// Sets or removes the task's deadline. A soft deadline is stored as its last day and its window.
+pub(crate) fn set_deadline_to(task: &mut Task, deadline: Option<Deadline>) {
+    task.deadline = deadline.map(Deadline::due);
+    task.deadline_window = deadline.and_then(|deadline| match deadline {
+        Deadline::Hard(_) => None,
+        Deadline::Soft { window, .. } => {
+            Some(LimitedString::new(window.name()).expect("window names are short"))
+        }
+    });
 }
 
 /// Checks that the task can start before it is due.

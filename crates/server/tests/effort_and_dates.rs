@@ -64,6 +64,7 @@ async fn scenario() {
             "start_date": null,
             "effort": 10.0,
             "assignee_id": null,
+            "recurrence": null,
         })
     );
     let task = bob

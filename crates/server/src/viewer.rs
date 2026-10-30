@@ -22,8 +22,9 @@ use crate::access::foreign_key_id;
 use crate::accounts;
 use crate::api::categories;
 use crate::api::tasks::deadline;
-use crate::models::{MarginCategory, MarginRange};
+use crate::models::{MarginCategory, MarginRange, Profile};
 use crate::ranking::{free_time, weights};
+use crate::recurrence;
 use crate::tree::Tree;
 
 /// A user's safety margin settings (M2, M5, M6).
@@ -33,15 +34,18 @@ pub(crate) struct MarginSettings {
     pub(crate) margin: Margin,
     /// Whether it applies to soft deadlines too.
     pub(crate) soft_deadlines: bool,
+    /// Whether it applies to recurring tasks too.
+    pub(crate) recurring: bool,
     /// The categories it is turned off or back on for, with whether it applies there.
     pub(crate) categories: Vec<(i64, bool)>,
 }
 
-/// Loads a user's safety margin settings; `soft_deadlines` is their profile's switch.
+/// Loads a user's safety margin settings, with the switches for soft deadlines and recurring
+/// tasks from their profile.
 pub(crate) async fn margin_settings<DB: DatabaseBackend>(
     mut db: DB,
     user_id: i64,
-    soft_deadlines: bool,
+    profile: &Profile,
 ) -> cot::Result<MarginSettings> {
     let user = ForeignKey::<DatabaseUser>::PrimaryKey(Auto::fixed(user_id));
     let ranges = query!(MarginRange, $user == user)
@@ -63,7 +67,8 @@ pub(crate) async fn margin_settings<DB: DatabaseBackend>(
     switches.sort_unstable();
     Ok(MarginSettings {
         margin: Margin::new(ranges).map_err(cot::Error::internal)?,
-        soft_deadlines,
+        soft_deadlines: profile.margin_soft_deadlines,
+        recurring: profile.margin_recurring,
         categories: switches,
     })
 }
@@ -82,6 +87,7 @@ pub(crate) struct Viewer {
     weights: Weights,
     margin: Margin,
     margin_soft_deadlines: bool,
+    margin_recurring: bool,
     /// Whether the margin applies in each of the reader's categories (M4, M5).
     margin_in: HashMap<i64, bool>,
     limits: Limits,
@@ -95,7 +101,7 @@ impl Viewer {
         clock: &dyn Clock,
     ) -> cot::Result<Self> {
         let (_, profile) = accounts::get(&mut db, user_id).await?;
-        let settings = margin_settings(&mut db, user_id, profile.margin_soft_deadlines).await?;
+        let settings = margin_settings(&mut db, user_id, &profile).await?;
         let (sharing, categories) = categories::visible(&mut db, user_id).await?;
         let shared = categories
             .iter()
@@ -129,6 +135,7 @@ impl Viewer {
             weights: weights(&mut db).await?,
             margin: settings.margin,
             margin_soft_deadlines: settings.soft_deadlines,
+            margin_recurring: settings.recurring,
             margin_in,
             limits: accounts::pacing_limits(&profile),
         })
@@ -158,10 +165,12 @@ impl Viewer {
         category_id: i64,
         deadline: Deadline,
         remaining: Option<i64>,
+        recurring: bool,
     ) -> Date {
         let due = deadline.due();
         let applies = !self.margin.is_empty()
             && (self.margin_soft_deadlines || matches!(deadline, Deadline::Hard(_)))
+            && (self.margin_recurring || !recurring)
             && self.margin_in.get(&category_id).copied().unwrap_or(true);
         match (applies, remaining, &self.free_time) {
             (true, Some(remaining), Some(free_time)) => self
@@ -184,7 +193,12 @@ impl Viewer {
         };
         let remaining = tree.effort(id).remaining();
         let task = DeadlineTask {
-            due: self.effective_due(foreign_key_id(&task.category), deadline, remaining),
+            due: self.effective_due(
+                foreign_key_id(&task.category),
+                deadline,
+                remaining,
+                tree.is_recurring(id),
+            ),
             hard: matches!(deadline, Deadline::Hard(_)),
             start: task.start_date,
             remaining,
@@ -216,13 +230,27 @@ impl Viewer {
             return Some(deadline.due());
         }
         let category_id = foreign_key_id(&task.category);
-        Some(self.effective_due(category_id, deadline, tree.effort(id).remaining()))
+        Some(self.effective_due(
+            category_id,
+            deadline,
+            tree.effort(id).remaining(),
+            tree.is_recurring(id),
+        ))
     }
 
     /// How the task `id` of the tree is paced for the reader (F4, F5): for an open task with a
-    /// deadline of its own and an estimate.
+    /// deadline of its own and an estimate. A recurring task is paced only when its estimate is
+    /// at or above the reader's limit for recurring tasks (F6).
     pub(crate) fn pacing(&self, tree: &Tree, id: i64) -> Option<api::Pacing> {
         if !tree.is_open(id) {
+            return None;
+        }
+        if tree.is_recurring(id)
+            && tree
+                .effort(id)
+                .estimate()
+                .is_none_or(|estimate| estimate < self.limits.recurring_effort)
+        {
             return None;
         }
         let due = self.effective_due_of(tree, id)?;
@@ -244,11 +272,18 @@ impl Viewer {
     }
 
     /// The API representation of the task `id` of the tree, as the reader sees it: with its
-    /// effective deadline and pacing (M8, F4).
+    /// effective deadline, pacing (M8, F4), and the day its next occurrence would land on if it
+    /// recurs and were closed today (T14).
     pub(crate) fn view(&self, tree: &Tree, id: i64) -> api::Task {
         let mut view = tree.view(id);
         view.effective_due = self.effective_due_of(tree, id);
         view.pacing = self.pacing(tree, id);
+        if let Some(recurrence) = &mut view.recurrence
+            && tree.is_open(id)
+        {
+            let schedule = recurrence::schedule(tree.task(id)).expect("the task recurs");
+            recurrence.next = Some(schedule.next(recurrence.occurrence, self.today));
+        }
         view
     }
 }

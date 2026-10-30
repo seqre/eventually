@@ -99,6 +99,7 @@ mod tests {
             rank: None,
             why: Some(why),
             pacing: None,
+            recurrence: None,
             created: Timestamp::UNIX_EPOCH,
             closed: None,
         }

@@ -109,7 +109,7 @@ pub(super) async fn update_me(
     Ok(Json(after))
 }
 
-/// Sets the user's limits for pacing nudges (F5).
+/// Sets the user's limits for pacing nudges (F5, F6).
 fn set_pacing_limits(profile: &mut Profile, limits: api::PacingLimits) -> Result<(), ApiError> {
     if !(1..=100).contains(&limits.tight_percent) {
         return Err(ApiError::invalid(
@@ -123,6 +123,8 @@ fn set_pacing_limits(profile: &mut Profile, limits: api::PacingLimits) -> Result
     profile.stalled_minutes = minutes_from_hours(limits.stalled_effort)
         .ok_or_else(|| ApiError::invalid("the stalled effort is given in hours, from 0"))?;
     profile.stalled_days = i64::from(limits.stalled_days);
+    profile.recurring_pacing_minutes = minutes_from_hours(limits.recurring_effort)
+        .ok_or_else(|| ApiError::invalid("the recurring effort is given in hours, from 0"))?;
     Ok(())
 }
 

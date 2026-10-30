@@ -15,6 +15,8 @@ pub struct Limits {
     pub stalled_effort: i64,
     /// How many days without anything logged a big task has to go to count as stalled.
     pub stalled_days: i64,
+    /// The least estimate, in minutes, a recurring task needs to get pacing nudges (F6).
+    pub recurring_effort: i64,
 }
 
 impl Default for Limits {
@@ -23,6 +25,7 @@ impl Default for Limits {
             tight_percent: 80,
             stalled_effort: 8 * 60,
             stalled_days: 7,
+            recurring_effort: 4 * 60,
         }
     }
 }

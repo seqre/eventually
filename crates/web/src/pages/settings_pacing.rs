@@ -85,6 +85,7 @@ fn SafetyMarginSection() -> impl IntoView {
     let rows = RwSignal::new(Vec::<RangeRow>::new());
     let next_key = StoredValue::new(0_u64);
     let soft = RwSignal::new(false);
+    let recurring = StoredValue::new(false);
     // the categories it is switched for, which are edited on their own pages and sent back as
     // they are
     let categories = StoredValue::new(Vec::new());
@@ -109,6 +110,7 @@ fn SafetyMarginSection() -> impl IntoView {
                 .collect(),
         );
         soft.set(margin.soft_deadlines);
+        recurring.set_value(margin.recurring);
         categories.set_value(margin.categories);
     };
     Effect::new(move || {
@@ -145,6 +147,7 @@ fn SafetyMarginSection() -> impl IntoView {
         let margin = Margin {
             ranges,
             soft_deadlines: soft.get_untracked(),
+            recurring: recurring.get_value(),
             categories: categories.get_value(),
         };
         spawn_local(async move {
@@ -359,8 +362,8 @@ pub(crate) fn PacingSettings() -> impl IntoView {
     }
 }
 
-/// The user's limits for pacing nudges, as typed.
-fn limits(tight: &str, effort: &str, days: &str) -> Option<PacingLimits> {
+/// The user's limits for pacing nudges, as typed, with the one for recurring tasks as it is.
+fn limits(tight: &str, effort: &str, days: &str, recurring_effort: f64) -> Option<PacingLimits> {
     let tight = parse_percent(tight).filter(|&tight| tight >= 1)?;
     let stalled_effort = parse_from(effort)?;
     let stalled_days: u32 = days.trim().parse().ok().filter(|&days| days >= 1)?;
@@ -368,6 +371,7 @@ fn limits(tight: &str, effort: &str, days: &str) -> Option<PacingLimits> {
         tight_percent: tight,
         stalled_effort,
         stalled_days,
+        recurring_effort,
     })
 }
 
@@ -389,7 +393,15 @@ fn PacingNudgesSection() -> impl IntoView {
         RwSignal::new(current.map_or_else(String::new, |limits| limits.stalled_days.to_string()));
     let error = RwSignal::new(None::<ApiError>);
     let saved = RwSignal::new(false);
-    let typed = move || limits(&tight.get(), &effort_text.get(), &days.get());
+    let recurring_effort = current.map_or(4.0, |limits| limits.recurring_effort);
+    let typed = move || {
+        limits(
+            &tight.get(),
+            &effort_text.get(),
+            &days.get(),
+            recurring_effort,
+        )
+    };
 
     let save = move |event: SubmitEvent| {
         event.prevent_default();
@@ -514,14 +526,15 @@ mod tests {
     #[test]
     fn limits_are_read() {
         assert_eq!(
-            limits("80", "8", "7"),
+            limits("80", "8", "7", 4.0),
             Some(PacingLimits {
                 tight_percent: 80,
                 stalled_effort: 8.0,
-                stalled_days: 7
+                stalled_days: 7,
+                recurring_effort: 4.0,
             })
         );
-        assert_eq!(limits("0", "8", "7"), None);
-        assert_eq!(limits("80", "8", "0"), None);
+        assert_eq!(limits("0", "8", "7", 4.0), None);
+        assert_eq!(limits("80", "8", "0", 4.0), None);
     }
 }

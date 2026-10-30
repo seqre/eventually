@@ -134,6 +134,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
                 .assignee
                 .get_untracked()
                 .filter(|_| fields.shared(app)),
+            recurrence: None,
         };
         let navigate = navigate.clone();
         spawn_local(async move {
@@ -352,6 +353,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
                 } else {
                     Update::Keep
                 },
+                recurrence: Update::Keep,
             };
             let back = back.clone();
             spawn_local(async move {

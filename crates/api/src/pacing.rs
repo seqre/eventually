@@ -16,6 +16,10 @@ pub struct Margin {
     /// Whether the margin applies to soft deadlines too; off unless turned on (M6).
     #[serde(default)]
     pub soft_deadlines: bool,
+    /// Whether the margin applies to recurring tasks and their sub-tasks too; off unless turned
+    /// on (M6).
+    #[serde(default)]
+    pub recurring: bool,
     /// The categories the margin is turned off or back on for. Every other category takes its
     /// parent's, and a top-level category without one has it on (M4, M5).
     #[serde(default)]
@@ -57,6 +61,14 @@ pub struct PacingLimits {
     /// How many days without anything logged make a big task stalled: 7 unless the user
     /// changed it, at least 1.
     pub stalled_days: u32,
+    /// The least estimate, in hours, a recurring task needs to get pacing nudges (F6): 4 unless
+    /// the user changed it, and when left out. Smaller ones get only reminders that they are due.
+    #[serde(default = "default_recurring_effort")]
+    pub recurring_effort: f64,
+}
+
+fn default_recurring_effort() -> f64 {
+    4.0
 }
 
 /// How a task with a deadline is paced (F4), counting with the reader's effective deadline and

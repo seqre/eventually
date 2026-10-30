@@ -14,6 +14,7 @@ mod models;
 mod project;
 pub mod queries;
 mod ranking;
+mod recurrence;
 mod tree;
 mod viewer;
 mod web;

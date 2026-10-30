@@ -27,6 +27,24 @@ impl Deadline {
             Self::Soft { window, start } => window.end(start),
         }
     }
+
+    /// The deadline moved `days` later, as the next occurrence of a recurring task gets it
+    /// (T13): a hard date by that many days, and a soft window to the one containing its last
+    /// day moved by that many days.
+    #[must_use]
+    pub fn shifted(self, days: i64) -> Self {
+        match self {
+            Self::Hard(date) => Self::Hard(date.saturating_add(days.days())),
+            Self::Soft { window, start } => {
+                let due = window.end(start).saturating_add(days.days());
+                let start = match window {
+                    SoftWindow::Day | SoftWindow::ThreeDays => window.start(due),
+                    SoftWindow::Week | SoftWindow::Month => window.containing(due),
+                };
+                Self::Soft { window, start }
+            }
+        }
+    }
 }
 
 /// How long a soft deadline's window is. Weeks and months are calendar ones: a week runs from
@@ -153,6 +171,36 @@ mod tests {
             start: date(2026, 11, 2),
         };
         assert_eq!(soft.due(), date(2026, 11, 8));
+    }
+
+    #[test]
+    fn shifted_deadlines_keep_their_offset() {
+        assert_eq!(
+            Deadline::Hard(date(2026, 11, 5)).shifted(30),
+            Deadline::Hard(date(2026, 12, 5))
+        );
+        let week = Deadline::Soft {
+            window: SoftWindow::Week,
+            start: date(2026, 11, 2),
+        };
+        assert_eq!(
+            week.shifted(7),
+            Deadline::Soft {
+                window: SoftWindow::Week,
+                start: date(2026, 11, 9),
+            }
+        );
+        // a month ending on the 31st moved by 30 days is still the next month
+        let october = Deadline::Soft {
+            window: SoftWindow::Month,
+            start: date(2026, 10, 1),
+        };
+        assert_eq!(october.shifted(30).due(), date(2026, 11, 30));
+        let three = Deadline::Soft {
+            window: SoftWindow::ThreeDays,
+            start: date(2026, 11, 3),
+        };
+        assert_eq!(three.shifted(5).due(), date(2026, 11, 10));
     }
 
     #[test]

@@ -379,6 +379,68 @@ expression: spec
         ],
         "type": "object"
       },
+      "NewRecurrence": {
+        "description": "How a task is to recur, in `POST /api/v1/tasks` and `PATCH /api/v1/tasks/{id}` (T12, T15).\nA task that starts recurring without a start date is for the first scheduled day from today,\nor, if it is due before that, the last scheduled day by its deadline; when that day is still\nto come, it becomes the start date.",
+        "properties": {
+          "keep_assignee": {
+            "default": false,
+            "description": "Whether the next occurrence stays with the same member in a shared category (T15).",
+            "type": "boolean"
+          },
+          "schedule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Schedule"
+              }
+            ],
+            "description": "The schedule."
+          }
+        },
+        "required": [
+          "schedule"
+        ],
+        "type": "object"
+      },
+      "Nth": {
+        "description": "Which of a month's weekdays a monthly schedule lands on.",
+        "oneOf": [
+          {
+            "description": "The first.",
+            "enum": [
+              "first"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The second.",
+            "enum": [
+              "second"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The third.",
+            "enum": [
+              "third"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The fourth.",
+            "enum": [
+              "fourth"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The last, which is the fourth or the fifth.",
+            "enum": [
+              "last"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "Pacing": {
         "description": "How a task with a deadline is paced (F4), counting with the reader's effective deadline and\nfree time.",
         "properties": {
@@ -481,6 +543,12 @@ expression: spec
       "PacingLimits": {
         "description": "The user's limits for pacing nudges (F5), part of their profile.",
         "properties": {
+          "recurring_effort": {
+            "default": 4.0,
+            "description": "The least estimate, in hours, a recurring task needs to get pacing nudges (F6): 4 unless\nthe user changed it, and when left out. Smaller ones get only reminders that they are due.",
+            "format": "double",
+            "type": "number"
+          },
           "stalled_days": {
             "description": "How many days without anything logged make a big task stalled: 7 unless the user\nchanged it, at least 1.",
             "format": "uint32",
@@ -681,6 +749,78 @@ expression: spec
         ],
         "type": "object"
       },
+      "Recurrence": {
+        "description": "How a task recurs, as part of the task (T12–T15). Each occurrence is a task of its own, and\nonly one is open at a time: completing or skipping it makes the next one, as a fresh copy\nwith its sub-tasks and its deadline the same number of days after its occurrence's day\n(T13). Rejecting or deleting it ends the routine.",
+        "properties": {
+          "keep_assignee": {
+            "description": "Whether the next occurrence stays with the same member in a shared category; without\nit, the next occurrence is unassigned, up for grabs (T15).",
+            "type": "boolean"
+          },
+          "next": {
+            "description": "The day the next occurrence would land on if this one were closed today, for the reader\n(T14); `null` once it is closed, and in the history of changes.",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "next_id": {
+            "description": "The occurrence that followed this one, in the same category; `null` while it is open,\nand after it was rejected, which ended the routine.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "occurrence": {
+            "description": "The day this occurrence is for. The task's start date is this day too, unless it was\nchanged, so the task appears in lists on it (T8).",
+            "format": "date",
+            "type": "string"
+          },
+          "previous_id": {
+            "description": "The occurrence before this one; `null` for the first, or when that one was deleted.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "schedule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Schedule"
+              }
+            ],
+            "description": "The schedule."
+          }
+        },
+        "required": [
+          "schedule",
+          "keep_assignee",
+          "occurrence"
+        ],
+        "type": "object"
+      },
+      "RecurrenceUnit": {
+        "description": "What a relative schedule counts in.",
+        "oneOf": [
+          {
+            "description": "Days.",
+            "enum": [
+              "days"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Weeks.",
+            "enum": [
+              "weeks"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Calendar months; from the 31st, a month later is the last day of a shorter month.",
+            "enum": [
+              "months"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "Role": {
         "description": "A member's role in a shared category (S5).",
         "oneOf": [
@@ -697,6 +837,202 @@ expression: spec
               "editor"
             ],
             "type": "string"
+          }
+        ]
+      },
+      "Schedule": {
+        "description": "A schedule a task recurs on (T12). A fixed one counts its days, weeks, months or years from\nthe day of the task's occurrence; a relative one (`after`) from the day it was closed.",
+        "oneOf": [
+          {
+            "description": "Every `every` days.",
+            "properties": {
+              "every": {
+                "description": "How many days apart, from 1 to 999.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "days"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "every"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Every `every` weeks, on these weekdays.",
+            "properties": {
+              "every": {
+                "description": "How many weeks apart, from 1 to 999.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "on": {
+                "description": "The weekdays, at least one; sent Monday first.",
+                "items": {
+                  "$ref": "#/components/schemas/Weekday"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "weeks"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "every",
+              "on"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Every `every` months, on a day of the month. A day the month doesn't have falls on its\nlast day, so the 31st is the 30th in November.",
+            "properties": {
+              "day": {
+                "description": "The day of the month, from 1 to 31.",
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "every": {
+                "description": "How many months apart, from 1 to 999.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "month_day"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "every",
+              "day"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Every `every` months, on the first to fourth or the last of a weekday in the month, such\nas the first Monday.",
+            "properties": {
+              "every": {
+                "description": "How many months apart, from 1 to 999.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "nth": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Nth"
+                  }
+                ],
+                "description": "Which of the month's weekdays."
+              },
+              "type": {
+                "enum": [
+                  "month_weekday"
+                ],
+                "type": "string"
+              },
+              "weekday": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Weekday"
+                  }
+                ],
+                "description": "The weekday."
+              }
+            },
+            "required": [
+              "type",
+              "every",
+              "nth",
+              "weekday"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Every `every` years, on a date. The 29th of February is the 28th in other years.",
+            "properties": {
+              "day": {
+                "description": "The day of the month.",
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "every": {
+                "description": "How many years apart, from 1 to 999.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "month": {
+                "description": "The month, from 1 to 12.",
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "years"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "every",
+              "month",
+              "day"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`count` days, weeks or months after the day the last occurrence was closed.",
+            "properties": {
+              "count": {
+                "description": "How many, from 1 to 999.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "after"
+                ],
+                "type": "string"
+              },
+              "unit": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RecurrenceUnit"
+                  }
+                ],
+                "description": "Of what."
+              }
+            },
+            "required": [
+              "type",
+              "count",
+              "unit"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -840,7 +1176,7 @@ expression: spec
             "type": "integer"
           },
           "closed": {
-            "description": "When the task was completed or rejected; `null` while it is open.",
+            "description": "When the task was completed, rejected or skipped; `null` while it is open.",
             "format": "date-time",
             "nullable": true,
             "type": "string"
@@ -911,7 +1247,7 @@ expression: spec
                 "nullable": true
               }
             ],
-            "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+            "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
           },
           "parent_id": {
             "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -925,6 +1261,20 @@ expression: spec
             "minimum": 0,
             "nullable": true,
             "type": "integer"
+          },
+          "recurrence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recurrence"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "How the task recurs (T12); `null` for a task that doesn't."
           },
           "remaining_effort": {
             "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
@@ -1039,9 +1389,16 @@ expression: spec
             "type": "string"
           },
           {
-            "description": "Won't be done. Unlike a deleted task, a rejected one keeps its history.",
+            "description": "Won't be done. Unlike a deleted task, a rejected one keeps its history. Rejecting a\nrecurring task ends the routine.",
             "enum": [
               "rejected"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "An occurrence of a recurring task that was skipped, with its sub-tasks: the next one\ncomes as if it had been done (T12).",
+            "enum": [
+              "skipped"
             ],
             "type": "string"
           }
@@ -1065,7 +1422,7 @@ expression: spec
             "type": "string"
           },
           {
-            "description": "Completed and rejected tasks.",
+            "description": "Completed, rejected and skipped tasks.",
             "enum": [
               "closed"
             ],
@@ -1329,6 +1686,60 @@ expression: spec
               "sunday"
             ],
             "type": "object"
+          }
+        ]
+      },
+      "Weekday": {
+        "description": "A day of the week.",
+        "oneOf": [
+          {
+            "description": "Monday.",
+            "enum": [
+              "monday"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Tuesday.",
+            "enum": [
+              "tuesday"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Wednesday.",
+            "enum": [
+              "wednesday"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Thursday.",
+            "enum": [
+              "thursday"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Friday.",
+            "enum": [
+              "friday"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Saturday.",
+            "enum": [
+              "saturday"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Sunday.",
+            "enum": [
+              "sunday"
+            ],
+            "type": "string"
           }
         ]
       },
@@ -2679,6 +3090,11 @@ expression: spec
                       },
                       "type": "array"
                     },
+                    "recurring": {
+                      "default": false,
+                      "description": "Whether the margin applies to recurring tasks and their sub-tasks too; off unless turned\non (M6).",
+                      "type": "boolean"
+                    },
                     "soft_deadlines": {
                       "default": false,
                       "description": "Whether the margin applies to soft deadlines too; off unless turned on (M6).",
@@ -2716,6 +3132,11 @@ expression: spec
                     },
                     "type": "array"
                   },
+                  "recurring": {
+                    "default": false,
+                    "description": "Whether the margin applies to recurring tasks and their sub-tasks too; off unless turned\non (M6).",
+                    "type": "boolean"
+                  },
                   "soft_deadlines": {
                     "default": false,
                     "description": "Whether the margin applies to soft deadlines too; off unless turned on (M6).",
@@ -2750,6 +3171,11 @@ expression: spec
                         "$ref": "#/components/schemas/MarginRange"
                       },
                       "type": "array"
+                    },
+                    "recurring": {
+                      "default": false,
+                      "description": "Whether the margin applies to recurring tasks and their sub-tasks too; off unless turned\non (M6).",
+                      "type": "boolean"
                     },
                     "soft_deadlines": {
                       "default": false,
@@ -3200,6 +3626,94 @@ expression: spec
         }
       }
     },
+    "/api/v1/schedules/preview": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `POST /api/v1/schedules/preview`: when a schedule's occurrences would land, to\nshow before it is saved (T12).",
+                "properties": {
+                  "due": {
+                    "default": null,
+                    "description": "The day the task is due, which can move its first occurrence earlier.",
+                    "format": "date",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "occurrence": {
+                    "default": null,
+                    "description": "The day of the current occurrence, for a task that already recurs; left out, the first\noccurrence is worked out as for a task that starts recurring today.",
+                    "format": "date",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "schedule": {
+                    "$ref": "#/components/schemas/Schedule",
+                    "description": "The schedule."
+                  },
+                  "start_date": {
+                    "default": null,
+                    "description": "The task's start date, which is the first occurrence's day when given.",
+                    "format": "date",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "schedule"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `POST /api/v1/schedules/preview`.",
+                  "properties": {
+                    "next": {
+                      "description": "The day the next occurrence would land on if the current one were closed today, in the\nuser's time zone (T14).",
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "occurrence": {
+                      "description": "The day of the current or first occurrence.",
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "upcoming": {
+                      "description": "The three occurrences after the current one, if each is closed on its own day.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "occurrence",
+                    "next",
+                    "upcoming"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/session": {
       "delete": {
         "responses": {
@@ -3351,6 +3865,18 @@ expression: spec
                       "null"
                     ]
                   },
+                  "recurrence": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NewRecurrence"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "How the task recurs (T12); a one-off task when left out."
+                  },
                   "start_date": {
                     "default": null,
                     "description": "The start date, if any (T8).",
@@ -3395,7 +3921,7 @@ expression: spec
                       "type": "integer"
                     },
                     "closed": {
-                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
                       "format": "date-time",
                       "type": [
                         "string",
@@ -3470,7 +3996,7 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -3488,6 +4014,17 @@ expression: spec
                         "integer",
                         "null"
                       ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
                     },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
@@ -3584,7 +4121,7 @@ expression: spec
                     ]
                   },
                   "text": {
-                    "description": "The text, such as `read chapter 3 #course-x ~2h next week` or `mow @ben #house`.",
+                    "description": "The text, such as `read chapter 3 #course-x ~2h next week`, `mow @ben #house` or\n`vacuum every mon #house ~30min`.",
                     "type": "string"
                   }
                 },
@@ -3651,6 +4188,18 @@ expression: spec
                         "integer",
                         "null"
                       ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/NewRecurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "How the task recurs (T12); a one-off task when left out."
                     },
                     "start_date": {
                       "default": null,
@@ -3743,7 +4292,7 @@ expression: spec
                       "type": "integer"
                     },
                     "closed": {
-                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
                       "format": "date-time",
                       "type": [
                         "string",
@@ -3818,7 +4367,7 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -3836,6 +4385,17 @@ expression: spec
                         "integer",
                         "null"
                       ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
                     },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
@@ -3975,6 +4535,17 @@ expression: spec
                       "null"
                     ]
                   },
+                  "recurrence": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NewRecurrence"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "How the task recurs, or `null` to stop repeating it, which makes it a one-off task\n(T12). A task already recurring keeps the day of its occurrence."
+                  },
                   "remaining_effort": {
                     "description": "The effort still left in hours, overriding what it was (T5). Time spent stays as it is.\nApplied after `effort`; only for a task with an estimate.",
                     "format": "double",
@@ -4026,7 +4597,7 @@ expression: spec
                       "type": "integer"
                     },
                     "closed": {
-                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
                       "format": "date-time",
                       "type": [
                         "string",
@@ -4101,7 +4672,7 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -4119,6 +4690,17 @@ expression: spec
                         "integer",
                         "null"
                       ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
                     },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
@@ -4373,7 +4955,7 @@ expression: spec
                       "type": "integer"
                     },
                     "closed": {
-                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
                       "format": "date-time",
                       "type": [
                         "string",
@@ -4448,7 +5030,7 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -4466,6 +5048,17 @@ expression: spec
                         "integer",
                         "null"
                       ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
                     },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
@@ -4590,7 +5183,7 @@ expression: spec
                       "type": "integer"
                     },
                     "closed": {
-                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
                       "format": "date-time",
                       "type": [
                         "string",
@@ -4665,7 +5258,7 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -4683,6 +5276,17 @@ expression: spec
                         "integer",
                         "null"
                       ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
                     },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
@@ -4891,7 +5495,7 @@ expression: spec
                       "type": "integer"
                     },
                     "closed": {
-                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
                       "format": "date-time",
                       "type": [
                         "string",
@@ -4966,7 +5570,7 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -4984,6 +5588,17 @@ expression: spec
                         "integer",
                         "null"
                       ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
                     },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
@@ -5108,7 +5723,7 @@ expression: spec
                       "type": "integer"
                     },
                     "closed": {
-                      "description": "When the task was completed or rejected; `null` while it is open.",
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
                       "format": "date-time",
                       "type": [
                         "string",
@@ -5183,7 +5798,7 @@ expression: spec
                           "type": "null"
                         }
                       ],
-                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes."
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
                     },
                     "parent_id": {
                       "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
@@ -5201,6 +5816,234 @@ expression: spec
                         "integer",
                         "null"
                       ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
+                    },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4), or of its parent's sub-tasks;\n`null` for a closed task. A task with an open sub-task that has a deadline is in the\ndeadline section even without a deadline of its own."
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "sub_tasks": {
+                      "description": "How many sub-tasks the task has directly, open or closed. Check-ins and setting the\nremaining effort are only for tasks without any (T6).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5), including the time logged on\nthe task's sub-tasks.",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "time_spent",
+                    "sub_tasks",
+                    "open_sub_tasks",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/skip": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "open_sub_tasks": {
+                      "description": "How many of those are open. A task can be completed only when none are (K2).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "own_effort": {
+                      "description": "The task's own estimate in hours, as set on it: the same as `effort` for a task without\nsub-tasks.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
+                    },
+                    "parent_id": {
+                      "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. Sub-tasks are ordered among the sub-tasks of their parent. `null` outside the\nordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
                     },
                     "remaining_effort": {
                       "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",

@@ -96,9 +96,11 @@ pub(crate) async fn create_in<DB: DatabaseBackend>(
         quick_wins: false,
         quick_win_limit: 30,
         margin_soft_deadlines: false,
+        margin_recurring: false,
         pacing_tight_percent: 80,
         stalled_minutes: 480,
         stalled_days: 7,
+        recurring_pacing_minutes: 240,
     };
     profile.insert(&mut transaction).await?;
     let mut inbox = Category {
@@ -194,6 +196,7 @@ pub(crate) fn view(user: &DatabaseUser, profile: &Profile) -> api::User {
             tight_percent: u32::try_from(profile.pacing_tight_percent).unwrap_or(80),
             stalled_effort: hours_from_minutes(profile.stalled_minutes),
             stalled_days: u32::try_from(profile.stalled_days).unwrap_or(7),
+            recurring_effort: hours_from_minutes(profile.recurring_pacing_minutes),
         },
     }
 }
@@ -204,6 +207,7 @@ pub(crate) fn pacing_limits(profile: &Profile) -> Limits {
         tight_percent: u32::try_from(profile.pacing_tight_percent).unwrap_or(80),
         stalled_effort: profile.stalled_minutes,
         stalled_days: profile.stalled_days,
+        recurring_effort: profile.recurring_pacing_minutes,
     }
 }
 

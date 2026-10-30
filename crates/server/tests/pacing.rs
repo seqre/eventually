@@ -74,12 +74,17 @@ async fn scenario() {
     let margin = get(&mut server, &mut bob, "/api/v1/me/margin").await;
     assert_eq!(
         margin,
-        json!({ "ranges": [], "soft_deadlines": false, "categories": [] })
+        json!({ "ranges": [], "soft_deadlines": false, "recurring": false, "categories": [] })
     );
     let user = get(&mut server, &mut bob, "/api/v1/me").await;
     assert_eq!(
         user["pacing_limits"],
-        json!({ "tight_percent": 80, "stalled_effort": 8.0, "stalled_days": 7 })
+        json!({
+            "tight_percent": 80,
+            "stalled_effort": 8.0,
+            "stalled_days": 7,
+            "recurring_effort": 4.0,
+        })
     );
 
     let four_hours = json!({ "week": { "type": "every_day", "hours": 4.0 }, "overrides": [] });
@@ -94,6 +99,7 @@ async fn scenario() {
     let margin = json!({
         "ranges": [{ "from": 40.0, "percent": 20 }],
         "soft_deadlines": false,
+        "recurring": false,
         "categories": [],
     });
     let saved = send(
@@ -269,6 +275,7 @@ async fn where_the_margin_applies() {
     let mut margin = json!({
         "ranges": [{ "from": 0.0, "percent": 50 }],
         "soft_deadlines": false,
+        "recurring": false,
         "categories": [],
     });
     send(

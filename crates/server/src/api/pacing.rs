@@ -240,12 +240,12 @@ fn stretch_view(stretch: &Stretch) -> api::Stretch {
 pub(super) async fn margin(auth: Auth, db: Database) -> cot::Result<Json<api::Margin>> {
     let id = user_id(&auth)?;
     let (_, profile) = accounts::get(&db, id).await?;
-    let settings = viewer::margin_settings(&db, id, profile.margin_soft_deadlines).await?;
+    let settings = viewer::margin_settings(&db, id, &profile).await?;
     Ok(Json(margin_view(&settings)))
 }
 
-/// Replaces the user's safety margin settings: the table, the switch for soft deadlines and the
-/// categories it is turned off or back on for (M2, M5, M6).
+/// Replaces the user's safety margin settings: the table, the switches for soft deadlines and
+/// recurring tasks, and the categories it is turned off or back on for (M2, M5, M6).
 pub(super) async fn set_margin(
     auth: Auth,
     db: Database,
@@ -280,9 +280,7 @@ pub(super) async fn set_margin(
     for category in &request.categories {
         access::category(&mut transaction, id, category.category_id).await?;
     }
-    let before = margin_view(
-        &viewer::margin_settings(&mut transaction, id, profile.margin_soft_deadlines).await?,
-    );
+    let before = margin_view(&viewer::margin_settings(&mut transaction, id, &profile).await?);
     let user = || ForeignKey::<DatabaseUser>::PrimaryKey(Auto::fixed(id));
     let key = user();
     query!(MarginRange, $user == key)
@@ -311,11 +309,10 @@ pub(super) async fn set_margin(
         stored.insert(&mut transaction).await?;
     }
     profile.margin_soft_deadlines = request.soft_deadlines;
+    profile.margin_recurring = request.recurring;
     profile.update(&mut transaction).await?;
 
-    let after = margin_view(
-        &viewer::margin_settings(&mut transaction, id, profile.margin_soft_deadlines).await?,
-    );
+    let after = margin_view(&viewer::margin_settings(&mut transaction, id, &profile).await?);
     if after != before {
         events::record(
             &mut transaction,
@@ -342,6 +339,7 @@ fn margin_view(settings: &MarginSettings) -> api::Margin {
             })
             .collect(),
         soft_deadlines: settings.soft_deadlines,
+        recurring: settings.recurring,
         categories: settings
             .categories
             .iter()

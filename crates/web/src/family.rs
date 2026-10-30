@@ -131,6 +131,7 @@ mod tests {
             rank: None,
             why: None,
             pacing: None,
+            recurrence: None,
             created: Timestamp::UNIX_EPOCH,
             closed: None,
         }
