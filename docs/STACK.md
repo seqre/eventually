@@ -96,7 +96,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 ### 2.8 Push and webhooks
 
-- **Web push:** web-push-native 0.5 encrypts the push (RFC 8291), the VAPID token (RFC 8292) is signed with p256's ECDSA, and reqwest (with rustls) sends it from a queued job, queued in the transaction that stores the digest. Its VAPID signing would bring jwt-simple, and with it RSA, which nothing uses. The VAPID key is generated on first start and stored in the database (A4). A push service that answers 404 or 410 has the subscription removed; any other failure is retried. Until M11, a user has one subscription, from the browser they last turned push on in.
+- **Web push:** web-push-native 0.5 encrypts the push (RFC 8291), the VAPID token (RFC 8292) is signed with p256's ECDSA, and reqwest (with rustls) sends it from a queued job, queued in the transaction that stores the digest. Its VAPID signing would bring jwt-simple, and with it RSA, which nothing uses. The VAPID key is generated on first start and stored in the database (A4). A user has a push device for each browser they turn push on in, which the browser names from its user agent with `eventually_api::guess_device_name`; a browser is one user's device at a time. Each digest or test notification is queued once per device, so a device that fails is retried alone. A push service that answers 404 or 410 has the device removed; any other failure is retried.
 - **Webhooks:** each delivery is a job. Requests are signed with HMAC-SHA256 and retried with backoff (A3).
 
 ### 2.9 Domain rules: `eventually-core`
@@ -200,6 +200,7 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | The test client starts the project like running it does (migrations, then each app's `init`) and gives tests its context | new issue | API tests against a migrated database (5) | M1a |
 | cot-cli expands glob patterns in workspace members | new issue | `cot migration make` in this workspace, whose members are `crates/*` | M1a |
 | cot-cli doesn't see a change in fields that have a constant as a generic argument | new issue | `cot migration make` with fields such as `LimitedString<MAX_LENGTH>` | M1a |
+| cot-cli removes a model again in every migration after the one that removed it | new issue | `cot migration make` after a model is removed, such as push subscriptions becoming push devices | M11a |
 | SQLite transactions that take the write lock when they begin (`transaction_behavior = "immediate"`) | new issue | concurrent requests that read and then write, such as two logins at once (2.2) | M1b |
 | Default values for model fields (`#[model(default = ...)]`), so a migration can add a non-nullable field to a table that has rows | new issue | the Quick wins settings on the profile | M4a |
 
