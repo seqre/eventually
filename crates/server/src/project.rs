@@ -9,11 +9,13 @@ use cot::middleware::{AuthMiddleware, SessionMiddleware};
 use cot::openapi::swagger_ui::SwaggerUi;
 use cot::project::{
     AppState, AuthBackendContext, MiddlewareContext, RegisterAppsContext, RegisterStateContext,
-    RootHandler, RootHandlerBuilder,
+    RootHandler, RootHandlerBuilder, TaskBackendContext,
 };
 use cot::response::{IntoResponse, Response};
 use cot::session::db::SessionApp;
 use cot::static_files::StaticFilesMiddleware;
+use cot::tasks::TaskBackend;
+use cot::tasks::db::{DatabaseTaskBackend, TaskQueueApp};
 use cot::{AppBuilder, Project};
 use eventually_api::Problem;
 use eventually_core::Clock;
@@ -23,6 +25,7 @@ use crate::api::ApiApp;
 use crate::app::EventuallyApp;
 use crate::backup::BackupApp;
 use crate::config::{self, AdminAccount};
+use crate::notifications::NotificationsApp;
 use crate::web::WebApp;
 
 /// The eventually Cot project.
@@ -75,9 +78,14 @@ impl Project for EventuallyProject {
     fn register_apps(&self, apps: &mut AppBuilder, _context: &RegisterAppsContext) {
         apps.register(DatabaseUserApp::new());
         apps.register(SessionApp::new());
+        apps.register(TaskQueueApp::new());
         apps.register(BackupApp);
         apps.register(EventuallyApp {
             admin: self.admin.clone(),
+        });
+        apps.register(NotificationsApp {
+            clock: Arc::clone(&self.clock),
+            contact: config::push_contact(),
         });
         apps.register_with_views(ApiApp, "/api");
         apps.register_with_views(SwaggerUi::with_api_at("/api/openapi.json"), "/api/docs");
@@ -90,6 +98,11 @@ impl Project for EventuallyProject {
 
     fn register_state(&self, state: &mut AppState, _context: &RegisterStateContext) {
         state.insert(Arc::clone(&self.clock));
+    }
+
+    fn task_backend(&self, context: &TaskBackendContext) -> Arc<dyn TaskBackend> {
+        // queued jobs are queued in the transaction of the change that causes them (2.4)
+        Arc::new(DatabaseTaskBackend::new(context.database().clone()))
     }
 
     fn clock(&self) -> Arc<dyn cot::tasks::Clock> {

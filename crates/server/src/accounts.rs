@@ -112,6 +112,7 @@ pub(crate) async fn create_in<DB: DatabaseBackend>(
         created: now,
     };
     inbox.insert(&mut transaction).await?;
+    crate::notifications::settings::start(&mut transaction, user.id(), now).await?;
 
     let user_view = view(&user, &profile);
     events::record(

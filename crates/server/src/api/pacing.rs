@@ -9,6 +9,7 @@ use cot::db::{Auto, Database, ForeignKey, Model, query};
 use cot::json::Json;
 use cot::request::extractors::State;
 use eventually_api as api;
+use eventually_core::Clock;
 use eventually_core::effort::{hours_from_minutes, minutes_from_hours};
 use eventually_core::margin::{Margin, Range};
 use eventually_core::pacing::{self, Planned, Stretch};
@@ -35,13 +36,23 @@ pub(super) async fn summary(
     State(clock): ClockState,
 ) -> cot::Result<Json<api::PacingSummary>> {
     let user_id = user_id(&auth)?;
-    let viewer = Viewer::load(&db, user_id, clock.as_ref()).await?;
-    let (sharing, categories) = categories::visible(&db, user_id).await?;
+    Ok(Json(of_user(&db, user_id, clock.as_ref()).await?))
+}
+
+/// How all of the open tasks of the user `user_id` are paced together, and the nudges, as
+/// `GET /api/v1/me/pacing` returns them; the digests send the nudges (M10).
+pub(crate) async fn of_user(
+    db: &Database,
+    user_id: i64,
+    clock: &dyn Clock,
+) -> cot::Result<api::PacingSummary> {
+    let viewer = Viewer::load(db, user_id, clock).await?;
+    let (sharing, categories) = categories::visible(db, user_id).await?;
     let ids: Vec<i64> = categories
         .iter()
         .map(|category| category.id.expect("stored categories have an ID"))
         .collect();
-    let trees = ranking::trees(&db, &ids).await?;
+    let trees = ranking::trees(db, &ids).await?;
 
     let mut due = Vec::new();
     let mut planned = Vec::new();
@@ -127,12 +138,12 @@ pub(super) async fn summary(
     );
 
     let days = plan(planned, &mine.deadline, &viewer);
-    Ok(Json(api::PacingSummary {
+    Ok(api::PacingSummary {
         tightest: tightest.map(|stretch| stretch_view(&stretch)),
         unestimated,
         warnings,
         days,
-    }))
+    })
 }
 
 /// How many days the plan in the summary shows, today included.

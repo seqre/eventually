@@ -13,6 +13,10 @@ ignore = [
     { id = "RUSTSEC-2026-0367", reason = "zip extraction in ICU's data generator, never run" },
     { id = "RUSTSEC-2026-0368", reason = "zip extraction in ICU's data generator, never run" },
     { id = "RUSTSEC-2026-0369", reason = "zip extraction in ICU's data generator, never run" },
+    # Timing variability in crypto-bigint 0.5, under p256 0.13, which web-push-native 0.5 encrypts
+    # browser pushes with and the VAPID token is signed with (docs/STACK.md 2.8). Fixed in 0.7,
+    # which needs p256 0.14; web-push-native doesn't support it yet.
+    { id = "RUSTSEC-2026-0387", reason = "p256 0.13 under web-push-native 0.5; the fix needs p256 0.14" },
 ]
 
 [licenses]

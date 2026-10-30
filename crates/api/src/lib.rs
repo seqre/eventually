@@ -5,6 +5,7 @@
 
 mod accounts;
 mod categories;
+mod notifications;
 mod pacing;
 mod problem;
 mod ranking;
@@ -23,6 +24,11 @@ pub use crate::accounts::{
 pub use crate::categories::{
     Category, DeleteCategoryQuery, ExistingTasks, Handover, Member, NewCategory, NewMember, Role,
     TaskDisposal, UpdateCategory,
+};
+pub use crate::notifications::{
+    Cadence, CategoryNotifications, Digest, DigestSlot, MarkRead, Notice, NoticeTask,
+    NotificationChoices, NotificationFeed, NotificationFeedQuery, NotificationSettings, PushKey,
+    PushKeys, PushMessage, PushSubscription, QuietHours, Reminders, UnreadCount,
 };
 pub use crate::pacing::{
     Margin, MarginCategory, MarginRange, Pacing, PacingDay, PacingLimits, PacingStatus,

@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+base64ct.workspace = true
 blake3.workspace = true
 cot = { workspace = true, features = ["sqlite", "json", "openapi", "swagger-ui"] }
 eventually-api = { workspace = true, features = ["schemars"] }
@@ -18,14 +19,18 @@ eventually-core.workspace = true
 getrandom.workspace = true
 hex.workspace = true
 jiff.workspace = true
+p256.workspace = true
+reqwest.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
+web-push-native.workspace = true
 
 [dev-dependencies]
 cot = { workspace = true, features = ["sqlite", "json", "openapi", "swagger-ui", "test"] }
 insta = { workspace = true, features = ["json"] }
 tempfile.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "rt"] }

@@ -72,6 +72,15 @@ fn sqlite() -> SqliteConfig {
         .build()
 }
 
+/// Who push services can contact about the server's pushes (VAPID): the address people open,
+/// `EVENTUALLY_PUBLIC_URL`, when it's set.
+pub(crate) fn push_contact() -> String {
+    std::env::var("EVENTUALLY_PUBLIC_URL")
+        .ok()
+        .filter(|url| !url.is_empty())
+        .unwrap_or_else(|| "mailto:eventually@localhost".to_owned())
+}
+
 /// Production configuration from environment variables, read through `var`.
 ///
 /// - `EVENTUALLY_DATA_DIR`: directory of the database (default `/data`)

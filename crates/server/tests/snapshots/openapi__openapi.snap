@@ -39,6 +39,46 @@ expression: spec
         ],
         "type": "object"
       },
+      "Cadence": {
+        "description": "How often a reminder comes back.",
+        "oneOf": [
+          {
+            "description": "In every digest.",
+            "enum": [
+              "every_digest"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "In the first digest of each day.",
+            "enum": [
+              "daily"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Every three days.",
+            "enum": [
+              "every_three_days"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Once a week.",
+            "enum": [
+              "weekly"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Never.",
+            "enum": [
+              "never"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "Category": {
         "description": "A category: a list of tasks that can be nested in another category (C3).",
         "properties": {
@@ -174,6 +214,67 @@ expression: spec
               "start"
             ],
             "type": "object"
+          }
+        ]
+      },
+      "Digest": {
+        "description": "A digest: what came up since the one before, sent together (N3).",
+        "properties": {
+          "id": {
+            "description": "ID of the digest.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "notices": {
+            "description": "What it tells about: reminders first, then what other people did, in the order it\nhappened.",
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "type": "array"
+          },
+          "read": {
+            "description": "Whether the user has read it.",
+            "type": "boolean"
+          },
+          "sent": {
+            "description": "When it went out.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "slot": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DigestSlot"
+              }
+            ],
+            "description": "Which digest of the day it is."
+          }
+        },
+        "required": [
+          "id",
+          "sent",
+          "slot",
+          "read",
+          "notices"
+        ],
+        "type": "object"
+      },
+      "DigestSlot": {
+        "description": "The digests of a day.",
+        "oneOf": [
+          {
+            "description": "The morning digest.",
+            "enum": [
+              "morning"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The evening digest.",
+            "enum": [
+              "evening"
+            ],
+            "type": "string"
           }
         ]
       },
@@ -398,6 +499,330 @@ expression: spec
         },
         "required": [
           "schedule"
+        ],
+        "type": "object"
+      },
+      "Notice": {
+        "description": "One thing a digest tells about (N1, N4, N5). It shows the task as it was then.",
+        "oneOf": [
+          {
+            "description": "A deadline is coming up, or a recurring task without one is for that day.",
+            "properties": {
+              "due": {
+                "description": "The day it's due for the user, after their safety margin, or the day of the occurrence.",
+                "format": "date",
+                "type": "string"
+              },
+              "task": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/NoticeTask"
+                  }
+                ],
+                "description": "The task."
+              },
+              "type": {
+                "enum": [
+                  "due_soon"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "task",
+              "due"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A hard deadline has passed with the task still open (N4).",
+            "properties": {
+              "due": {
+                "description": "The day it was due.",
+                "format": "date",
+                "type": "string"
+              },
+              "task": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/NoticeTask"
+                  }
+                ],
+                "description": "The task."
+              },
+              "type": {
+                "enum": [
+                  "overdue"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "task",
+              "due"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A pacing nudge (F5–F7).",
+            "properties": {
+              "task": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NoticeTask"
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true
+                  }
+                ],
+                "description": "The task it is about; `null` for all tasks together."
+              },
+              "type": {
+                "enum": [
+                  "pacing"
+                ],
+                "type": "string"
+              },
+              "warning": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PacingWarning"
+                  }
+                ],
+                "description": "What needs attention."
+              }
+            },
+            "required": [
+              "type",
+              "warning"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A soft deadline was missed and moved forward by its window (N4).",
+            "properties": {
+              "deadline": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Deadline"
+                  }
+                ],
+                "description": "The deadline it has now."
+              },
+              "task": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/NoticeTask"
+                  }
+                ],
+                "description": "The task."
+              },
+              "type": {
+                "enum": [
+                  "deadline_moved"
+                ],
+                "type": "string"
+              },
+              "was_due": {
+                "description": "The day it was due before.",
+                "format": "date",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "task",
+              "was_due",
+              "deadline"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Someone assigned a task to the user.",
+            "properties": {
+              "by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Person"
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true
+                  }
+                ],
+                "description": "Who did; `null` when the server did, as when a member left."
+              },
+              "task": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/NoticeTask"
+                  }
+                ],
+                "description": "The task."
+              },
+              "type": {
+                "enum": [
+                  "assigned"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "task"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Someone else added a task to a shared category.",
+            "properties": {
+              "by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Person"
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true
+                  }
+                ],
+                "description": "Who did."
+              },
+              "task": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/NoticeTask"
+                  }
+                ],
+                "description": "The task."
+              },
+              "type": {
+                "enum": [
+                  "new_task"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "task"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Someone else completed a task in a shared category.",
+            "properties": {
+              "by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Person"
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true
+                  }
+                ],
+                "description": "Who did."
+              },
+              "task": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/NoticeTask"
+                  }
+                ],
+                "description": "The task."
+              },
+              "type": {
+                "enum": [
+                  "completed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "task"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "NoticeTask": {
+        "description": "The task a notice is about, as it was when the notice was made.",
+        "properties": {
+          "category": {
+            "description": "The category's name.",
+            "type": "string"
+          },
+          "category_id": {
+            "description": "The category it is in.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "ID of the task.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Its title.",
+            "type": "string"
+          },
+          "up_for_grabs": {
+            "description": "Whether it is up for grabs in a shared category (P11).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "category_id",
+          "category",
+          "up_for_grabs"
+        ],
+        "type": "object"
+      },
+      "NotificationChoices": {
+        "description": "What notifies a member about a shared category and its sub-categories (N5).",
+        "properties": {
+          "assigned": {
+            "description": "Someone else assigns a task to the member. On by default.",
+            "type": "boolean"
+          },
+          "completed": {
+            "description": "Someone else completes a task. Off by default.",
+            "type": "boolean"
+          },
+          "muted": {
+            "description": "Nothing at all from the category, not even reminders about the member's own tasks.",
+            "type": "boolean"
+          },
+          "new_task": {
+            "description": "Someone else adds a task. Off by default.",
+            "type": "boolean"
+          },
+          "up_for_grabs": {
+            "description": "Reminders and pacing nudges about tasks up for grabs (F7), and their soft deadlines\nmoving forward. On by default.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "muted",
+          "new_task",
+          "assigned",
+          "completed",
+          "up_for_grabs"
         ],
         "type": "object"
       },
@@ -749,6 +1174,44 @@ expression: spec
         ],
         "type": "object"
       },
+      "PushKeys": {
+        "description": "The keys of a push subscription, as unpadded URL-safe base64.",
+        "properties": {
+          "auth": {
+            "description": "The shared authentication secret.",
+            "type": "string"
+          },
+          "p256dh": {
+            "description": "The browser's public key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "type": "object"
+      },
+      "QuietHours": {
+        "description": "Hours of the day when no digest goes out (N3). They can run past midnight.",
+        "properties": {
+          "from": {
+            "description": "When they start, in whole minutes.",
+            "format": "partial-time",
+            "type": "string"
+          },
+          "to": {
+            "description": "When they end, in whole minutes; the first time that isn't quiet any more.",
+            "format": "partial-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "Recurrence": {
         "description": "How a task recurs, as part of the task (T12–T15). Each occurrence is a task of its own, and\nonly one is open at a time: completing or skipping it makes the next one, as a fresh copy\nwith its sub-tasks and its deadline the same number of days after its occurrence's day\n(T13). Rejecting or deleting it ends the routine.",
         "properties": {
@@ -820,6 +1283,66 @@ expression: spec
             "type": "string"
           }
         ]
+      },
+      "Reminders": {
+        "description": "How often each kind of reminder comes back about the same task while it still applies (N2).\nWhile a task is on track, nothing reminds about it.",
+        "properties": {
+          "due_soon": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Cadence"
+              }
+            ],
+            "description": "A deadline coming up. Daily by default."
+          },
+          "due_soon_days": {
+            "description": "How many days before its deadline a task starts being reminded of: 1 for the day before\nand the day itself, 0 for the day only. Counts with the user's own deadline (M2). A\nrecurring task without a deadline is reminded of before the day of its occurrence. 1 by\ndefault.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "over": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Cadence"
+              }
+            ],
+            "description": "A task, or all tasks together, needing more than the free time. Daily by default."
+          },
+          "overdue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Cadence"
+              }
+            ],
+            "description": "A hard deadline that has passed with the task still open (N4). Missed soft deadlines move\nforward instead. In every digest by default."
+          },
+          "stalled": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Cadence"
+              }
+            ],
+            "description": "A big task with nothing logged for a while. Weekly by default."
+          },
+          "tight": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Cadence"
+              }
+            ],
+            "description": "A task, or all tasks together, needing close to all of the free time before a deadline\n(F5). Every three days by default."
+          }
+        },
+        "required": [
+          "due_soon_days",
+          "due_soon",
+          "overdue",
+          "tight",
+          "over",
+          "stalled"
+        ],
+        "type": "object"
       },
       "Role": {
         "description": "A member's role in a shared category (S5).",
@@ -2348,6 +2871,189 @@ expression: spec
         }
       }
     },
+    "/api/v1/categories/{id}/notifications": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET`, `PUT` and `DELETE /api/v1/categories/{id}/notifications`: what notifies the\nuser about a shared category.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "choices": {
+                      "$ref": "#/components/schemas/NotificationChoices",
+                      "description": "The choices that apply in it."
+                    },
+                    "inherited": {
+                      "description": "Whether they come from the category the nearest above it with choices of its own, or the\ndefaults, rather than being set on this one.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "category_id",
+                    "choices",
+                    "inherited"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET`, `PUT` and `DELETE /api/v1/categories/{id}/notifications`: what notifies the\nuser about a shared category.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "choices": {
+                      "$ref": "#/components/schemas/NotificationChoices",
+                      "description": "The choices that apply in it."
+                    },
+                    "inherited": {
+                      "description": "Whether they come from the category the nearest above it with choices of its own, or the\ndefaults, rather than being set on this one.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "category_id",
+                    "choices",
+                    "inherited"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "What notifies a member about a shared category and its sub-categories (N5).",
+                "properties": {
+                  "assigned": {
+                    "description": "Someone else assigns a task to the member. On by default.",
+                    "type": "boolean"
+                  },
+                  "completed": {
+                    "description": "Someone else completes a task. Off by default.",
+                    "type": "boolean"
+                  },
+                  "muted": {
+                    "description": "Nothing at all from the category, not even reminders about the member's own tasks.",
+                    "type": "boolean"
+                  },
+                  "new_task": {
+                    "description": "Someone else adds a task. Off by default.",
+                    "type": "boolean"
+                  },
+                  "up_for_grabs": {
+                    "description": "Reminders and pacing nudges about tasks up for grabs (F7), and their soft deadlines\nmoving forward. On by default.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "muted",
+                  "new_task",
+                  "assigned",
+                  "completed",
+                  "up_for_grabs"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET`, `PUT` and `DELETE /api/v1/categories/{id}/notifications`: what notifies the\nuser about a shared category.",
+                  "properties": {
+                    "category_id": {
+                      "description": "The category.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "choices": {
+                      "$ref": "#/components/schemas/NotificationChoices",
+                      "description": "The choices that apply in it."
+                    },
+                    "inherited": {
+                      "description": "Whether they come from the category the nearest above it with choices of its own, or the\ndefaults, rather than being set on this one.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "category_id",
+                    "choices",
+                    "inherited"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/categories/{id}/owner": {
       "post": {
         "parameters": [
@@ -3192,6 +3898,256 @@ expression: spec
         }
       }
     },
+    "/api/v1/me/notifications": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only digests older than this one, for the next page.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/me/notifications`: the user's digests, newest first, 20 at a time.",
+                  "properties": {
+                    "digests": {
+                      "description": "The digests.",
+                      "items": {
+                        "$ref": "#/components/schemas/Digest"
+                      },
+                      "type": "array"
+                    },
+                    "unread": {
+                      "description": "How many of all of the user's digests are unread.",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unread",
+                    "digests"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/read": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `POST /api/v1/me/notifications/read`.",
+                "properties": {
+                  "up_to": {
+                    "description": "Marks this digest and every older one read; `null` for all of them.",
+                    "format": "int64",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `POST /api/v1/me/notifications/read`.",
+                  "properties": {
+                    "unread": {
+                      "description": "How many digests are still unread.",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unread"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body of `GET` and `PUT /api/v1/me/notifications/settings`: when the user's digests go out and\nhow often reminders come back (N2, N3). Everything waits for the next digest; nothing goes out\non its own.",
+                  "properties": {
+                    "evening_digest": {
+                      "description": "When the evening digest goes out; `null` to turn it off. 18:00 by default.",
+                      "format": "partial-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "morning_digest": {
+                      "description": "When the morning digest goes out, in whole minutes, such as `08:00`; `null` to turn it off.\n08:00 by default.",
+                      "format": "partial-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "quiet_hours": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/QuietHours"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Hours when no digest goes out; a digest that falls in them waits for the next one.\nFrom 22:00 to 07:00 by default; `null` for none."
+                    },
+                    "reminders": {
+                      "$ref": "#/components/schemas/Reminders",
+                      "description": "How often each kind of reminder comes back."
+                    }
+                  },
+                  "required": [
+                    "reminders"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `GET` and `PUT /api/v1/me/notifications/settings`: when the user's digests go out and\nhow often reminders come back (N2, N3). Everything waits for the next digest; nothing goes out\non its own.",
+                "properties": {
+                  "evening_digest": {
+                    "description": "When the evening digest goes out; `null` to turn it off. 18:00 by default.",
+                    "format": "partial-time",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "morning_digest": {
+                    "description": "When the morning digest goes out, in whole minutes, such as `08:00`; `null` to turn it off.\n08:00 by default.",
+                    "format": "partial-time",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "quiet_hours": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/QuietHours"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Hours when no digest goes out; a digest that falls in them waits for the next one.\nFrom 22:00 to 07:00 by default; `null` for none."
+                  },
+                  "reminders": {
+                    "$ref": "#/components/schemas/Reminders",
+                    "description": "How often each kind of reminder comes back."
+                  }
+                },
+                "required": [
+                  "reminders"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body of `GET` and `PUT /api/v1/me/notifications/settings`: when the user's digests go out and\nhow often reminders come back (N2, N3). Everything waits for the next digest; nothing goes out\non its own.",
+                  "properties": {
+                    "evening_digest": {
+                      "description": "When the evening digest goes out; `null` to turn it off. 18:00 by default.",
+                      "format": "partial-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "morning_digest": {
+                      "description": "When the morning digest goes out, in whole minutes, such as `08:00`; `null` to turn it off.\n08:00 by default.",
+                      "format": "partial-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "quiet_hours": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/QuietHours"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Hours when no digest goes out; a digest that falls in them waits for the next one.\nFrom 22:00 to 07:00 by default; `null` for none."
+                    },
+                    "reminders": {
+                      "$ref": "#/components/schemas/Reminders",
+                      "description": "How often each kind of reminder comes back."
+                    }
+                  },
+                  "required": [
+                    "reminders"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/me/pacing": {
       "get": {
         "responses": {
@@ -3237,6 +4193,98 @@ expression: spec
                     "unestimated",
                     "warnings",
                     "days"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/push-subscription": {
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body and response of `PUT /api/v1/me/push-subscription`, and response of `GET`: where the\nuser's digests are pushed to. It is the browser's `PushSubscription` as JSON. A user has one;\nsubscribing in another browser replaces it.",
+                  "properties": {
+                    "endpoint": {
+                      "description": "The push service's URL for this browser.",
+                      "type": "string"
+                    },
+                    "keys": {
+                      "$ref": "#/components/schemas/PushKeys",
+                      "description": "The browser's keys."
+                    }
+                  },
+                  "required": [
+                    "endpoint",
+                    "keys"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body and response of `PUT /api/v1/me/push-subscription`, and response of `GET`: where the\nuser's digests are pushed to. It is the browser's `PushSubscription` as JSON. A user has one;\nsubscribing in another browser replaces it.",
+                "properties": {
+                  "endpoint": {
+                    "description": "The push service's URL for this browser.",
+                    "type": "string"
+                  },
+                  "keys": {
+                    "$ref": "#/components/schemas/PushKeys",
+                    "description": "The browser's keys."
+                  }
+                },
+                "required": [
+                  "endpoint",
+                  "keys"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Body and response of `PUT /api/v1/me/push-subscription`, and response of `GET`: where the\nuser's digests are pushed to. It is the browser's `PushSubscription` as JSON. A user has one;\nsubscribing in another browser replaces it.",
+                  "properties": {
+                    "endpoint": {
+                      "description": "The push service's URL for this browser.",
+                      "type": "string"
+                    },
+                    "keys": {
+                      "$ref": "#/components/schemas/PushKeys",
+                      "description": "The browser's keys."
+                    }
+                  },
+                  "required": [
+                    "endpoint",
+                    "keys"
                   ],
                   "type": "object"
                 }
@@ -3451,6 +4499,32 @@ expression: spec
                     "$ref": "#/components/schemas/Person"
                   },
                   "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/push/key": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/push/key`: the server's public key for browser push (VAPID).",
+                  "properties": {
+                    "public_key": {
+                      "description": "The key as unpadded URL-safe base64, for `applicationServerKey` in\n`PushManager.subscribe()`.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "public_key"
+                  ],
+                  "type": "object"
                 }
               }
             },

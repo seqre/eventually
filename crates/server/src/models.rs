@@ -3,7 +3,7 @@
 use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, ForeignKey, LimitedString, model};
 use jiff::Timestamp;
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 
 /// The longest IANA time zone name is 32 characters; this leaves room.
 pub(crate) const MAX_TIME_ZONE_LENGTH: u32 = 64;
@@ -284,4 +284,137 @@ pub(crate) struct Event {
     /// The entity after the change; `None` when it was deleted.
     pub(crate) after: Option<String>,
     pub(crate) at: Timestamp,
+}
+
+/// Room for the name of a reminder's cadence or kind, or a digest's slot, such as
+/// `every_three_days`.
+pub(crate) const MAX_NOTIFICATION_NAME_LENGTH: u32 = 24;
+
+/// Room for the name of a server setting, such as `vapid_private_key`.
+pub(crate) const MAX_SETTING_NAME_LENGTH: u32 = 64;
+
+/// A user's notification settings (N2, N3), and when their last digest went out. A user without
+/// one has the defaults and hasn't had a digest yet.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct NotificationSetting {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(unique, foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    /// When the morning digest goes out; `None` when it's off.
+    pub(crate) morning_digest: Option<Time>,
+    /// When the evening digest goes out; `None` when it's off.
+    pub(crate) evening_digest: Option<Time>,
+    /// When the quiet hours start; `None` for none.
+    pub(crate) quiet_from: Option<Time>,
+    /// When the quiet hours end; set with `quiet_from`.
+    pub(crate) quiet_to: Option<Time>,
+    /// How many days before its deadline a task starts being reminded of.
+    pub(crate) due_soon_days: i64,
+    /// How often each kind of reminder comes back, by `eventually_core::notifications::Cadence`
+    /// name.
+    pub(crate) due_soon: LimitedString<MAX_NOTIFICATION_NAME_LENGTH>,
+    pub(crate) overdue: LimitedString<MAX_NOTIFICATION_NAME_LENGTH>,
+    pub(crate) tight: LimitedString<MAX_NOTIFICATION_NAME_LENGTH>,
+    pub(crate) over: LimitedString<MAX_NOTIFICATION_NAME_LENGTH>,
+    pub(crate) stalled: LimitedString<MAX_NOTIFICATION_NAME_LENGTH>,
+    /// When digests were last looked at for the user; the next one is the first due after it.
+    pub(crate) last_digest: Option<Timestamp>,
+}
+
+/// What notifies a user about a shared category and the categories nested in it that have no
+/// choices of their own (N5). A user has at most one per category.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct CategoryNotification {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) category: ForeignKey<Category>,
+    pub(crate) muted: bool,
+    pub(crate) new_task: bool,
+    pub(crate) assigned: bool,
+    pub(crate) completed: bool,
+    pub(crate) up_for_grabs: bool,
+}
+
+/// The last day a reminder of one kind went out to a user about a task, or about all of their
+/// tasks together, so it comes back at its cadence (N2).
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct Reminder {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    /// The task; `None` for all of the user's tasks together.
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) task: Option<ForeignKey<Task>>,
+    /// `due_soon`, `overdue`, `tight`, `over` or `stalled`.
+    pub(crate) kind: LimitedString<MAX_NOTIFICATION_NAME_LENGTH>,
+    /// The day it last went out, in the user's time zone.
+    pub(crate) last_sent: Date,
+}
+
+/// A digest that went out to a user (N3).
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct Digest {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    pub(crate) sent: Timestamp,
+    /// `morning` or `evening`.
+    pub(crate) slot: LimitedString<MAX_NOTIFICATION_NAME_LENGTH>,
+    pub(crate) read: bool,
+}
+
+/// One thing a digest tells a user about, or that waits for their next digest (N1, N5).
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct Notice {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    /// The digest it went out in; `None` while it waits for the next one.
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) digest: Option<ForeignKey<Digest>>,
+    /// When it happened.
+    pub(crate) at: Timestamp,
+    /// The notice as JSON in its API representation, `eventually_api::Notice`.
+    pub(crate) body: String,
+}
+
+/// Where a user's digests are pushed to: their browser's push subscription (N3). A user has one
+/// for now; subscribing again replaces it.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct PushSubscription {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(unique, foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    pub(crate) endpoint: String,
+    /// The browser's public key, as unpadded URL-safe base64.
+    pub(crate) p256dh: String,
+    /// The shared authentication secret, as unpadded URL-safe base64.
+    pub(crate) auth: String,
+    pub(crate) created: Timestamp,
+}
+
+/// A value the server keeps for itself, such as its key for browser push, or how far
+/// notifications have followed the events.
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct ServerSetting {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(unique)]
+    pub(crate) name: LimitedString<MAX_SETTING_NAME_LENGTH>,
+    pub(crate) value: String,
 }

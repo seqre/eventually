@@ -8,6 +8,7 @@ pub mod deadline;
 pub mod effort;
 pub mod free_time;
 pub mod margin;
+pub mod notifications;
 pub mod order;
 pub mod pacing;
 pub mod quick_add;

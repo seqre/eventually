@@ -45,6 +45,23 @@ impl Deadline {
             }
         }
     }
+
+    /// A missed soft deadline moved forward by the length of its window, as many times as it
+    /// takes to end on `today` or later (N4): a task due "sometime this week" that isn't done
+    /// moves to next week. `None` for a hard deadline, and for a soft one that isn't missed.
+    #[must_use]
+    pub fn moved_forward(self, today: Date) -> Option<Self> {
+        let Self::Soft { window, mut start } = self else {
+            return None;
+        };
+        if window.end(start) >= today {
+            return None;
+        }
+        while window.end(start) < today {
+            start = window.end(start).saturating_add(1.day());
+        }
+        Some(Self::Soft { window, start })
+    }
 }
 
 /// How long a soft deadline's window is. Weeks and months are calendar ones: a week runs from
@@ -201,6 +218,39 @@ mod tests {
             start: date(2026, 11, 3),
         };
         assert_eq!(three.shifted(5).due(), date(2026, 11, 10));
+    }
+
+    #[test]
+    fn missed_soft_deadlines_move_forward_by_their_window() {
+        let soft = |window, start| Deadline::Soft { window, start };
+        // Sunday 8 Nov ends the week; on Monday it's missed and moves to the next week
+        let week = soft(SoftWindow::Week, date(2026, 11, 2));
+        assert_eq!(week.moved_forward(date(2026, 11, 8)), None);
+        assert_eq!(
+            week.moved_forward(date(2026, 11, 9)),
+            Some(soft(SoftWindow::Week, date(2026, 11, 9)))
+        );
+        // missed by more than a window: as many as it takes
+        assert_eq!(
+            week.moved_forward(date(2026, 11, 20)),
+            Some(soft(SoftWindow::Week, date(2026, 11, 16)))
+        );
+        assert_eq!(
+            soft(SoftWindow::Month, date(2026, 1, 1)).moved_forward(date(2026, 2, 1)),
+            Some(soft(SoftWindow::Month, date(2026, 2, 1)))
+        );
+        assert_eq!(
+            soft(SoftWindow::ThreeDays, date(2026, 11, 2)).moved_forward(date(2026, 11, 5)),
+            Some(soft(SoftWindow::ThreeDays, date(2026, 11, 5)))
+        );
+        assert_eq!(
+            soft(SoftWindow::Day, date(2026, 11, 2)).moved_forward(date(2026, 11, 4)),
+            Some(soft(SoftWindow::Day, date(2026, 11, 4)))
+        );
+        assert_eq!(
+            Deadline::Hard(date(2026, 11, 2)).moved_forward(date(2026, 11, 9)),
+            None
+        );
     }
 
     #[test]

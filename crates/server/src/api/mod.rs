@@ -7,7 +7,8 @@ mod free_time;
 mod invitations;
 pub(crate) mod lists;
 mod members;
-mod pacing;
+mod notifications;
+pub(crate) mod pacing;
 mod responses;
 mod session;
 pub(crate) mod tasks;
@@ -36,6 +37,7 @@ impl App for ApiApp {
         "eventually_api"
     }
 
+    #[expect(clippy::too_many_lines, reason = "every route of the API, in one list")]
     fn router(&self) -> Router {
         Router::with_urls([
             Route::with_api_handler("/v1/health", api_get(health)),
@@ -54,6 +56,22 @@ impl App for ApiApp {
                 api_get(pacing::margin).put(pacing::set_margin),
             ),
             Route::with_api_handler("/v1/me/pacing", api_get(pacing::summary)),
+            Route::with_api_handler("/v1/me/notifications", api_get(notifications::feed)),
+            Route::with_api_handler(
+                "/v1/me/notifications/read",
+                api_post(notifications::mark_read),
+            ),
+            Route::with_api_handler(
+                "/v1/me/notifications/settings",
+                api_get(notifications::settings).put(notifications::set_settings),
+            ),
+            Route::with_api_handler(
+                "/v1/me/push-subscription",
+                api_get(notifications::subscription)
+                    .put(notifications::subscribe)
+                    .delete(notifications::unsubscribe),
+            ),
+            Route::with_api_handler("/v1/push/key", api_get(notifications::push_key)),
             Route::with_api_handler(
                 "/v1/ranking-weights",
                 api_get(lists::weights).put(lists::set_weights),
@@ -110,6 +128,12 @@ impl App for ApiApp {
                 api_delete(members::remove),
             ),
             Route::with_api_handler("/v1/categories/{id}/owner", api_post(members::hand_over_to)),
+            Route::with_api_handler(
+                "/v1/categories/{id}/notifications",
+                api_get(notifications::category)
+                    .put(notifications::set_category)
+                    .delete(notifications::reset_category),
+            ),
             Route::with_api_handler("/v1/tasks", api_post(tasks::create)),
             Route::with_api_handler("/v1/tasks/parse", api_post(tasks::parse)),
             Route::with_api_handler("/v1/schedules/preview", api_post(tasks::preview_schedule)),

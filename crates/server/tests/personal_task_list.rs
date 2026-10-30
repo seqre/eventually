@@ -210,9 +210,10 @@ async fn nightly_backup_is_written_once_the_clock_passes_its_time() {
     assert_eq!(server.client.run_due_tasks().await.unwrap(), 0);
     assert!(names().is_empty());
 
-    // the backup runs at 03:00 in the server's time zone, so a day later it has run once
+    // the backup runs at 03:00 in the server's time zone, so a day later it has run once, and
+    // the notifications' sweep with it
     server.clock.advance(SignedDuration::from_hours(24));
-    assert_eq!(server.client.run_due_tasks().await.unwrap(), 1);
+    assert_eq!(server.client.run_due_tasks().await.unwrap(), 2);
     let first = names();
     assert_eq!(first.len(), 1);
     assert!(first[0].starts_with("nightly-2026"), "{first:?}");
