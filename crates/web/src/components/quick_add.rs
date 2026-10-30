@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use eventually_api::{Deadline, NewTask, QuickAdd as QuickAddText};
+use eventually_api::{Deadline, NewTask, QuickAdd as QuickAddText, Task};
 use leptos::ev::{Event, SubmitEvent};
 use leptos::html::Input;
 use leptos::prelude::*;
@@ -38,9 +38,9 @@ pub(crate) fn QuickAdd(
     /// Whether the field takes the focus when it appears.
     #[prop(optional)]
     autofocus: bool,
-    /// Called after a task is added.
+    /// Called with each task added.
     #[prop(optional)]
-    on_added: Option<Callback<()>>,
+    on_added: Option<Callback<Task>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -117,7 +117,7 @@ pub(crate) fn QuickAdd(
                 return;
             }
             match created {
-                Ok(_) => {
+                Ok(task) => {
                     if let Some(field) = input.get_untracked() {
                         field.set_value("");
                     }
@@ -126,7 +126,7 @@ pub(crate) fn QuickAdd(
                     error.set(None);
                     app.tasks_changed();
                     if let Some(on_added) = on_added {
-                        on_added.run(());
+                        on_added.run(task);
                     }
                 }
                 // the server's reason goes where the preview is

@@ -63,6 +63,10 @@
     & .form-hours.is-problem input { border-style: dashed; border-color: var(--ink); }
   }
   .push-line { margin-top: var(--gap-2); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); & b { font-weight: 650; } & > p { flex: 1 1 20rem; color: var(--ink); } }
+  /* the devices they're pushed to: rows like the people lists, a name renamed in place */
+  .devices { margin-top: var(--gap-3); }
+  .device-rename { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-2) var(--gap-4); & .form-input { flex: 1 1 14rem; min-width: 0; } }
+  .push-test { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); margin-top: var(--gap-3); & p { flex: 1 1 18rem; font-size: var(--text-s); color: var(--ink-2); & b { color: var(--ink); font-weight: 650; } } }
   .cadences { list-style: none; margin: var(--gap-3) 0 0; padding: 0; }
   .cadence {
     display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: var(--gap-2); border-bottom: 1px solid var(--rule); padding: 2px 0;

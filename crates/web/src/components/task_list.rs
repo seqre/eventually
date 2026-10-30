@@ -1266,7 +1266,7 @@ fn AddSubTask(parent: i64, title: String, rows: Rows) -> impl IntoView {
         .with_untracked(|family| family.task(parent).map(|task| task.category_id));
     let label = t_string!(i18n, sub_tasks.add_to, title = title.clone()).to_string();
     let close = move || rows.adding.set(None);
-    let added = Callback::new(move |()| {
+    let added = Callback::new(move |_: Task| {
         // the new sub-task shows under its parent even if they were folded away
         rows.folded.update(|folded| {
             if folded.remove(&parent) {

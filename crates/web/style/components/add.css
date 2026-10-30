@@ -1,0 +1,15 @@
+/* The Add screen (A4, A5): the quick-add field, bigger to tap, with the tasks just added under it. */
+@layer components {
+  .add-page { max-width: 46rem; }
+  .add-page .quick-add-form { margin-top: var(--gap-4); }
+  /* 16px, so a phone doesn't zoom in on the field as it takes the focus */
+  .add-page .quick-add { height: 48px; padding: 0 12px; border-color: var(--ink); & input { font-size: 16px; } }
+  .added { list-style: none; margin: var(--gap-5) 0 0; padding: 0; border-top: 2px solid var(--rule-strong); }
+  .added-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gap-4); align-items: center;
+    min-height: 48px; padding: 4px 0; border-bottom: 1px solid var(--rule);
+  }
+  .added-title { font-weight: 600; overflow-wrap: anywhere; }
+  .added-meta { display: block; font-size: var(--text-s); color: var(--ink-2); }
+  .add-more { margin-top: var(--gap-4); font-size: var(--text-s); color: var(--ink-2); }
+}

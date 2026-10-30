@@ -1,4 +1,4 @@
-//! The settings for notifications (N2, N3): browser notifications in this browser, when the
+//! The settings for notifications (N2, N3): the devices they're pushed to, when the
 //! digests go out and the quiet hours, and how often each kind of reminder comes back. What
 //! others do in a shared category is chosen on its sharing page. Styles:
 //! `style/components/notifications.css`.
@@ -9,11 +9,11 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use super::settings_devices::PushDevices;
 use super::settings_pacing::NumberBox;
 use crate::api::{self, ApiError};
-use crate::components::{ErrorLine, Icon, IconName, ServerError};
+use crate::components::{ErrorLine, ServerError};
 use crate::i18n::{t, t_string, use_i18n};
-use crate::push::{self, PushFailure, PushState};
 
 /// A time of day typed in a box, in whole minutes: "8", "08:30", "18.30" or "1830".
 fn parse_time(text: &str) -> Option<Time> {
@@ -196,7 +196,7 @@ fn DigestsSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
                 {t!(i18n, settings.notifications_heading)}
             </h2>
             <p>{t!(i18n, settings.notifications_intro)}</p>
-            <PushLine />
+            <PushDevices />
             <form class="form" on:submit=save>
                 <div class="notify-lines">
                     <div class="notify-line">
@@ -306,87 +306,6 @@ fn TimeBox(
                 }
             />
         </label>
-    }
-}
-
-/// Browser notifications in this browser: whether the digests come here, and the way to turn
-/// them on or off. The browser asks for permission the first time.
-#[component]
-fn PushLine() -> impl IntoView {
-    let i18n = use_i18n();
-    let version = RwSignal::new(0_u32);
-    let state = LocalResource::new(move || {
-        version.track();
-        push::state()
-    });
-    let failure = RwSignal::new(None::<PushFailure>);
-    let busy = RwSignal::new(false);
-
-    let turn_on = move |_| {
-        busy.set(true);
-        spawn_local(async move {
-            failure.set(push::turn_on().await.err());
-            busy.set(false);
-            version.update(|version| *version += 1);
-        });
-    };
-    let turn_off = move |_| {
-        busy.set(true);
-        spawn_local(async move {
-            failure.set(push::turn_off().await.err().map(PushFailure::Api));
-            busy.set(false);
-            version.update(|version| *version += 1);
-        });
-    };
-    let on_button = move |label: AnyView| {
-        view! {
-            <p class="form-actions">
-                <button type="button" class="action" disabled=busy on:click=turn_on>
-                    <Icon name=IconName::Bell />
-                    {label}
-                </button>
-            </p>
-        }
-    };
-
-    let line = move || {
-        let state = state.get()?;
-        Some(match state {
-            Err(_) => view! { <p><ServerError /></p> }.into_any(),
-            Ok(PushState::Unsupported) => view! { <p>{t!(i18n, push.unsupported)}</p> }.into_any(),
-            Ok(PushState::Blocked) => view! { <p>{t!(i18n, push.blocked)}</p> }.into_any(),
-            Ok(PushState::Off) => view! {
-                <p>{t!(i18n, push.off, <b> = <b />)}</p>
-                {on_button(t!(i18n, push.turn_on).into_any())}
-            }
-            .into_any(),
-            Ok(PushState::Elsewhere) => view! {
-                <p>{t!(i18n, push.elsewhere, <b> = <b />)}</p>
-                {on_button(t!(i18n, push.use_here).into_any())}
-            }
-            .into_any(),
-            Ok(PushState::On) => view! {
-                <p>{t!(i18n, push.on, <b> = <b />)}</p>
-                <p class="form-actions">
-                    <button type="button" class="action" disabled=busy on:click=turn_off>
-                        {t!(i18n, push.turn_off)}
-                    </button>
-                </p>
-            }
-            .into_any(),
-        })
-    };
-    let failed = move || {
-        failure.get().map(|failure| match failure {
-            PushFailure::Blocked => view! { <p class="form-message" role="alert">{t!(i18n, push.blocked_now, <b> = <b />)}</p> }.into_any(),
-            PushFailure::Browser => view! { <p class="form-message" role="alert">{t!(i18n, push.failed, <b> = <b />)}</p> }.into_any(),
-            PushFailure::Api(error) => view! { <ErrorLine error=Signal::stored(Some(error)) /> }.into_any(),
-        })
-    };
-
-    view! {
-        <div class="push-line">{line}</div>
-        {failed}
     }
 }
 

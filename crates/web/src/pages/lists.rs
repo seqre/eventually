@@ -5,8 +5,8 @@ use leptos_router::hooks::{use_location, use_navigate, use_query_map};
 
 use crate::api::{self, RankedList};
 use crate::components::{
-    Attention, Gantt, Layout, LayoutSwitch, ListView, PageHead, Profile, Ranking, ServerError,
-    TaskList, TaskTable, use_layout,
+    Attention, Gantt, InstallNudge, Layout, LayoutSwitch, ListView, PageHead, Profile, Ranking,
+    ServerError, TaskList, TaskTable, use_layout,
 };
 use crate::effort;
 use crate::family::Family;
@@ -190,6 +190,8 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
                 </p>
             })
         }}
+        // on a phone, until the app is installed; in the installed app, notifications here (A4)
+        {(ranking == Ranking::NextUp).then(|| view! { <InstallNudge /> })}
         <div class="page-head-controls">
             <Filters filter />
             {switchable.then(|| view! { <LayoutSwitch layout /> })}

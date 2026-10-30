@@ -272,8 +272,8 @@ fn TabBar() -> impl IntoView {
 
     // a task added from a category's page goes into that category
     let add_href = move || match app.current_category.get() {
-        Some(id) => format!("/tasks/new?category={id}"),
-        None => "/tasks/new".to_owned(),
+        Some(id) => format!("/add?category={id}"),
+        None => "/add".to_owned(),
     };
 
     view! {
@@ -289,7 +289,7 @@ fn TabBar() -> impl IntoView {
             <a
                 class="tabbar-item is-add"
                 href=add_href
-                aria-current=current("/tasks/new", false)
+                aria-current=current("/add", false)
             >
                 <Icon name=IconName::Plus />
                 {t!(i18n, nav.add)}

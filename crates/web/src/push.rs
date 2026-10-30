@@ -3,7 +3,7 @@
 //! subscription. A user's notifications are pushed to each device they turned push on in.
 
 use base64ct::{Base64UrlUnpadded, Encoding};
-use eventually_api::{NewPushDevice, PushKeys, guess_device_name};
+use eventually_api::{NewPushDevice, PushDevice, PushKeys, guess_device_name};
 use js_sys::{Promise, Reflect, Uint8Array};
 use leptos::prelude::window;
 use serde::Deserialize;
@@ -15,12 +15,15 @@ use web_sys::{
 };
 
 use crate::api::{self, ApiError};
+use crate::install;
 
 /// Where push stands for the user in this browser.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PushState {
     /// The browser can't push, or the page isn't served securely.
     Unsupported,
+    /// Safari on an iPhone or iPad, which pushes only to the app installed on the Home Screen.
+    NeedsInstall,
     /// The browser blocks notifications from the app.
     Blocked,
     /// Push is off: no device gets the digests.
@@ -29,6 +32,16 @@ pub(crate) enum PushState {
     On,
     /// The digests are pushed to other devices, not this browser.
     Elsewhere,
+}
+
+/// Where push stands, with the user's devices and which of them is this browser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Overview {
+    pub(crate) state: PushState,
+    /// Oldest first.
+    pub(crate) devices: Vec<PushDevice>,
+    /// The device that's this browser, if push is on in it.
+    pub(crate) here: Option<i64>,
 }
 
 /// Why push couldn't be turned on.
@@ -107,45 +120,51 @@ fn as_api(subscription: &web_sys::PushSubscription, name: String) -> Option<NewP
     })
 }
 
-/// What to call this browser's device.
-fn device_name() -> String {
+/// What to call this browser's device, `fallback` when the browser can't be told.
+fn device_name(fallback: &str) -> String {
     let user_agent = window().navigator().user_agent().unwrap_or_default();
-    guess_device_name(&user_agent).unwrap_or_else(|| "Browser".to_owned())
-}
-
-/// The ID of this browser's device, if push is on in it.
-async fn this_device() -> Result<Option<i64>, ApiError> {
-    let devices = api::push_devices().await?;
-    let here = local_subscription().await.map(|here| here.endpoint());
-    Ok(here.and_then(|here| {
-        devices
-            .iter()
-            .find(|device| device.endpoint == here)
-            .map(|device| device.id)
-    }))
+    guess_device_name(&user_agent).unwrap_or_else(|| fallback.to_owned())
 }
 
 /// Where push stands: whether the browser allows it, and whether the server pushes to this
 /// browser, only to other devices or nowhere.
 pub(crate) async fn state() -> Result<PushState, ApiError> {
-    if !supported() {
-        return Ok(PushState::Unsupported);
-    }
-    if Notification::permission() == NotificationPermission::Denied {
-        return Ok(PushState::Blocked);
-    }
+    overview().await.map(|overview| overview.state)
+}
+
+/// Where push stands, with the user's devices, which can be renamed and removed from any browser.
+pub(crate) async fn overview() -> Result<Overview, ApiError> {
     let devices = api::push_devices().await?;
-    if devices.is_empty() {
-        return Ok(PushState::Off);
-    }
-    let here = local_subscription().await.map(|here| here.endpoint());
-    Ok(
-        if here.is_some_and(|here| devices.iter().any(|device| device.endpoint == here)) {
-            PushState::On
+    let here = match local_subscription().await {
+        Some(here) => {
+            let here = here.endpoint();
+            devices
+                .iter()
+                .find(|device| device.endpoint == here)
+                .map(|device| device.id)
+        }
+        None => None,
+    };
+    let state = if !supported() {
+        if install::apple_mobile() && !install::standalone() {
+            PushState::NeedsInstall
         } else {
-            PushState::Elsewhere
-        },
-    )
+            PushState::Unsupported
+        }
+    } else if Notification::permission() == NotificationPermission::Denied {
+        PushState::Blocked
+    } else if here.is_some() {
+        PushState::On
+    } else if devices.is_empty() {
+        PushState::Off
+    } else {
+        PushState::Elsewhere
+    };
+    Ok(Overview {
+        state,
+        devices,
+        here,
+    })
 }
 
 async fn wait(promise: Result<Promise, JsValue>) -> Result<JsValue, PushFailure> {
@@ -155,8 +174,9 @@ async fn wait(promise: Result<Promise, JsValue>) -> Result<JsValue, PushFailure>
 }
 
 /// Asks for permission to show notifications if the browser hasn't been asked yet, subscribes
-/// this browser to push and has the server push the digests here too.
-pub(crate) async fn turn_on() -> Result<(), PushFailure> {
+/// this browser to push and has the server push the digests here too, to a device named after the
+/// browser, or `fallback` when it can't be told.
+pub(crate) async fn turn_on(fallback: &str) -> Result<(), PushFailure> {
     if !supported() {
         return Err(PushFailure::Browser);
     }
@@ -187,7 +207,7 @@ pub(crate) async fn turn_on() -> Result<(), PushFailure> {
         .await?
         .dyn_into()
         .map_err(|_| PushFailure::Browser)?;
-    let device = as_api(&subscription, device_name()).ok_or(PushFailure::Browser)?;
+    let device = as_api(&subscription, device_name(fallback)).ok_or(PushFailure::Browser)?;
     api::register_push_device(&device)
         .await
         .map_err(PushFailure::Api)?;
@@ -206,7 +226,7 @@ fn same_key(subscription: &web_sys::PushSubscription, key: &[u8]) -> bool {
 
 /// Stops pushing the digests to this browser, and unsubscribes it.
 pub(crate) async fn turn_off() -> Result<(), ApiError> {
-    if let Some(id) = this_device().await? {
+    if let Some(id) = overview().await?.here {
         api::delete_push_device(id).await?;
     }
     if let Some(here) = local_subscription().await

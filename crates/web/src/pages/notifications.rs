@@ -11,10 +11,11 @@ use leptos::task::spawn_local;
 use leptos_i18n::I18nContext;
 
 use crate::api::{self, ApiError};
-use crate::components::{ErrorLine, Icon, IconName, Mark, PaceMark, PageHead, ServerError};
+use crate::components::{
+    ErrorLine, Icon, IconName, Mark, PaceMark, PageHead, PushOffer, ServerError,
+};
 use crate::format;
 use crate::i18n::{Locale, t, t_string, use_i18n};
-use crate::push::{self, PushFailure, PushState};
 use crate::state::{date_locale, use_app};
 use crate::words;
 
@@ -107,7 +108,7 @@ pub(crate) fn NotificationsPage() -> impl IntoView {
             </div>
         </Show>
         <ErrorLine error />
-        <PushOffer />
+        <PushOffer in_app=false />
         <Show when=move || { loaded.get() == Feed::Shown && empty.get() }>
             <p class="feed-empty">{t!(i18n, notifications.empty)}</p>
         </Show>
@@ -396,87 +397,5 @@ fn NoticeRow(notice: Notice, day: Date) -> impl IntoView {
             <span>{text}{category}</span>
             {action}
         </li>
-    }
-}
-
-/// The browser storage key that remembers the offer was turned down.
-const OFFER_KEY: &str = "eventually.push-offer";
-
-fn offer_dismissed() -> bool {
-    window()
-        .local_storage()
-        .ok()
-        .flatten()
-        .and_then(|storage| storage.get_item(OFFER_KEY).ok().flatten())
-        .is_some()
-}
-
-/// Where the offer to turn on browser notifications stands.
-#[derive(Debug, Clone, PartialEq)]
-enum Offer {
-    Hidden,
-    Asking,
-    On,
-    Blocked,
-    Failed,
-    Refused(ApiError),
-}
-
-/// The one offer to get the digests as browser notifications too: while push is off and the
-/// offer hasn't been turned down in this browser. Settings has the way to change it later.
-#[component]
-fn PushOffer() -> impl IntoView {
-    let i18n = use_i18n();
-    let offer = RwSignal::new(Offer::Hidden);
-    if !offer_dismissed() {
-        spawn_local(async move {
-            if push::state().await == Ok(PushState::Off) {
-                offer.set(Offer::Asking);
-            }
-        });
-    }
-    let turn_on = move |_| {
-        spawn_local(async move {
-            offer.set(match push::turn_on().await {
-                Ok(()) => Offer::On,
-                Err(PushFailure::Blocked) => Offer::Blocked,
-                Err(PushFailure::Browser) => Offer::Failed,
-                Err(PushFailure::Api(error)) => Offer::Refused(error),
-            });
-        });
-    };
-    let not_now = move |_| {
-        if let Ok(Some(storage)) = window().local_storage() {
-            // without storage it comes back next time, which is all that happens
-            let _ = storage.set_item(OFFER_KEY, "dismissed");
-        }
-        offer.set(Offer::Hidden);
-    };
-
-    move || {
-        let line = match offer.get() {
-            Offer::Hidden => return None,
-            Offer::Asking => view! {
-                <p>{t!(i18n, notifications.offer)}</p>
-                <p class="form-actions">
-                    <button type="button" class="action" on:click=turn_on>
-                        <Icon name=IconName::Bell />
-                        {t!(i18n, push.turn_on)}
-                    </button>
-                    <button type="button" class="action is-quiet" on:click=not_now>
-                        {t!(i18n, notifications.not_now)}
-                    </button>
-                </p>
-            }
-            .into_any(),
-            Offer::On => view! {
-                <p role="status">{t!(i18n, notifications.offer_on, <b> = <b />, <a> = <a href="/settings#notifications" />)}</p>
-            }
-            .into_any(),
-            Offer::Blocked => view! { <p role="status">{t!(i18n, push.blocked_now, <b> = <b />)}</p> }.into_any(),
-            Offer::Failed => view! { <p role="status">{t!(i18n, push.failed, <b> = <b />)}</p> }.into_any(),
-            Offer::Refused(error) => view! { <ErrorLine error=Signal::stored(Some(error)) /> }.into_any(),
-        };
-        Some(view! { <div class="push-offer">{line}</div> })
     }
 }

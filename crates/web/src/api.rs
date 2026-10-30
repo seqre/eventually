@@ -10,7 +10,8 @@ use eventually_api::{
     NewPushDevice, NewTask, NotificationChoices, NotificationFeed, NotificationSettings,
     PacingSummary, PasswordResetCheck, Person, Place, Problem, PushDevice, PushKey, QuickAdd,
     RankedListQuery, RankingWeights, ScheduleDates, SchedulePreview, Task, TaskStateFilter,
-    UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile, UpdateTask, User,
+    TestPush, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile, UpdatePushDevice,
+    UpdateTask, User,
 };
 use gloo_net::http::{Request, Response};
 use leptos::prelude::window;
@@ -457,6 +458,20 @@ pub(crate) async fn push_devices() -> ApiResult<Vec<PushDevice>> {
 pub(crate) async fn register_push_device(device: &NewPushDevice) -> ApiResult<PushDevice> {
     let request = Request::post("/api/v1/me/push-devices").json(device);
     json(send(request, true).await?).await
+}
+
+/// Gives one of the user's devices another name.
+pub(crate) async fn rename_push_device(
+    id: i64,
+    update: &UpdatePushDevice,
+) -> ApiResult<PushDevice> {
+    let url = format!("/api/v1/me/push-devices/{id}");
+    json(send(Request::patch(&url).json(update), true).await?).await
+}
+
+/// Pushes a test notification to each of the user's devices.
+pub(crate) async fn test_push() -> ApiResult<TestPush> {
+    json(send(Request::post("/api/v1/me/push-devices/test").build(), true).await?).await
 }
 
 /// Stops pushing the user's notifications to one of their devices.

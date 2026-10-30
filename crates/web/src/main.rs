@@ -13,6 +13,7 @@ mod deadline;
 mod effort;
 mod family;
 mod format;
+mod install;
 mod order;
 mod pages;
 mod push;
@@ -39,14 +40,16 @@ use leptos_router::path;
 use crate::components::Shell;
 use crate::i18n::I18nContextProvider;
 use crate::pages::{
-    AccountsPage, CategoriesPage, CategoryPage, EditCategoryPage, InboxPage, InvitationsPage,
-    JoinPage, LoginPage, NewTaskPage, NextUpPage, NotFoundPage, NotificationsPage, QuickWinsPage,
-    RankingPage, ResetPasswordPage, SettingsPage, SharingPage, TaskPage, UpForGrabsPage,
-    WheneverPage,
+    AccountsPage, AddPage, CategoriesPage, CategoryPage, EditCategoryPage, InboxPage,
+    InvitationsPage, JoinPage, LoginPage, NewTaskPage, NextUpPage, NotFoundPage, NotificationsPage,
+    QuickWinsPage, RankingPage, ResetPasswordPage, SettingsPage, SharingPage, TaskPage,
+    UpForGrabsPage, WheneverPage,
 };
 
 fn main() {
     console_error_panic_hook::set_once();
+    // the browser offers to install the app once, as it starts
+    install::listen();
     mount_to_body(App);
 }
 
@@ -69,6 +72,7 @@ fn App() -> impl IntoView {
                         <Route path=path!("/categories/:id") view=CategoryPage />
                         <Route path=path!("/categories/:id/edit") view=EditCategoryPage />
                         <Route path=path!("/categories/:id/sharing") view=SharingPage />
+                        <Route path=path!("/add") view=AddPage />
                         <Route path=path!("/tasks/new") view=NewTaskPage />
                         <Route path=path!("/tasks/:id") view=TaskPage />
                         <Route path=path!("/settings") view=SettingsPage />

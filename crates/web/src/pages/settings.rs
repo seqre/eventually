@@ -4,16 +4,17 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::{self, ApiError};
-use crate::components::{ErrorLine, PageHead};
+use crate::components::{ErrorLine, InstallSection, PageHead};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::settings_notifications::NotificationSettingsSections;
 use crate::pages::settings_pacing::PacingSettings;
 use crate::pages::settings_ranking::{FreeTimeSection, QuickWinsSection};
+use crate::push;
 use crate::state::use_app;
 
 /// The user's settings: the time zone their days follow (S8), their free time (F1, F2), Quick
-/// wins (P12), and logging out.
+/// wins (P12), installing the app (A4), notifications, and logging out.
 #[component]
 pub(crate) fn SettingsPage() -> impl IntoView {
     let i18n = use_i18n();
@@ -24,21 +25,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
     let error = RwSignal::new(None::<ApiError>);
     let saved = RwSignal::new(false);
 
-    let mut zones = format::time_zones();
-    if !zones.contains(&zone.get_untracked()) {
-        zones.insert(0, zone.get_untracked());
-    }
-    let options = zones
-        .into_iter()
-        .map(|name| {
-            let value = name.clone();
-            view! {
-                <option value=value.clone() selected=move || zone.get() == value>
-                    {name}
-                </option>
-            }
-        })
-        .collect_view();
+    let options = zone_options(zone);
 
     let save = move |event: SubmitEvent| {
         event.prevent_default();
@@ -118,9 +105,29 @@ pub(crate) fn SettingsPage() -> impl IntoView {
         <FreeTimeSection />
         <PacingSettings />
         <QuickWinsSection />
+        <InstallSection />
         <NotificationSettingsSections />
         <AccountSection />
     }
+}
+
+/// The time zones to choose from, with `zone`'s even when the browser doesn't know it.
+fn zone_options(zone: RwSignal<String>) -> impl IntoView {
+    let mut zones = format::time_zones();
+    if !zones.contains(&zone.get_untracked()) {
+        zones.insert(0, zone.get_untracked());
+    }
+    zones
+        .into_iter()
+        .map(|name| {
+            let value = name.clone();
+            view! {
+                <option value=value.clone() selected=move || zone.get() == value>
+                    {name}
+                </option>
+            }
+        })
+        .collect_view()
 }
 
 #[component]
@@ -129,7 +136,9 @@ fn AccountSection() -> impl IntoView {
     let app = use_app();
     let log_out = move |_| {
         spawn_local(async move {
-            // the session is gone either way once the login page loads
+            // whoever uses this browser next doesn't get the user's notifications; the session
+            // is gone either way once the login page loads
+            let _ = push::turn_off().await;
             let _ = api::log_out().await;
             let _ = window().location().set_href("/login");
         });

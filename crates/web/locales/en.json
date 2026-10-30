@@ -24,7 +24,8 @@
   "errors": {
     "unreachable": "<b>The server didn’t answer.</b> Try again in a moment.",
     "refused": "<b>That didn’t work.</b> The server said: {{ detail }}.",
-    "failed": "<b>That didn’t work.</b> Try again in a moment."
+    "failed": "<b>That didn’t work.</b> Try again in a moment.",
+    "offline": "<b>You’re offline.</b> eventually picks up again once you’re back online."
   },
   "effort": {
     "minutes": "{{ n }} min",
@@ -907,16 +908,32 @@
     "day_ordinal_other": "{{ count }}th"
   },
   "push": {
-    "off": "Browser notifications are <b>off</b>.",
-    "on": "<b>On in this browser.</b> Your digests come here as notifications too.",
-    "elsewhere": "<b>On in another browser.</b> They go to one browser at a time: the one you last turned them on in.",
+    "off": "Notifications are <b>off</b>: no device gets your digests.",
+    "on": "<b>On here.</b> Your digests come to this device as notifications.",
+    "on_others": "<b>On here.</b> Your digests come to this device as notifications, and to the others below.",
+    "elsewhere": "<b>Not on this device.</b> Your digests go to the devices below.",
+    "needs_install": "<b>On an iPhone or iPad, notifications need the app on the Home Screen.</b> <a>Install it</a>, then turn them on there.",
     "blocked": "This browser blocks notifications from eventually. Allow them in its site settings, then come back here to turn them on.",
     "unsupported": "This browser can’t show notifications from eventually.",
     "turn_on": "Turn them on",
-    "use_here": "Use this browser instead",
-    "turn_off": "Turn them off",
+    "turn_on_here": "Turn them on here",
+    "turn_on_too": "Turn them on here too",
+    "turn_off": "Turn them off here",
     "blocked_now": "<b>This browser blocked them.</b> To get them after all, allow notifications for eventually in the browser’s site settings.",
-    "failed": "<b>This browser couldn’t turn them on.</b> Try again in a while."
+    "failed": "<b>This browser couldn’t turn them on.</b> Try again in a while.",
+    "fallback_name": "Browser",
+    "here": "This device",
+    "added": "Added {{ date }}",
+    "rename": "Rename",
+    "rename_label": "New name for {{ name }}",
+    "save_name": "Save",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "removed": "<b>Removed {{ name }}.</b> It gets no more notifications.",
+    "test": "Send a test notification",
+    "test_hint": "To every device above, quiet hours or not.",
+    "test_sent_one": "<b>Sent to 1 device.</b> It should show it within a minute.",
+    "test_sent_other": "<b>Sent to {{ count }} devices.</b> Each should show it within a minute."
   },
   "notifications": {
     "title": "Notifications",
@@ -975,5 +992,30 @@
     "follow_again": "Follow {{ parent }} again",
     "saved": "<b>Saved.</b> Only for you.",
     "reset": "<b>Back as they were.</b>"
+  },
+  "install": {
+    "heading": "The app",
+    "offered": "Installed, eventually opens from your home screen in a window of its own, adds tasks from its icon and sends your digests to this device.",
+    "install": "Install the app",
+    "by_hand": "Installed, eventually opens from your Home Screen in a window of its own, adds tasks from its icon and sends your digests to this device. On an iPhone or iPad, that’s the only way to get notifications.",
+    "step_share": "Tap <b>Share</b> in Safari.",
+    "step_add": "Choose <b>Add to Home Screen</b>.",
+    "step_open": "Open eventually from the Home Screen, and turn notifications on there.",
+    "from_menu": "Installed, eventually opens in a window of its own and adds tasks from its icon. Browsers that can install it have <b>Install</b> or <b>Add to Home Screen</b> in their menu; in any other, it works the same in a tab.",
+    "installed": "<b>You’re in the installed app.</b> Long-press or right-click its icon for <b>Add a task</b>.",
+    "just_installed": "<b>Installed.</b> Open eventually from your home screen.",
+    "nudge": "<b>Install eventually on this phone</b> to add tasks from its icon and get your digests as notifications.",
+    "nudge_install": "Install",
+    "nudge_by_hand": "<b>Add eventually to your Home Screen</b> to add tasks from its icon and get your digests as notifications.",
+    "nudge_how": "Show me how",
+    "nudge_menu": "<b>Install eventually on this phone</b> from your browser’s menu, to add tasks from its icon and get your digests as notifications.",
+    "push_offer": "Get your digests as notifications on this device? They come at the same times as in the app."
+  },
+  "add": {
+    "title": "Add a task",
+    "just_added": "Just added",
+    "more": "Need a description, sub-tasks or an assignee?",
+    "full_form": "Open the full form",
+    "in_category": "In {{ category }}"
   }
 }

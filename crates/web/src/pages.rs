@@ -1,5 +1,6 @@
 //! One module per page.
 
+mod add;
 mod admin;
 mod categories;
 mod category;
@@ -12,6 +13,7 @@ mod login;
 mod not_found;
 mod notifications;
 mod settings;
+mod settings_devices;
 mod settings_notifications;
 mod settings_pacing;
 mod settings_ranking;
@@ -19,6 +21,7 @@ mod sharing;
 mod task;
 mod task_family;
 
+pub(crate) use add::AddPage;
 pub(crate) use admin::{AccountsPage, InvitationsPage, RankingPage};
 pub(crate) use categories::CategoriesPage;
 pub(crate) use category::{CategoryPage, InboxPage};

@@ -1,0 +1,11 @@
+/* Installing the app (A4): the line in Settings with Safari's steps, and the nudge on a phone's Next up between hairlines, like the offer of notifications. */
+@layer components {
+  .install-line { margin-top: var(--gap-2); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); & b { font-weight: 650; } & > p { flex: 1 1 20rem; } }
+  .install-steps { flex-basis: 100%; margin: var(--gap-2) 0 0; padding-left: 1.4em; display: grid; gap: 2px; & b { font-weight: 650; } }
+  .install-offer {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-5); margin-top: var(--gap-4); max-width: 46rem;
+    border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+    & > p { flex: 1 1 18rem; padding: 8px 0; & b { font-weight: 650; } }
+    & .form-actions { gap: 0 var(--gap-4); }
+  }
+}
