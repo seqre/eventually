@@ -1059,7 +1059,7 @@ expression: spec
             "type": "object"
           },
           {
-            "description": "A task on its own needs close to or more than the free time before its deadline. A\nsub-task is named only when the task it is part of isn't.",
+            "description": "A task on its own needs close to or more than the free time before its deadline. A\nsub-task is named only when the task it is part of isn't. A task past its deadline isn't\none: it is overdue.",
             "properties": {
               "pacing": {
                 "allOf": [

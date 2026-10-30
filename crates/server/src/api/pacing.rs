@@ -107,11 +107,13 @@ pub(crate) async fn of_user(
         .collect();
     let mut over = Vec::new();
     let mut tight = Vec::new();
+    // a task past its deadline is overdue rather than behind pace
     for task in outermost(&warned.deadline, |pacing| {
-        matches!(
-            pacing.status,
-            Some(api::PacingStatus::Tight | api::PacingStatus::Over)
-        )
+        pacing.days_left > 0
+            && matches!(
+                pacing.status,
+                Some(api::PacingStatus::Tight | api::PacingStatus::Over)
+            )
     }) {
         let pacing = task.pacing.expect("only paced tasks warn");
         let warning = api::PacingWarning::Task {

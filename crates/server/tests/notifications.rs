@@ -374,6 +374,15 @@ async fn scenario() {
         true
     );
 
+    // past its hard deadline, the thesis is overdue, without a pacing nudge besides
+    at(&mut server, "2026-11-12T07:00:00Z").await;
+    let thursday = notices(&feed(&mut server, &mut ann).await["digests"][0]);
+    assert_eq!(thursday[0], "overdue Thesis");
+    assert!(
+        !thursday.contains(&"pacing Thesis".to_owned()),
+        "{thursday:?}"
+    );
+
     // Ben's digests have nothing of hers: he hears of nothing while she only works
     assert_eq!(feed(&mut server, &mut ben).await["digests"], json!([]));
 }

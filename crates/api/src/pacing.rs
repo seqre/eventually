@@ -195,7 +195,8 @@ pub enum PacingWarning {
         until: Date,
     },
     /// A task on its own needs close to or more than the free time before its deadline. A
-    /// sub-task is named only when the task it is part of isn't.
+    /// sub-task is named only when the task it is part of isn't. A task past its deadline isn't
+    /// one: it is overdue.
     Task {
         /// The task.
         task_id: i64,
