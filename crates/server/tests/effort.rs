@@ -218,10 +218,11 @@ async fn only_the_latest_check_in_can_be_undone() {
 }
 
 #[cot::test]
-async fn closed_tasks_take_no_check_ins() {
+async fn completed_tasks_take_check_ins_and_rejected_ones_dont() {
     let mut server = TestServer::new(NOW).await;
     let mut bob = server.user("bob").await;
     let done = task(&mut server, &mut bob, json!({ "title": "Done" })).await;
+    let dropped = task(&mut server, &mut bob, json!({ "title": "Dropped" })).await;
     bob.ok(
         &mut server,
         "POST",
@@ -230,11 +231,35 @@ async fn closed_tasks_take_no_check_ins() {
         StatusCode::OK,
     )
     .await;
+    bob.ok(
+        &mut server,
+        "POST",
+        &format!("/api/v1/tasks/{}/reject", dropped["id"]),
+        None,
+        StatusCode::OK,
+    )
+    .await;
+
+    let logged = check_in(&mut server, &mut bob, &done, Some(1.0)).await;
+    let done_path = format!("/api/v1/tasks/{}", done["id"]);
+    let spent = bob
+        .ok(&mut server, "GET", &done_path, None, StatusCode::OK)
+        .await;
+    assert_eq!(spent["time_spent"], 1.0);
+    bob.delete(
+        &mut server,
+        &format!("{done_path}/check-ins/{}", logged["id"]),
+    )
+    .await;
+    let spent = bob
+        .ok(&mut server, "GET", &done_path, None, StatusCode::OK)
+        .await;
+    assert_eq!(spent["time_spent"], 0.0);
 
     let (status, body) = bob
         .post(
             &mut server,
-            &format!("/api/v1/tasks/{}/check-ins", done["id"]),
+            &format!("/api/v1/tasks/{}/check-ins", dropped["id"]),
             json!({ "duration": 1.0 }),
         )
         .await;

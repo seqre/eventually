@@ -7879,6 +7879,223 @@ expression: spec
         }
       }
     },
+    "/api/v1/tasks/{id}/reopen": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A task.",
+                  "properties": {
+                    "assignee_id": {
+                      "description": "Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up\nfor grabs (P11). A task in a private category is always its owner's (P9).",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "category_id": {
+                      "description": "The category the task belongs to (C1).",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "closed": {
+                      "description": "When the task was completed, rejected or skipped; `null` while it is open.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created": {
+                      "description": "When the task was created.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Deadline"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The deadline, if the task has one (T9)."
+                    },
+                    "due": {
+                      "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effective_due": {
+                      "description": "The day that counts as the deadline for the reader, after their safety margin (M2, M7):\nthe same as `due` when their margin doesn't apply or rounds to 0 days. Never before\ntoday, unless `due` is. It is always sent next to `due` (M8); `null` without a deadline,\nand in the history of changes.",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "description": "The estimated effort in hours (T1); `null` for an unestimated task (T3). For a task with\nsub-tasks, its own estimate or its sub-tasks' total, whichever is greater (T6).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "ID of the task.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "open_sub_tasks": {
+                      "description": "How many of those are open. A task can be completed only when none are (K2).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "own_effort": {
+                      "description": "The task's own estimate in hours, as set on it: the same as `effort` for a task without\nsub-tasks.",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "pacing": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Pacing"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task is paced for the reader (F4, F5): for an open task with a deadline of its\nown and an estimate; `null` otherwise, and in the history of changes. A recurring task,\nor a sub-task of one, is paced only when its estimate is at or above the reader's limit\nfor recurring tasks (F6)."
+                    },
+                    "parent_id": {
+                      "description": "The task this one is a sub-task of (T7); `null` for a top-level task.",
+                      "format": "int64",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "rank": {
+                      "description": "The task's place in the ordered section (O1): 1 for the first, and the same for tied\ntasks. Sub-tasks are ordered among the sub-tasks of their parent. `null` outside the\nordered section. Tasks that haven't started yet keep their place,\nso the ranks in a list can skip a number (T8).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "recurrence": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Recurrence"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How the task recurs (T12); `null` for a task that doesn't."
+                    },
+                    "remaining_effort": {
+                      "description": "The effort still left in hours (T4); `null` for an unestimated task. For a task with\nsub-tasks, its open sub-tasks' remaining effort plus the part of its own that their\nestimates don't cover yet (T6).",
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "section": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Section"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The section of its category's list the task is in (C4), or of its parent's sub-tasks;\n`null` for a closed task. A task with an open sub-task that has a deadline is in the\ndeadline section even without a deadline of its own."
+                    },
+                    "start_date": {
+                      "description": "The earliest day the task can be worked on (T8).",
+                      "format": "date",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "$ref": "#/components/schemas/TaskState",
+                      "description": "Whether the task is open or how it was closed (K1)."
+                    },
+                    "sub_tasks": {
+                      "description": "How many sub-tasks the task has directly, open or closed. Check-ins and setting the\nremaining effort are only for tasks without any (T6).",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "time_spent": {
+                      "description": "The time logged through check-ins so far, in hours (T5), including the time logged on\nthe task's sub-tasks.",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "title": {
+                      "description": "The title.",
+                      "type": "string"
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Why"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the task is where it is in the list it came in (P6); `null` outside lists."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "category_id",
+                    "time_spent",
+                    "sub_tasks",
+                    "open_sub_tasks",
+                    "state",
+                    "created"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{id}/skip": {
       "post": {
         "parameters": [

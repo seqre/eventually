@@ -1,5 +1,5 @@
-//! Tasks: creating, editing, moving, closing and deleting them, with their effort, deadlines and
-//! start dates (T1–T5, T8, T9, T16, K1, K4, K6), their sub-tasks (T6, T7, K2, K3), their place in
+//! Tasks: creating, editing, moving, closing, reopening and deleting them, with their effort,
+//! deadlines and start dates (T1–T5, T8, T9, T16, K1, K4, K6, K8), their sub-tasks (T6, T7, K2, K3), their place in
 //! the category's order (C4, O1, O2, O4), who they are assigned to (S6, P11), how they recur
 //! (T12–T15), and quick-add (A5).
 
@@ -25,7 +25,7 @@ use crate::accounts;
 use crate::api::error::ApiError;
 use crate::assignment;
 use crate::events::{self, Change};
-use crate::models::{Category, Task};
+use crate::models::{Category, Event, Task};
 use crate::ranking;
 use crate::recurrence;
 use crate::tree::{self, Tree};
@@ -497,6 +497,106 @@ pub(super) async fn skip(
         query,
     )
     .await
+}
+
+/// Takes back closing a task (K8): it is open again, with the sub-tasks that closed together with
+/// it, and the next occurrence that closing it made is gone. Sub-tasks closed before it stay
+/// closed. A sub-task of a closed task can't be reopened on its own, and neither can an occurrence
+/// whose next one has changed since, as that would lose the change.
+pub(super) async fn reopen(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Path(task_id): Path<i64>,
+) -> cot::Result<Json<api::Task>> {
+    let user_id = user_id(&auth)?;
+    let now = clock.now();
+    let mut transaction = db.begin().await?;
+    let (task, category) = access::task(&mut transaction, user_id, task_id).await?;
+    let before = Tree::around(&mut transaction, &task).await?;
+    if before.is_open(task_id) {
+        return Err(ApiError::conflict("the task is already open").into());
+    }
+    if task
+        .parent
+        .as_ref()
+        .is_some_and(|parent| !before.is_open(foreign_key_id(parent)))
+    {
+        return Err(ApiError::conflict("the task's parent is closed: reopen that first").into());
+    }
+    remove_next_occurrence(&mut transaction, user_id, now, &task).await?;
+
+    let mut reopened = vec![task_id];
+    for id in before.subtree(task_id).into_iter().skip(1) {
+        let below = before.task(id);
+        let closed_together = below.completed == task.completed && below.rejected == task.rejected;
+        let parent = below.parent.as_ref().map(foreign_key_id);
+        if closed_together && parent.is_some_and(|parent| reopened.contains(&parent)) {
+            reopened.push(id);
+        }
+    }
+    for &id in &reopened {
+        let mut task = before.task(id).clone();
+        task.completed = None;
+        task.rejected = None;
+        task.skipped = false;
+        task.update(&mut transaction).await?;
+    }
+    let after = Tree::around(&mut transaction, &task).await?;
+    for &id in &reopened {
+        events::record(
+            &mut transaction,
+            Some(user_id),
+            now,
+            Change::updated(
+                "task.reopened",
+                "task",
+                id,
+                &before.view(id),
+                &after.view(id),
+            ),
+        )
+        .await?;
+    }
+    // whoever it was assigned to may have left the category since
+    let category_id = category.id.expect("stored categories have an ID");
+    assignment::settle(&mut transaction, user_id, now, &[category_id]).await?;
+    let task = query!(Task, $id == task_id)
+        .get(&mut transaction)
+        .await?
+        .expect("the task was just stored");
+    let view = personal_view(&mut transaction, user_id, clock.as_ref(), &task).await?;
+    transaction.commit().await?;
+
+    Ok(Json(view))
+}
+
+/// Deletes the occurrence that closing `task` made, if it did, as part of reopening it, unless
+/// the occurrence or a sub-task of it has changed since it was made.
+async fn remove_next_occurrence<DB: DatabaseBackend>(
+    mut db: DB,
+    user_id: i64,
+    now: Timestamp,
+    task: &Task,
+) -> cot::Result<()> {
+    let previous = Some(ForeignKey::from(task));
+    let Some(next) = query!(Task, $previous == previous).get(&mut db).await? else {
+        return Ok(());
+    };
+    let tree = Tree::around(&mut db, &next).await?;
+    for id in tree.subtree(id_of(&next)) {
+        let events = query!(Event, $entity_id == id).all(&mut db).await?;
+        if events
+            .iter()
+            .any(|event| event.entity == "task" && event.action != "task.recurred")
+        {
+            return Err(ApiError::conflict(
+                "the next occurrence has changed since, so this one can't be reopened",
+            )
+            .into());
+        }
+    }
+    delete_task(&mut db, user_id, now, next).await
 }
 
 /// Claims an open, unassigned task of a shared category: assigns it to the user (P11).

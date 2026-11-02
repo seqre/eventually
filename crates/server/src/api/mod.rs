@@ -175,6 +175,7 @@ impl App for ApiApp {
             Route::with_api_handler("/v1/tasks/{id}/complete", api_post(tasks::complete)),
             Route::with_api_handler("/v1/tasks/{id}/reject", api_post(tasks::reject)),
             Route::with_api_handler("/v1/tasks/{id}/skip", api_post(tasks::skip)),
+            Route::with_api_handler("/v1/tasks/{id}/reopen", api_post(tasks::reopen)),
             Route::with_api_handler("/v1/tasks/{id}/claim", api_post(tasks::claim)),
             Route::with_api_handler("/v1/tasks/{id}/place", api_post(tasks::place)),
             Route::with_api_handler("/v1/tasks/{id}/sub-tasks", api_get(tasks::sub_tasks)),

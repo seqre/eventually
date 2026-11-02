@@ -37,8 +37,8 @@ pub(super) async fn list(
     Ok(Json(check_ins.iter().map(view).collect()))
 }
 
-/// Logs work on an open task. A duration is added to the time spent and taken off the remaining
-/// effort, down to zero (T5).
+/// Logs work on an open task, or on a completed one, for how long it took. A duration is added to
+/// the time spent and taken off the remaining effort, down to zero (T5).
 pub(super) async fn create(
     auth: Auth,
     db: Database,
@@ -63,7 +63,7 @@ pub(super) async fn create(
 
     let mut transaction = db.begin().await?;
     let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
-    check_open(&task)?;
+    check_not_rejected(&task)?;
     let before = tasks::load_view(&mut transaction, &task).await?;
     if before.sub_tasks > 0 {
         return Err(ApiError::conflict(
@@ -125,7 +125,7 @@ pub(super) async fn delete(
         }
         return Err(ApiError::NotFound("check-in").into());
     }
-    check_open(&task)?;
+    check_not_rejected(&task)?;
     let before = tasks::load_view(&mut transaction, &task).await?;
 
     let mut effort = tasks::effort(&task);
@@ -157,9 +157,9 @@ async fn of_task<DB: cot::db::DatabaseBackend>(db: DB, task: &Task) -> cot::Resu
     Ok(check_ins)
 }
 
-fn check_open(task: &Task) -> Result<(), ApiError> {
-    if task.completed.is_some() || task.rejected.is_some() {
-        Err(ApiError::conflict("the task is closed"))
+fn check_not_rejected(task: &Task) -> Result<(), ApiError> {
+    if task.rejected.is_some() {
+        Err(ApiError::conflict("the task was rejected or skipped"))
     } else {
         Ok(())
     }
