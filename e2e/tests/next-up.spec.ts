@@ -66,10 +66,12 @@ test("Next up ranks by free time and says why", async ({ page, request }, testIn
     await expect(page.getByText("Ranked by calendar days")).toHaveCount(0);
     await selectTask(page, "Write the thesis");
     const row = page.locator(".task-list-row.is-selected");
-    await expect(row.locator(".task-list-why")).toContainText("Needs 40 h, and you’re free 16 h before");
+    // the sign-up is due first, and takes its 5 minutes of the 16 h
+    await expect(row.locator(".task-list-why")).toContainText("Needs 40 h, and you’re free 15 h 55 min before");
     await row.getByRole("button", { name: "Why first?" }).click();
     const math = row.locator(".why");
     await expect(math).toContainText("How it ranks");
+    await expect(math).toContainText("Earlier deadlines take 5 min of that free time.");
     await expect(math.locator(".why-row").filter({ hasText: "Pressure: left ÷ free" })).toContainText("2.5");
     await expect(math.locator(".why-row").filter({ hasText: "Hard deadline" })).toContainText("× 1.5");
     await expect(math.locator(".why-row.is-result")).toContainText("3.75");
@@ -98,7 +100,7 @@ test("Next up ranks by free time and says why", async ({ page, request }, testIn
     await expect(page.getByText("Saved. Next up now ranks by your free time.")).toBeVisible();
     await page.goto("/");
     await selectTask(page, "Write the thesis");
-    await expect(page.locator(".task-list-row.is-selected .task-list-why")).toContainText("you’re free 14 h before");
+    await expect(page.locator(".task-list-row.is-selected .task-list-why")).toContainText("you’re free 13 h 55 min before");
   });
 
   await test.step("Whenever merges the orders, Unranked last", async () => {

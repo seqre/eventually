@@ -103,7 +103,7 @@ test("a recurring task is added, skipped and comes back a week later", async ({ 
     await expect(page.getByText("Your own dates follow it now.")).toBeVisible();
     const limit = page.getByRole("textbox", { name: "Recurring tasks under this many hours aren’t paced" });
     await limit.fill("2");
-    await expect(page.getByText("Next up nudges with these now.")).toBeVisible();
+    await expect(page.getByText("Next up plans and nudges with these now.")).toBeVisible();
     await page.reload();
     await expect(page.getByRole("checkbox", { name: "Recurring tasks get it too" })).toBeChecked();
     await expect(page.getByRole("textbox", { name: "Recurring tasks under this many hours aren’t paced" })).toHaveValue("2");

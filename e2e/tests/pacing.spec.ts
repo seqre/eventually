@@ -93,7 +93,7 @@ test("the safety margin moves your own dates, and pacing says when it doesn't fi
     // Show it selects the row, whose note says why first
     await attention.getByRole("button", { name: "Show it" }).click();
     await expect(page.getByRole("radio", { name: "Select Exam" })).toBeChecked();
-    await expect(exam.locator(".pace-reason")).toContainText("Needs 5 h a day and you have 4 h, for the 6 days left.");
+    await expect(exam.locator(".pace-reason")).toContainText("Needs 5 h a day and you have 4 h, for 6 days.");
     await expect(page.locator(".profile-key-selected")).toHaveText("Exam");
     await shoot("next-up");
     await selectTask(page, "Thesis");
