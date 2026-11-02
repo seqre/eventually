@@ -4,11 +4,11 @@ The asks from [TODO.md](TODO.md), grouped by area. The `#` is the item's number 
 
 ## Working with tasks
 
-- [ ] **Complete in one click (#1).** Completing takes two clicks today: select the row, then Complete in the note under it. Add a direct control on the row that completes the task straight away; a task with open sub-tasks still has to ask first.
-- [ ] **Second click closes the row (#2).** Rows are selected through a radio input, which can't be unchecked by clicking it again, so selection needs its own toggle (`task_list.rs:1168`).
-- [ ] **Hours worked when completing (#7).** After completing, offer the "Worked on it" durations next to Undo, and log the choice as a check-in. It's optional and comes after the task is closed, so #1 stays one click.
-- [ ] **Undo (#5).** Only the latest check-in can be undone today, and a closed task can't be reopened at all. Add undo for complete, reject and skip, including what they brought along: closed sub-tasks and the next occurrence of a recurring task. Other changes are listed under Later.
-- [ ] **Save without a button (#15).** Save settings and edit forms on change, using the existing "Saved." lines as confirmation. This needs debouncing and clear handling of invalid values. Login, join and create forms keep their buttons.
+- [x] **Complete in one click (#1).** Completing takes two clicks today: select the row, then Complete in the note under it. Add a direct control on the row that completes the task straight away; a task with open sub-tasks still has to ask first.
+- [x] **Second click closes the row (#2).** Rows are selected through a radio input, which can't be unchecked by clicking it again, so selection needs its own toggle (`task_list.rs:1168`).
+- [x] **Hours worked when completing (#7).** After completing, offer the "Worked on it" durations next to Undo, and log the choice as a check-in. It's optional and comes after the task is closed, so #1 stays one click.
+- [x] **Undo (#5).** Only the latest check-in can be undone today, and a closed task can't be reopened at all. Add undo for complete, reject and skip, including what they brought along: closed sub-tasks and the next occurrence of a recurring task. Other changes are listed under Later.
+- [x] **Save without a button (#15).** Save settings and edit forms on change, using the existing "Saved." lines as confirmation. This needs debouncing and clear handling of invalid values. Login, join and create forms keep their buttons.
 
 ## Dates and lists
 

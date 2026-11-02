@@ -60,6 +60,8 @@ Existing task managers each cover part of this list, but none covers all of it. 
   - updating remaining effort directly, which overrides whatever it was before and doesn't change time spent.
 
   Every task shows its time spent so far. On a task with sub-tasks, that includes the time spent on all of them.
+
+  Right after completing a task without sub-tasks, the user can still say how long it took, which is logged as a check-in on the closed task.
 - **T6.** A task with sub-tasks can have its own estimate. If the estimates of its sub-tasks that aren't rejected add up to more, that sum is shown and used as its estimate instead. Its remaining effort is the sum of its open sub-tasks' remaining effort, plus the part of its estimate that its sub-tasks don't cover yet. The inputs in T5 apply only to tasks without sub-tasks.
   *Example: "Thesis" is estimated at 20 h and has two sub-tasks of 6 h and 4 h. Its remaining effort is 6 + 4 + 10 = 20 h, and the 10 h stay counted until they are split into more sub-tasks or the estimate is lowered.*
 - **T7.** A sub-task is always in the same category as its parent. Otherwise it has no special limitations: it can have its own effort, start date, deadline, dependencies, recurrence and sub-tasks.
@@ -82,6 +84,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **K5.** When a task that blocks other tasks is rejected, the user is asked whether to unblock those tasks or keep them blocked.
 - **K6.** Tasks can still be deleted. Deleting a task that blocks others asks the same question as K5.
 - **K7.** Deleting a category that contains tasks asks whether to delete them or move them to another category (e.g. the Inbox).
+- **K8.** Completing, rejecting or skipping a task can be undone. The task opens again with the sub-tasks that closed with it, and the next occurrence that closing it made is removed, unless that occurrence has changed since.
 
 ### 3.4 Ordering
 
