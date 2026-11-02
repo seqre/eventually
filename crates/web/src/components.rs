@@ -2,6 +2,7 @@
 
 mod category_select;
 pub(crate) mod check_in;
+pub(crate) mod closed_line;
 mod deadline_field;
 mod drag;
 mod effort_field;
@@ -25,6 +26,7 @@ mod task_table;
 mod why;
 
 pub(crate) use category_select::CategorySelect;
+pub(crate) use closed_line::ClosedLine;
 pub(crate) use deadline_field::DeadlineField;
 pub(crate) use effort_field::EffortField;
 pub(crate) use gantt::Gantt;

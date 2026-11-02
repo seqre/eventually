@@ -6,6 +6,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::{self, ApiResult, RankedList};
+use crate::components::closed_line::Closed;
 use crate::family::Family;
 use crate::format;
 use crate::i18n::{Locale, td_string, use_i18n};
@@ -32,6 +33,8 @@ pub(crate) struct AppState {
     notifications_version: RwSignal<u64>,
     /// A webhook's secret just made, with the webhook's ID, shown once on its page (A3).
     pub(crate) webhook_secret: RwSignal<Option<(i64, String)>>,
+    /// The task just closed, while its line is showing (K8).
+    pub(crate) closed: RwSignal<Option<Closed>>,
 }
 
 impl AppState {
@@ -61,6 +64,7 @@ impl AppState {
             unread: RwSignal::new(0),
             notifications_version: RwSignal::new(0),
             webhook_secret: RwSignal::new(None),
+            closed: RwSignal::new(None),
         }
     }
 

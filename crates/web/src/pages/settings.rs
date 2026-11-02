@@ -1,9 +1,9 @@
 use eventually_api::UpdateProfile;
-use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::{ErrorLine, InstallSection, PageHead};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
@@ -29,23 +29,28 @@ pub(crate) fn SettingsPage() -> impl IntoView {
 
     let options = zone_options(zone);
 
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        let update = UpdateProfile {
-            time_zone: Some(zone.get_untracked()),
-            ..UpdateProfile::default()
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            Some(UpdateProfile {
+                time_zone: Some(zone.get_untracked()),
+                ..UpdateProfile::default()
+            })
+        },
+        move |update: UpdateProfile| async move {
             match api::update_me(&update).await {
                 Ok(user) => {
                     error.set(None);
                     saved.set(true);
                     app.user.set(Some(user));
+                    true
                 }
-                Err(failure) => error.set(Some(failure)),
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
             }
-        });
-    };
+        },
+    );
 
     let username = move || {
         app.user
@@ -63,7 +68,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
         <PageHead title=Signal::derive(move || t_string!(i18n, settings.title).to_owned())>
             {move || username().map(|name| t!(i18n, settings.lede, <b> = <b />, name))}
         </PageHead>
-        <form class="form" on:submit=save>
+        <AutosaveForm autosave>
             <div class="form-field">
                 <label class="form-label" for="settings-time-zone">
                     {t!(i18n, settings.time_zone_label)}
@@ -90,7 +95,6 @@ pub(crate) fn SettingsPage() -> impl IntoView {
                 }}
             </p>
             <p class="form-actions">
-                <button type="submit" class="action">{t!(i18n, settings.save)}</button>
                 <Show when={
                     let device_zone = device_zone.clone();
                     move || zone.get() != device_zone
@@ -103,7 +107,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
                     </button>
                 </Show>
             </p>
-        </form>
+        </AutosaveForm>
         <FreeTimeSection />
         <PacingSettings />
         <QuickWinsSection />

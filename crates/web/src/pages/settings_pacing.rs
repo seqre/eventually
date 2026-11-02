@@ -4,11 +4,10 @@
 //! `style/components/free-time.css`.
 
 use eventually_api::{Margin, MarginRange, PacingLimits, UpdateProfile};
-use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
-use leptos::task::spawn_local;
 
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::{ErrorLine, Icon, IconName};
 use crate::effort;
 use crate::i18n::{t, t_string, use_i18n};
@@ -138,32 +137,39 @@ fn SafetyMarginSection() -> impl IntoView {
         rows.update(|rows| rows.push(row(box_text(from), "10".to_owned())));
         saved.set(false);
     };
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        tried.set(true);
-        let Ok(ranges) = table(&typed()) else {
-            return;
-        };
-        let margin = Margin {
-            ranges,
-            soft_deadlines: soft.get_untracked(),
-            recurring: recurring.get_untracked(),
-            categories: categories.get_value(),
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            let ranges = table(&typed()).ok()?;
+            Some(Margin {
+                ranges,
+                soft_deadlines: soft.get_untracked(),
+                recurring: recurring.get_untracked(),
+                categories: categories.get_value(),
+            })
+        },
+        move |margin: Margin| async move {
             match api::set_margin(&margin).await {
-                Ok(margin) => {
+                Ok(stored) => {
                     error.set(None);
                     saved.set(true);
                     tried.set(false);
-                    fill(margin);
+                    // the boxes stay as typed, and keep the focus, unless the server sorted them
+                    if stored.ranges == margin.ranges {
+                        categories.set_value(stored.categories);
+                    } else {
+                        fill(stored);
+                    }
                     // effective deadlines move with it
                     app.tasks_changed();
+                    true
                 }
-                Err(failure) => error.set(Some(failure)),
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
             }
-        });
-    };
+        },
+    );
 
     let unset = move || {
         free_time
@@ -176,7 +182,8 @@ fn SafetyMarginSection() -> impl IntoView {
         <section class="form-section" id="margin" aria-labelledby="margin-heading">
             <h2 class="form-section-heading" id="margin-heading">{t!(i18n, settings.margin_heading)}</h2>
             <p>{t!(i18n, settings.margin_intro)}</p>
-            <form class="form" on:submit=save>
+            // a problem shows once a box has been left, not while the first figure is being typed
+            <AutosaveForm autosave on:change=move |_| tried.set(true)>
                 <div>
                     <MarginTable rows saved tried />
                     <p class="form-actions">
@@ -217,10 +224,7 @@ fn SafetyMarginSection() -> impl IntoView {
                 <p class="form-message" role="status">
                     {move || saved.get().then(|| t!(i18n, settings.margin_saved, <b> = <b />))}
                 </p>
-                <p class="form-actions">
-                    <button type="submit" class="action">{t!(i18n, settings.save_margin)}</button>
-                </p>
-            </form>
+            </AutosaveForm>
         </section>
     }
 }
@@ -416,27 +420,29 @@ fn PacingNudgesSection() -> impl IntoView {
         )
     };
 
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        let Some(limits) = typed() else {
-            return;
-        };
-        let update = UpdateProfile {
-            pacing_limits: Some(limits),
-            ..UpdateProfile::default()
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            Some(UpdateProfile {
+                pacing_limits: Some(typed()?),
+                ..UpdateProfile::default()
+            })
+        },
+        move |update: UpdateProfile| async move {
             match api::update_me(&update).await {
                 Ok(user) => {
                     error.set(None);
                     saved.set(true);
                     app.user.set(Some(user));
                     app.tasks_changed();
+                    true
                 }
-                Err(failure) => error.set(Some(failure)),
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
             }
-        });
-    };
+        },
+    );
     let percent_problem =
         Signal::derive(move || parse_percent(&tight.get()).is_none_or(|tight| tight == 0));
     let effort_problem = Signal::derive(move || parse_from(&effort_text.get()).is_none());
@@ -454,7 +460,7 @@ fn PacingNudgesSection() -> impl IntoView {
         <section class="form-section" id="pacing" aria-labelledby="pacing-heading">
             <h2 class="form-section-heading" id="pacing-heading">{t!(i18n, settings.pacing_heading)}</h2>
             <p>{t!(i18n, settings.pacing_intro)}</p>
-            <form class="form" on:submit=save>
+            <AutosaveForm autosave>
                 <div class="settings-limits">
                     <div class="settings-limit">
                         <span>{t!(i18n, settings.limit_tight_before, <b> = <b />)}</span>
@@ -507,10 +513,7 @@ fn PacingNudgesSection() -> impl IntoView {
                 <p class="form-message" role="status">
                     {move || saved.get().then(|| t!(i18n, settings.limits_saved, <b> = <b />))}
                 </p>
-                <p class="form-actions">
-                    <button type="submit" class="action">{t!(i18n, settings.save_limits)}</button>
-                </p>
-            </form>
+            </AutosaveForm>
         </section>
     }
 }

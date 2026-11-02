@@ -4,11 +4,11 @@
 //! `style/components/notifications.css`.
 
 use eventually_api::{Category, CategoryNotifications, NotificationChoices};
-use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::{ErrorLine, ServerError};
 use crate::i18n::{t, use_i18n};
 use crate::state::{category_name, use_app};
@@ -77,32 +77,38 @@ fn Choices(current: CategoryNotifications, name: String, parent: Option<String>)
         completed.set(answer.choices.completed);
         up_for_grabs.set(answer.choices.up_for_grabs);
     };
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        let choices = NotificationChoices {
-            muted: muted.get_untracked(),
-            new_task: new_task.get_untracked(),
-            assigned: assigned.get_untracked(),
-            completed: completed.get_untracked(),
-            up_for_grabs: up_for_grabs.get_untracked(),
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            Some(NotificationChoices {
+                muted: muted.get_untracked(),
+                new_task: new_task.get_untracked(),
+                assigned: assigned.get_untracked(),
+                completed: completed.get_untracked(),
+                up_for_grabs: up_for_grabs.get_untracked(),
+            })
+        },
+        move |choices: NotificationChoices| async move {
             match api::set_category_notifications(id, &choices).await {
                 Ok(answer) => {
                     error.set(None);
                     show(answer);
                     done.set(Some(Done::Saved));
+                    true
                 }
-                Err(failure) => error.set(Some(failure)),
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
             }
-        });
-    };
+        },
+    );
     let reset = move |_| {
         spawn_local(async move {
             match api::reset_category_notifications(id).await {
                 Ok(answer) => {
                     error.set(None);
                     show(answer);
+                    autosave.forget();
                     done.set(Some(Done::Reset));
                 }
                 Err(failure) => error.set(Some(failure)),
@@ -162,7 +168,7 @@ fn Choices(current: CategoryNotifications, name: String, parent: Option<String>)
 
     view! {
         <p>{intro}</p>
-        <form class="form" on:submit=save>
+        <AutosaveForm autosave>
             <div class="choices">
                 {choice(muted, None, mute_label)}
                 <p class="choices-lead">{t!(i18n, category_notifications.when_someone)}</p>
@@ -182,11 +188,10 @@ fn Choices(current: CategoryNotifications, name: String, parent: Option<String>)
                 })}
             </p>
             <p class="form-actions">
-                <button type="submit" class="action">{t!(i18n, category_notifications.save)}</button>
                 <Show when=move || !inherited.get()>
                     <button type="button" class="action is-quiet" on:click=reset>{back.clone()}</button>
                 </Show>
             </p>
-        </form>
+        </AutosaveForm>
     }
 }

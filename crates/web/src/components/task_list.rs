@@ -1,13 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
 use eventually_api::{Place, Section, Task, TaskState, Why};
-use jiff::civil::Date;
 use leptos::html::Button;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::hooks::use_location;
 
 use crate::api::{self, ApiError};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
+use crate::components::closed_line::{self, Closing};
 use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
 use crate::components::{
@@ -61,26 +62,6 @@ impl ListView {
     }
 }
 
-/// How a row's task is closed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Closing {
-    Complete,
-    Reject,
-    Skip,
-}
-
-/// What the last action on the list did, announced under it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Done {
-    Completed(String),
-    Rejected(String),
-    /// Closed together with its open sub-tasks (K3).
-    CompletedAll(String),
-    RejectedAll(String),
-    /// An occurrence of a recurring task closed without being done (T12).
-    Skipped(String),
-}
-
 /// What the list's live region last read out about the order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Announcement {
@@ -102,9 +83,6 @@ struct Rows {
     choosing: RwSignal<Option<i64>>,
     logged: RwSignal<Option<Logged>>,
     busy: RwSignal<bool>,
-    done: RwSignal<Option<Done>>,
-    /// The occurrence that replaced a recurring task just closed, and its day (T13).
-    next_one: RwSignal<Option<(i64, Date)>>,
     error: RwSignal<Option<ApiError>>,
     /// The task whose note says where it moved.
     moved: RwSignal<Option<i64>>,
@@ -166,20 +144,12 @@ pub(crate) fn TaskList(
     hovered: Option<RwSignal<Option<i64>>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
-    let app = use_app();
-    let today = app.today();
-    let locale = date_locale(i18n.get_locale_untracked());
     let family = Memo::new(move |_| Family::of(tasks.get()));
     // only the tasks the list ranks have a place in it; sub-tasks follow their parent
     let roots = Signal::derive(move || family.with(|family| family.roots.clone()));
     let sections = Memo::new(move |_| Sections::of(roots.get()));
-    // the list's one live region says either what happened to a task or where the order went
-    let done = RwSignal::new(None);
     let announcement = RwSignal::new(None);
-    let cancelled = Callback::new(move |()| {
-        done.set(None);
-        announcement.set(Some(Announcement::Cancelled));
-    });
+    let cancelled = Callback::new(move |()| announcement.set(Some(Announcement::Cancelled)));
     let rows = Rows {
         view,
         sections,
@@ -188,8 +158,6 @@ pub(crate) fn TaskList(
         choosing: RwSignal::new(None),
         logged: RwSignal::new(None),
         busy: RwSignal::new(false),
-        done,
-        next_one: RwSignal::new(None),
         error: RwSignal::new(None),
         moved: RwSignal::new(None),
         announcement,
@@ -214,7 +182,6 @@ pub(crate) fn TaskList(
         tasks.track();
         if let Some((id, focus)) = rows.pending_move.try_update_value(Option::take).flatten() {
             rows.moved.set(Some(id));
-            rows.done.set(None);
             rows.announcement.set(Some(Announcement::Moved(id)));
             focus_move(id, focus);
         }
@@ -225,33 +192,6 @@ pub(crate) fn TaskList(
         ListView::Upcoming | ListView::Closed => view! { <FlatList rows /> }.into_any(),
         ListView::Ranked(ranking) => view! { <RankedSections ranking rows /> }.into_any(),
     };
-    let done_news = move || {
-        rows.done.get().map(|done| match done {
-            Done::Completed(title) => {
-                t!(i18n, tasks.completed_status, <b> = <b />, title).into_any()
-            }
-            Done::Rejected(title) => t!(i18n, tasks.rejected_status, <b> = <b />, title).into_any(),
-            Done::CompletedAll(title) => {
-                t!(i18n, tasks.completed_all_status, <b> = <b />, title).into_any()
-            }
-            Done::RejectedAll(title) => {
-                t!(i18n, tasks.rejected_all_status, <b> = <b />, title).into_any()
-            }
-            Done::Skipped(title) => t!(i18n, tasks.skipped_status, <b> = <b />, title).into_any(),
-        })
-    };
-    let next_news = move || {
-        rows.done.with(Option::is_some).then_some(())?;
-        let (id, date) = rows.next_one.get()?;
-        let date = format::date(date, today, locale);
-        Some(view! {
-            " "
-            {t!(i18n, tasks.next_one, <b> = <b />, date)}
-            " "
-            <a class="action" href=format!("/tasks/{id}")>{t!(i18n, tasks.show_next)}</a>
-        })
-    };
-
     let order_news = move || {
         announcement.get().map(|news| match news {
             Announcement::Moved(id) => view! { <Moved id sections=rows.scope(id) /> }.into_any(),
@@ -263,8 +203,6 @@ pub(crate) fn TaskList(
         {body}
         <Ghost drag=rows.drag sections />
         <p class="task-list-status" role="status">
-            {done_news}
-            {next_news}
             // already on screen in the task's note
             {move || order_news().map(|news| view! { <span class="sr-only">{news}</span> })}
         </p>
@@ -295,7 +233,7 @@ fn FlatList(rows: Rows) -> impl IntoView {
         _ => t!(i18n, tasks.column_left).into_any(),
     };
     view! {
-        <section class="task-list" aria-label=move || t_string!(i18n, tasks.label)>
+        <section class="task-list is-flat" aria-label=move || t_string!(i18n, tasks.label)>
             <div class="task-list-head" aria-hidden="true">
                 <span></span>
                 <span>{t!(i18n, tasks.column_task)}</span>
@@ -778,55 +716,46 @@ fn TaskRow(
         view! { <p class="task-list-facts">{effort}{due}</p> }
     };
 
-    let title = task.title.clone();
     let open_sub_tasks = task.open_sub_tasks;
-    let title = StoredValue::new(title);
+    let pathname = use_location().pathname;
+    // a second click while the first is on its way would find the task already closed
+    let closing_now = StoredValue::new(false);
     let close = move |closing: Closing, with_sub_tasks: bool| {
         let reject = closing == Closing::Reject;
         // a task with open sub-tasks closes only with them, so the note asks first (K3); skipping
         // takes them along
         if open_sub_tasks > 0 && !with_sub_tasks && closing != Closing::Skip {
-            rows.adding.set(None);
+            select(&rows, id);
             rows.asking.set(Some((id, reject)));
             return;
         }
-        let title = title.get_value();
+        if closing_now.get_value() {
+            return;
+        }
+        closing_now.set_value(true);
+        let path = pathname.get_untracked();
         spawn_local(async move {
             let result = match closing {
                 Closing::Complete => api::complete_task(id, with_sub_tasks).await,
                 Closing::Reject => api::reject_task(id, with_sub_tasks).await,
                 Closing::Skip => api::skip_task(id).await,
             };
-            // the occurrence that replaced it, and when it is
-            let next_one = match result
-                .as_ref()
-                .ok()
-                .and_then(|task| task.recurrence.as_ref()?.next_id)
-            {
-                Some(next) => api::task(next)
-                    .await
-                    .ok()
-                    .and_then(|task| Some((task.id, task.recurrence?.occurrence))),
-                None => None,
-            };
             match result {
-                Ok(_) => {
+                Ok(closed) => {
                     rows.error.set(None);
                     rows.announcement.set(None);
-                    rows.next_one.set(next_one);
-                    rows.done.set(Some(match (closing, with_sub_tasks) {
-                        (Closing::Skip, _) => Done::Skipped(title),
-                        (Closing::Complete, false) => Done::Completed(title),
-                        (Closing::Reject, false) => Done::Rejected(title),
-                        (Closing::Complete, true) => Done::CompletedAll(title),
-                        (Closing::Reject, true) => Done::RejectedAll(title),
-                    }));
                     rows.asking.set(None);
-                    rows.selected.set(None);
                     rows.logged.set(None);
+                    if rows.selected.get_untracked() == Some(id) {
+                        rows.selected.set(None);
+                    }
+                    closed_line::announce(app, closed, closing, with_sub_tasks, path).await;
                     app.tasks_changed();
                 }
-                Err(failure) => rows.error.set(Some(failure)),
+                Err(failure) => {
+                    closing_now.try_set_value(false);
+                    rows.error.set(Some(failure));
+                }
             }
         });
     };
@@ -1002,6 +931,27 @@ fn TaskRow(
     let can_skip = is_open && recurs && (view_kind.acts() || view_kind == ListView::Upcoming);
     let edit_label = edit_label(i18n, &task.title);
     let title_for_add = task.title.clone();
+    // one click completes it (K1), with Undo right after
+    let done_box = can_close.then(|| {
+        let title = task.title.clone();
+        let label = t_string!(i18n, tasks.complete_named, title).to_string();
+        view! {
+            <button
+                type="button"
+                class="task-list-done"
+                aria-label=label
+                on:click=move |event| {
+                    // the next row slides under the pointer, so the second click of a double
+                    // click would complete that one too
+                    if event.detail() < 2 {
+                        close(Closing::Complete, false);
+                    }
+                }
+            >
+                <Icon name=IconName::Check />
+            </button>
+        }
+    });
     let actions = move || {
         if rows.choosing.get() == Some(id) {
             return view! { <CheckInChooser on_log=log on_cancel=cancel busy=rows.busy /> }
@@ -1170,17 +1120,18 @@ fn TaskRow(
                 name="task-list"
                 aria-label=select_label
                 prop:checked=move || rows.selected.get() == Some(id)
-                on:change=move |_| {
-                    rows.selected.set(Some(id));
-                    rows.choosing.set(None);
-                    rows.logged.set(None);
-                    rows.moved.set(None);
-                    rows.adding.set(None);
-                    rows.asking.set(None);
+                // a radio stays checked when clicked again, so that closes the row here
+                on:click=move |_| {
+                    if rows.selected.get_untracked() == Some(id) {
+                        clear_note(&rows);
+                        rows.selected.set(None);
+                    }
                 }
+                on:change=move |_| select(&rows, id)
             />
             {grip}
             {rank}
+            {done_box}
             <span class="task-list-title">
                 {task.title.clone()}
                 {unestimated_tag}
@@ -1201,6 +1152,21 @@ fn TaskRow(
             </div>
         </li>
     }
+}
+
+/// Selects a task, which opens its note as it first is.
+fn select(rows: &Rows, id: i64) {
+    clear_note(rows);
+    rows.selected.set(Some(id));
+}
+
+/// Takes back whatever the note of the selected task was showing.
+fn clear_note(rows: &Rows) {
+    rows.choosing.set(None);
+    rows.logged.set(None);
+    rows.moved.set(None);
+    rows.adding.set(None);
+    rows.asking.set(None);
 }
 
 /// Next up's Per day column: the hours a day a task needs to be done by its deadline (F4).

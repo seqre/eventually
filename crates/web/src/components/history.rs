@@ -268,6 +268,9 @@ fn task_sentence(
         "task.skipped" => {
             t!(i18n, history.task_skipped, <b> = <b />, <a> = a, who, title).into_any()
         }
+        "task.reopened" => {
+            t!(i18n, history.task_reopened, <b> = <b />, <a> = a, who, title).into_any()
+        }
         "task.deleted" => {
             t!(i18n, history.task_deleted, <b> = <b />, <a> = a, who, title).into_any()
         }
@@ -459,8 +462,8 @@ fn shown(entry: &HistoryEntry) -> Vec<&FieldChange> {
                                     | "remaining_effort"
                                     | "time_spent"
                             ),
-                            "completed" | "rejected" | "skipped" | "deleted" | "recurred"
-                            | "claimed" => false,
+                            "completed" | "rejected" | "skipped" | "reopened" | "deleted"
+                            | "recurred" | "claimed" => false,
                             "checked_in" | "check_in_undone" => field == "time_spent",
                             "assigned" | "unassigned" => field == "assignee_id",
                             _ => field != "time_spent",

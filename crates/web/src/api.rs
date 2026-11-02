@@ -346,6 +346,12 @@ pub(crate) async fn skip_task(id: i64) -> ApiResult<Task> {
     json(send(Request::post(&url).build(), true).await?).await
 }
 
+/// Takes back closing a task, with what closing it brought along (K8).
+pub(crate) async fn reopen_task(id: i64) -> ApiResult<Task> {
+    let url = format!("/api/v1/tasks/{id}/reopen");
+    json(send(Request::post(&url).build(), true).await?).await
+}
+
 /// When a schedule's occurrences would land, before it is saved (T12, T14).
 pub(crate) async fn preview_schedule(preview: &SchedulePreview) -> ApiResult<ScheduleDates> {
     json(

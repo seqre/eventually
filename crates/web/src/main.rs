@@ -8,6 +8,7 @@
 )]
 
 mod api;
+mod autosave;
 mod components;
 mod deadline;
 mod effort;

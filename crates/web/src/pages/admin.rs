@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::{ErrorLine, Icon, IconName, PageHead, ServerError};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
@@ -611,23 +612,20 @@ fn Ranking() -> impl IntoView {
     });
     let typed = move || weights(&pressure.get(), &hard.get(), &unblocking.get());
 
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        let Some(weights) = typed() else {
-            return;
-        };
-        spawn_local(async move {
-            match api::set_ranking_weights(&weights).await {
-                Ok(weights) => {
-                    error.set(None);
-                    fill(weights);
-                    saved.set(true);
-                    app.tasks_changed();
-                }
-                Err(failure) => error.set(Some(failure)),
+    let autosave = Autosave::new(typed, move |weights: RankingWeights| async move {
+        match api::set_ranking_weights(&weights).await {
+            Ok(_) => {
+                error.set(None);
+                saved.set(true);
+                app.tasks_changed();
+                true
             }
-        });
-    };
+            Err(failure) => {
+                error.set(Some(failure));
+                false
+            }
+        }
+    });
     let usual = move |_| {
         fill(USUAL);
         saved.set(false);
@@ -642,7 +640,7 @@ fn Ranking() -> impl IntoView {
             {t!(i18n, ranking_weights.lede)}
         </PageHead>
         <Tabs current=AdminPage::Ranking />
-        <form class="form" on:submit=save>
+        <AutosaveForm autosave>
             <div class="settings-limits">
                 <div class="settings-limit">
                     <span>{t!(i18n, ranking_weights.pressure)}</span>
@@ -685,12 +683,11 @@ fn Ranking() -> impl IntoView {
                 {move || saved.get().then_some(t!(i18n, ranking_weights.saved))}
             </p>
             <p class="form-actions">
-                <button type="submit" class="action">{t!(i18n, ranking_weights.save)}</button>
                 <button type="button" class="action is-quiet" on:click=usual>
                     {t!(i18n, ranking_weights.usual)}
                 </button>
             </p>
-        </form>
+        </AutosaveForm>
     }
 }
 

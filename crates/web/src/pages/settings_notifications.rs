@@ -5,13 +5,12 @@
 
 use eventually_api::{Cadence, NotificationSettings, QuietHours, Reminders};
 use jiff::civil::Time;
-use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
-use leptos::task::spawn_local;
 
 use super::settings_devices::PushDevices;
 use super::settings_pacing::NumberBox;
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::{ErrorLine, ServerError};
 use crate::i18n::{t, t_string, use_i18n};
 
@@ -160,28 +159,31 @@ fn DigestsSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
     };
     let problem = move || typed().err();
 
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        let Ok((morning_digest, evening_digest, quiet_hours)) = typed() else {
-            return;
-        };
-        let settings = NotificationSettings {
-            morning_digest,
-            evening_digest,
-            quiet_hours,
-            ..current.get_untracked()
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            let (morning_digest, evening_digest, quiet_hours) = typed().ok()?;
+            Some(NotificationSettings {
+                morning_digest,
+                evening_digest,
+                quiet_hours,
+                ..current.get_untracked()
+            })
+        },
+        move |settings: NotificationSettings| async move {
             match api::set_notification_settings(&settings).await {
                 Ok(settings) => {
                     error.set(None);
                     saved.set(true);
                     current.set(settings);
+                    true
                 }
-                Err(failure) => error.set(Some(failure)),
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
             }
-        });
-    };
+        },
+    );
     let unreadable = |time: Switched| {
         Signal::derive(move || time.on.get() && parse_time(&time.text.get()).is_none())
     };
@@ -197,7 +199,7 @@ fn DigestsSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
             </h2>
             <p>{t!(i18n, settings.notifications_intro)}</p>
             <PushDevices />
-            <form class="form" on:submit=save>
+            <AutosaveForm autosave>
                 <div class="notify-lines">
                     <div class="notify-line">
                         <SwitchBox on=morning.on saved>
@@ -256,10 +258,7 @@ fn DigestsSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
                 <p class="form-message" role="status">
                     {move || saved.get().then(|| t!(i18n, settings.digests_saved, <b> = <b />))}
                 </p>
-                <p class="form-actions">
-                    <button type="submit" class="action">{t!(i18n, settings.save_digests)}</button>
-                </p>
-            </form>
+            </AutosaveForm>
         </section>
     }
 }
@@ -339,33 +338,35 @@ fn RemindersSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
             .filter(|&days| days <= 30)
     };
 
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        let Some(due_soon_days) = typed_days() else {
-            return;
-        };
-        let settings = NotificationSettings {
-            reminders: Reminders {
-                due_soon_days,
-                due_soon: due_soon.get_untracked(),
-                overdue: overdue.get_untracked(),
-                tight: tight.get_untracked(),
-                over: over.get_untracked(),
-                stalled: stalled.get_untracked(),
-            },
-            ..current.get_untracked()
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            Some(NotificationSettings {
+                reminders: Reminders {
+                    due_soon_days: typed_days()?,
+                    due_soon: due_soon.get_untracked(),
+                    overdue: overdue.get_untracked(),
+                    tight: tight.get_untracked(),
+                    over: over.get_untracked(),
+                    stalled: stalled.get_untracked(),
+                },
+                ..current.get_untracked()
+            })
+        },
+        move |settings: NotificationSettings| async move {
             match api::set_notification_settings(&settings).await {
                 Ok(settings) => {
                     error.set(None);
                     saved.set(true);
                     current.set(settings);
+                    true
                 }
-                Err(failure) => error.set(Some(failure)),
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
             }
-        });
-    };
+        },
+    );
     let row = move |key: &'static str, name: AnyView, cadence: RwSignal<Cadence>| {
         let heading = format!("cadence-{key}");
         let options = CADENCES
@@ -408,7 +409,7 @@ fn RemindersSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
         <section class="form-section" id="reminders" aria-labelledby="reminders-heading">
             <h2 class="form-section-heading" id="reminders-heading">{t!(i18n, settings.reminders_heading)}</h2>
             <p>{t!(i18n, settings.reminders_intro)}</p>
-            <form class="form" on:submit=save>
+            <AutosaveForm autosave>
                 <div class="settings-limit">
                     <span>{t!(i18n, settings.due_soon_before, <b> = <b />)}</span>
                     <NumberBox
@@ -435,10 +436,7 @@ fn RemindersSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
                 <p class="form-message" role="status">
                     {move || saved.get().then(|| t!(i18n, settings.reminders_saved, <b> = <b />))}
                 </p>
-                <p class="form-actions">
-                    <button type="submit" class="action">{t!(i18n, settings.save_reminders)}</button>
-                </p>
-            </form>
+            </AutosaveForm>
         </section>
     }
 }

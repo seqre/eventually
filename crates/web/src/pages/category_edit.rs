@@ -2,13 +2,13 @@ use eventually_api::{
     Category, DeleteCategoryQuery, Margin, MarginCategory, Role, TaskDisposal, TaskStateFilter,
     Update, UpdateCategory,
 };
-use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_params_map};
 
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::{CategorySelect, ErrorLine, PageHead};
 use crate::i18n::{t, t_string, use_i18n};
 use crate::pages::NotFoundPage;
@@ -21,15 +21,23 @@ use crate::tree;
 pub(crate) fn EditCategoryPage() -> impl IntoView {
     let app = use_app();
     let params = use_params_map();
-    let category = Memo::new(move |_| {
+    let category = move || {
         let id = params.read().get("id")?.parse().ok()?;
         app.category(id).filter(|c| !c.is_inbox)
+    };
+    // only which category it is decides the editor, which saving a change to it mustn't replace
+    let shown = Memo::new(move |_| {
+        app.categories
+            .with(Option::is_some)
+            .then(|| category().map(|category| category.id))
     });
 
-    move || match (app.categories.get(), category.get()) {
-        (None, _) => None,
-        (Some(_), Some(category)) => Some(view! { <CategoryEditor category /> }.into_any()),
-        (Some(_), None) => Some(view! { <NotFoundPage /> }.into_any()),
+    move || match shown.get() {
+        None => None,
+        Some(Some(_)) => {
+            untrack(category).map(|category| view! { <CategoryEditor category /> }.into_any())
+        }
+        Some(None) => Some(view! { <NotFoundPage /> }.into_any()),
     }
 }
 
@@ -37,10 +45,12 @@ pub(crate) fn EditCategoryPage() -> impl IntoView {
 fn CategoryEditor(category: Category) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
-    let navigate = use_navigate();
 
     let id = category.id;
     let name = RwSignal::new(category.name.clone());
+    // the name and parent as last saved, which what's typed is sent against
+    let stored = RwSignal::new(category.clone());
+    let saved = RwSignal::new(false);
     let parent = RwSignal::new(category.parent_id);
     let error = RwSignal::new(None::<ApiError>);
     // the reader's own margin switch for it (M5), saved with their margin
@@ -64,78 +74,93 @@ fn CategoryEditor(category: Category) -> impl IntoView {
             .collect::<Vec<_>>()
     });
 
-    let save = {
-        let original = category.clone();
-        let navigate = navigate.clone();
-        move |event: SubmitEvent| {
-            event.prevent_default();
+    let autosave = Autosave::new(
+        move || {
+            let original = stored.get_untracked();
             let new_name = name.get_untracked().trim().to_owned();
-            let new_parent = parent.get_untracked();
             let update = UpdateCategory {
-                name: (new_name != original.name).then_some(new_name),
-                parent_id: match new_parent {
+                // a non-owner can't rename or move it
+                name: (owner && new_name != original.name).then_some(new_name),
+                parent_id: match parent.get_untracked() {
                     new if new == original.parent_id => Update::Keep,
                     Some(parent) => Update::Set(parent),
                     None => Update::Clear,
                 },
             };
-            let navigate = navigate.clone();
             let switched = switch
                 .get_untracked()
                 .zip(margin.get_untracked().and_then(Result::ok))
                 .filter(|(chosen, margin)| *chosen != own_switch(margin, id))
                 .map(|(chosen, margin)| with_switch(margin, id, chosen));
-            let unchanged = update.name.is_none() && update.parent_id == Update::Keep;
-            let back = category_url(&original);
-            spawn_local(async move {
-                if let Some(margin) = switched
-                    && let Err(failure) = api::set_margin(&margin).await
-                {
+            (update != UpdateCategory::default() || switched.is_some())
+                .then_some((update, switched))
+        },
+        move |(update, switched): (UpdateCategory, Option<Margin>)| async move {
+            if let Some(switched) = switched {
+                if let Err(failure) = api::set_margin(&switched).await {
                     error.set(Some(failure));
-                    return;
+                    return false;
                 }
-                if unchanged {
-                    app.tasks_changed();
-                    navigate(&back, NavigateOptions::default());
-                    return;
-                }
+                margin.refetch();
+                app.tasks_changed();
+            }
+            if update != UpdateCategory::default() {
                 match api::update_category(id, &update).await {
                     Ok(category) => {
+                        stored.set(category);
                         app.categories_changed();
-                        navigate(&category_url(&category), NavigateOptions::default());
                     }
-                    Err(failure) => error.set(Some(failure)),
+                    Err(failure) => {
+                        error.set(Some(failure));
+                        return false;
+                    }
                 }
-            });
-        }
-    };
+            }
+            error.set(None);
+            saved.set(true);
+            true
+        },
+    );
 
     let sub_count = move || own_tree.get().len() - 1;
-    let lede_name = category.name.clone();
+    let lede_name = move || stored.with(|category| category.name.clone());
+    let saved_line = move || {
+        view! {
+            <p class="form-message" role="status">
+                {move || saved.get().then(|| t!(i18n, category_edit.saved, <b> = <b />))}
+            </p>
+        }
+    };
+    let back_link = move || {
+        view! {
+            <a class="action" href=move || stored.with(category_url)>
+                {move || t!(i18n, category_edit.back, name = lede_name())}
+            </a>
+        }
+    };
 
     let margin = Signal::derive(move || margin.get().and_then(Result::ok));
 
     if !owner {
         return view! {
             <PageHead title=Signal::derive(move || t_string!(i18n, category_edit.title).to_owned())>
-                {t!(i18n, category_edit.editor_lede, <b> = <b />, name = lede_name)}
+                {t!(i18n, category_edit.editor_lede, <b> = <b />, name = lede_name())}
             </PageHead>
-            <form class="form" on:submit=save>
+            <AutosaveForm autosave on:input=move |_| saved.set(false)>
                 <MarginField parent switch margin />
                 <ErrorLine error />
-                <p class="form-actions">
-                    <button type="submit" class="action">{t!(i18n, category_edit.save)}</button>
-                </p>
-            </form>
+                {saved_line()}
+                <p class="form-actions">{back_link()}</p>
+            </AutosaveForm>
         }
         .into_any();
     }
 
     view! {
         <PageHead title=Signal::derive(move || t_string!(i18n, category_edit.title).to_owned())>
-            {t!(i18n, category_edit.lede, <b> = <b />, name = lede_name)}
+            {move || t!(i18n, category_edit.lede, <b> = <b />, name = lede_name())}
         </PageHead>
-        <form class="form" on:submit=save>
+        <AutosaveForm autosave on:input=move |_| saved.set(false)>
             <label class="form-field">
                 <span class="form-label">{t!(i18n, categories_page.name_label)}</span>
                 <input class="form-input" type="text" required bind:value=name />
@@ -154,13 +179,14 @@ fn CategoryEditor(category: Category) -> impl IntoView {
             </div>
             <MarginField parent switch margin />
             <ErrorLine error />
+            {saved_line()}
             <p class="form-actions">
-                <button type="submit" class="action">{t!(i18n, category_edit.save)}</button>
+                {back_link()}
                 <a class="action" href=format!("/categories?parent={id}")>
                     {t!(i18n, category_edit.add_sub)}
                 </a>
             </p>
-        </form>
+        </AutosaveForm>
         <section class="form-section">
             <h2 class="form-section-heading">{t!(i18n, category_edit.delete_heading)}</h2>
             <p>

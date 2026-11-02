@@ -3,11 +3,10 @@
 
 use eventually_api::{FreeTime, FreeTimeOverride, UpdateProfile, Week};
 use jiff::civil::Date;
-use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
-use leptos::task::spawn_local;
 
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::{EffortField, ErrorLine};
 use crate::effort;
 use crate::format;
@@ -219,6 +218,7 @@ fn dates(date: &FreeTimeOverride, today: Date, locale: &str) -> String {
 #[component]
 pub(crate) fn FreeTimeSection() -> impl IntoView {
     let i18n = use_i18n();
+    let app = use_app();
     let boxes = Boxes::new();
     let overrides = RwSignal::new(Vec::<FreeTimeOverride>::new());
     let error = RwSignal::new(None::<ApiError>);
@@ -231,31 +231,34 @@ pub(crate) fn FreeTimeSection() -> impl IntoView {
         }
     });
 
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        let Ok(week) = boxes.week() else {
-            return;
-        };
-        let free_time = FreeTime {
-            week,
-            overrides: if week.is_some() {
-                overrides.get_untracked()
-            } else {
-                Vec::new()
-            },
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            let week = boxes.week().ok()?;
+            Some(FreeTime {
+                week,
+                overrides: if week.is_some() {
+                    overrides.get_untracked()
+                } else {
+                    Vec::new()
+                },
+            })
+        },
+        move |free_time: FreeTime| async move {
             match api::set_free_time(&free_time).await {
                 Ok(stored) => {
                     error.set(None);
                     saved.set(Some(stored.week.is_some()));
                     overrides.set(stored.overrides);
-                    use_app().tasks_changed();
+                    app.tasks_changed();
+                    true
                 }
-                Err(failure) => error.set(Some(failure)),
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
             }
-        });
-    };
+        },
+    );
     let hours_problem = move || boxes.week().is_err();
     let sum = move || {
         boxes.week().ok().flatten().map(|week| {
@@ -279,7 +282,7 @@ pub(crate) fn FreeTimeSection() -> impl IntoView {
                 {t!(i18n, settings.free_time_heading)}
             </h2>
             <p>{t!(i18n, settings.free_time_intro)}</p>
-            <form class="form" on:submit=save>
+            <AutosaveForm autosave>
                 <fieldset class="form-field form-options">
                     <legend class="form-label">{t!(i18n, settings.week_label)}</legend>
                     <KindTabs boxes saved />
@@ -292,10 +295,7 @@ pub(crate) fn FreeTimeSection() -> impl IntoView {
                 <Overrides boxes overrides saved />
                 <ErrorLine error />
                 <p class="form-message" role="status">{message}</p>
-                <p class="form-actions">
-                    <button type="submit" class="action">{t!(i18n, settings.save_free_time)}</button>
-                </p>
-            </form>
+            </AutosaveForm>
         </section>
     }
 }
@@ -579,24 +579,29 @@ pub(crate) fn QuickWinsSection() -> impl IntoView {
     let error = RwSignal::new(None::<ApiError>);
     let saved = RwSignal::new(false);
 
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        let update = UpdateProfile {
-            quick_wins: Some(on.get_untracked()),
-            quick_win_limit: limit.get_untracked().map(effort::hours),
-            ..UpdateProfile::default()
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            Some(UpdateProfile {
+                quick_wins: Some(on.get_untracked()),
+                quick_win_limit: limit.get_untracked().map(effort::hours),
+                ..UpdateProfile::default()
+            })
+        },
+        move |update: UpdateProfile| async move {
             match api::update_me(&update).await {
                 Ok(user) => {
                     error.set(None);
                     saved.set(true);
                     app.user.set(Some(user));
+                    true
                 }
-                Err(failure) => error.set(Some(failure)),
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
             }
-        });
-    };
+        },
+    );
     let message = move || {
         saved.get().then(|| {
             app.user.with(|user| match user {
@@ -613,7 +618,7 @@ pub(crate) fn QuickWinsSection() -> impl IntoView {
             <h2 class="form-section-heading" id="quick-wins-heading">
                 {t!(i18n, settings.quick_wins_heading)}
             </h2>
-            <form class="form" on:submit=save>
+            <AutosaveForm autosave>
                 <label class="form-choice">
                     <input
                         type="checkbox"
@@ -635,10 +640,7 @@ pub(crate) fn QuickWinsSection() -> impl IntoView {
                 />
                 <ErrorLine error />
                 <p class="form-message" role="status">{message}</p>
-                <p class="form-actions">
-                    <button type="submit" class="action">{t!(i18n, settings.save_quick_wins)}</button>
-                </p>
-            </form>
+            </AutosaveForm>
         </section>
     }
 }

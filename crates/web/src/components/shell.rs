@@ -8,7 +8,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
 use crate::api;
-use crate::components::{Icon, IconName, PageHead, QuickAdd, ServerError};
+use crate::components::{ClosedLine, Icon, IconName, PageHead, QuickAdd, ServerError};
 use crate::i18n::{t, t_string, use_i18n};
 use crate::push;
 use crate::state::{AppState, category_name, category_url, use_app};
@@ -52,6 +52,7 @@ pub(crate) fn Shell() -> impl IntoView {
                     <main class="shell-main">
                         <Outlet />
                     </main>
+                    <ClosedLine />
                 </div>
             </div>
             <TabBar />

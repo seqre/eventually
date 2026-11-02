@@ -11,6 +11,9 @@
   .form-row { display: flex; align-items: center; gap: var(--gap-4); & .form-input { flex: 1; min-width: 0; } }
   .form-actions { display: flex; align-items: center; gap: 0 var(--gap-5); flex-wrap: wrap; }
   .form-message { & b { font-weight: 650; } &:empty { display: none; } }
+  /* a form that saves itself: its "Saved." line keeps its place, so nothing moves under the pointer */
+  .is-autosave > .form-message[role="status"] { display: block; min-height: 1lh; }
+  .is-autosave.is-unsaved > .form-message[role="status"] { visibility: hidden; }
   .form-section {
     margin-top: var(--gap-6); max-width: 34rem; border-top: 2px solid var(--rule-strong); padding-top: var(--gap-2);
     & > p:not(.form-actions) { margin-top: var(--gap-2); color: var(--ink-2); }

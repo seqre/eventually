@@ -1,4 +1,4 @@
-/* "Worked on it", then how long as one tap, then what it did with Undo (T5). */
+/* "Worked on it", then how long as one tap, then what it did with Undo (T5). After a task is closed, the line at the bottom of the main column: what happened, Undo (K8) and how long it took. */
 @layer components {
   .check-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); }
   .check-in-question { color: var(--ink-2); margin-right: var(--gap-1); }
@@ -9,5 +9,18 @@
     & input[aria-invalid="true"] { border-color: var(--ink); border-style: dashed; }
   }
   .check-in-invalid { flex-basis: 100%; color: var(--ink); font-size: var(--text-s); }
+  .closed-line {
+    /* above the rows' grips and tick boxes as they scroll under it */
+    position: sticky; bottom: 0; z-index: 4; max-width: calc(1040px - 2 * var(--gutter)); margin-inline: var(--gutter);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); padding-block: var(--gap-2) var(--gap-1);
+    border-top: 2px solid var(--rule-strong); background: var(--paper); color: var(--ink);
+    /* kept in the page while there is nothing to say, so what it says is read out */
+    &:not(.is-shown) { height: 0; padding: 0; border: 0; overflow: hidden; }
+    & .check-in { display: contents; }
+    & .form-message { flex-basis: 100%; }
+  }
+  .closed-line-news { & b { font-weight: 650; } }
+  /* just above the tab bar and its 1px rule */
+  @media (max-width: 1100px) { .closed-line { bottom: calc(59px + env(safe-area-inset-bottom)); } }
   .check-in-logged { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); & b { font-weight: 650; } }
 }

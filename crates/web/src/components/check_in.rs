@@ -34,6 +34,10 @@ pub(crate) fn CheckInChooser(
     /// While the check-in is being sent.
     #[prop(into)]
     busy: Signal<bool>,
+    /// Asked after completing the task, beside Undo, where it is optional: it leaves the focus
+    /// alone, and answering is all there is to it.
+    #[prop(optional)]
+    after_closing: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let first = NodeRef::<Button>::new();
@@ -43,7 +47,9 @@ pub(crate) fn CheckInChooser(
 
     // the first duration takes the focus, so the keyboard carries on from "Worked on it"
     Effect::new(move || {
-        if let Some(button) = first.get() {
+        if let Some(button) = first.get()
+            && !after_closing
+        {
             let _ = button.focus();
         }
     });
@@ -69,26 +75,6 @@ pub(crate) fn CheckInChooser(
         }
     };
 
-    let presets = CHECK_IN_PRESETS
-        .into_iter()
-        .enumerate()
-        .map(|(i, minutes)| {
-            let label = words::amount(i18n, effort::exact(minutes));
-            let node_ref = if i == 0 { first } else { NodeRef::new() };
-            view! {
-                <button
-                    type="button"
-                    class="action"
-                    node_ref=node_ref
-                    disabled=busy
-                    on:click=move |_| on_log.run(Some(minutes))
-                >
-                    {label}
-                </button>
-            }
-        })
-        .collect_view();
-
     view! {
         <div
             class="check-in"
@@ -96,8 +82,14 @@ pub(crate) fn CheckInChooser(
             aria-label=move || t_string!(i18n, check_in.how_long_label)
             on:keydown=escape
         >
-            <span class="check-in-question" aria-hidden="true">{t!(i18n, check_in.how_long)}</span>
-            {presets}
+            <span class="check-in-question" aria-hidden="true">
+                {if after_closing {
+                    t!(i18n, closed_line.how_long).into_any()
+                } else {
+                    t!(i18n, check_in.how_long).into_any()
+                }}
+            </span>
+            <Presets first on_log busy />
             <Show
                 when=move || other.get()
                 fallback=move || {
@@ -129,17 +121,56 @@ pub(crate) fn CheckInChooser(
                     </button>
                 </span>
             </Show>
-            <button type="button" class="action" disabled=busy on:click=move |_| on_log.run(None)>
-                {t!(i18n, check_in.untimed)}
-            </button>
-            <button type="button" class="action is-quiet" on:click=move |_| on_cancel.run(())>
-                {t!(i18n, check_in.cancel)}
-            </button>
+            {(!after_closing)
+                .then(|| {
+                    view! {
+                        <button
+                            type="button"
+                            class="action"
+                            disabled=busy
+                            on:click=move |_| on_log.run(None)
+                        >
+                            {t!(i18n, check_in.untimed)}
+                        </button>
+                        <button type="button" class="action is-quiet" on:click=move |_| on_cancel.run(())>
+                            {t!(i18n, check_in.cancel)}
+                        </button>
+                    }
+                })}
             <Show when=move || invalid.get()>
                 <span class="check-in-invalid" role="alert">{t!(i18n, check_in.invalid)}</span>
             </Show>
         </div>
     }
+}
+
+/// The durations a check-in offers, as one tap each.
+#[component]
+fn Presets(
+    first: NodeRef<Button>,
+    on_log: Callback<Option<i64>>,
+    #[prop(into)] busy: Signal<bool>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    CHECK_IN_PRESETS
+        .into_iter()
+        .enumerate()
+        .map(|(i, minutes)| {
+            let label = words::amount(i18n, effort::exact(minutes));
+            let node_ref = if i == 0 { first } else { NodeRef::new() };
+            view! {
+                <button
+                    type="button"
+                    class="action"
+                    node_ref=node_ref
+                    disabled=busy
+                    on:click=move |_| on_log.run(Some(minutes))
+                >
+                    {label}
+                </button>
+            }
+        })
+        .collect_view()
 }
 
 /// The line after a check-in: what it did to the task, then Undo, which takes the focus.

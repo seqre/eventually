@@ -14,6 +14,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::{ErrorLine, Icon, IconName, PageHead, ServerError};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
@@ -68,6 +69,7 @@ const TASK_ACTIONS: &[&str] = &[
     "task.completed",
     "task.rejected",
     "task.skipped",
+    "task.reopened",
     "task.claimed",
     "task.checked_in",
     "task.deleted",
@@ -93,6 +95,7 @@ fn action_name(i18n: leptos_i18n::I18nContext<crate::i18n::Locale>, action: &str
         "task.completed" => t_string!(i18n, webhooks.task_completed),
         "task.rejected" => t_string!(i18n, webhooks.task_rejected),
         "task.skipped" => t_string!(i18n, webhooks.task_skipped),
+        "task.reopened" => t_string!(i18n, webhooks.task_reopened),
         "task.claimed" => t_string!(i18n, webhooks.task_claimed),
         "task.checked_in" => t_string!(i18n, webhooks.task_checked_in),
         "task.deleted" => t_string!(i18n, webhooks.task_deleted),
@@ -627,38 +630,41 @@ fn WebhookEditor(hook: Webhook) -> impl IntoView {
     // a test or a change of what it sends shows in the deliveries
     let deliveries_version = RwSignal::new(0_u64);
 
-    let save = move |event: SubmitEvent| {
-        event.prevent_default();
-        if draft.nothing_chosen() {
-            return;
-        }
-        let update = UpdateWebhook {
-            name: Some(draft.name.get_untracked().trim().to_owned()),
-            url: Some(draft.url.get_untracked().trim().to_owned()),
-            actions: Some(draft.chosen()),
-            active: Some(active.get_untracked()),
-        };
-        spawn_local(async move {
+    let autosave = Autosave::new(
+        move || {
+            if draft.nothing_chosen() {
+                return None;
+            }
+            Some(UpdateWebhook {
+                name: Some(draft.name.get_untracked().trim().to_owned()),
+                url: Some(draft.url.get_untracked().trim().to_owned()),
+                actions: Some(draft.chosen()),
+                active: Some(active.get_untracked()),
+            })
+        },
+        move |update: UpdateWebhook| async move {
             match api::update_webhook(id, &update).await {
                 Ok(hook) => {
                     error.set(None);
                     title.set(hook.name);
                     saved.set(true);
+                    true
                 }
                 Err(failure) => {
                     saved.set(false);
                     error.set(Some(failure));
+                    false
                 }
             }
-        });
-    };
+        },
+    );
 
     view! {
         <PageHead title=title>
             <Whose owner />
         </PageHead>
         <FreshSecret id />
-        <form class="form" on:submit=save on:input=move |_| saved.set(false)>
+        <AutosaveForm autosave on:input=move |_| saved.set(false)>
             <WebhookFields draft />
             <Narrowed scope=hook.scope />
             <label class="form-choice">
@@ -673,10 +679,7 @@ fn WebhookEditor(hook: Webhook) -> impl IntoView {
             <p class="form-message" role="status">
                 {move || saved.get().then(|| t!(i18n, webhooks.saved, <b> = <b />))}
             </p>
-            <p class="form-actions">
-                <button type="submit" class="action">{t!(i18n, webhooks.save)}</button>
-            </p>
-        </form>
+        </AutosaveForm>
         <Deliveries id version=deliveries_version />
         <Signing id />
         <Deleting id owner />

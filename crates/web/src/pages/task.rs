@@ -13,7 +13,9 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 
 use crate::api::{self, ApiError};
+use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
+use crate::components::closed_line::{self, Closing};
 use crate::components::{
     CategorySelect, DeadlineField, EffortField, ErrorLine, History, HistoryPlace, Icon, IconName,
     PacingSection, PageHead, RepeatsField, ServerError,
@@ -239,7 +241,9 @@ fn TaskEditor(task: Task) -> impl IntoView {
     let locale = date_locale(i18n.get_locale_untracked());
 
     let id = task.id;
-    let original = task.clone();
+    // the task as last saved, which the form's changes are sent against
+    let stored = StoredValue::new(task.clone());
+    let saved = RwSignal::new(false);
     // the task as check-ins leave it; the form keeps what was loaded
     let live = RwSignal::new(task.clone());
     let fields = Fields::new(Some(&task));
@@ -298,15 +302,14 @@ fn TaskEditor(task: Task) -> impl IntoView {
         now
     });
 
-    // back to the list the task is in once it is saved, closed or deleted
+    // the list a task is in, where the page goes back to once it is closed or deleted
+    let list_url = move |category_id: i64| {
+        app.category(category_id)
+            .map_or_else(|| "/".to_owned(), |c| category_url(&c))
+    };
     let back = {
         let navigate = navigate.clone();
-        move |category_id: i64| {
-            let url = app
-                .category(category_id)
-                .map_or_else(|| "/".to_owned(), |c| category_url(&c));
-            navigate(&url, NavigateOptions::default());
-        }
+        move |category_id: i64| navigate(&list_url(category_id), NavigateOptions::default())
     };
 
     // after a check-in or its undo: the figures, the log, and an untouched Left field follow
@@ -320,13 +323,12 @@ fn TaskEditor(task: Task) -> impl IntoView {
         app.tasks_changed();
     };
 
-    let save = {
-        let back = back.clone();
-        move |event: SubmitEvent| {
-            event.prevent_default();
+    let autosave = Autosave::new(
+        move || {
             if fields.blocked() {
-                return;
+                return None;
             }
+            let original = stored.get_value();
             let new_title = fields.title.get_untracked().trim().to_owned();
             let estimate = fields.estimate.get_untracked();
             let original_estimate = original.own_effort.map(effort::minutes);
@@ -381,29 +383,52 @@ fn TaskEditor(task: Task) -> impl IntoView {
                     None => Update::Clear,
                 },
             };
-            let back = back.clone();
-            spawn_local(async move {
-                match api::update_task(id, &update).await {
-                    Ok(task) => {
-                        app.tasks_changed();
-                        back(task.category_id);
-                    }
-                    Err(failure) => error.set(Some(failure)),
+            (update != UpdateTask::default()).then_some(update)
+        },
+        move |update: UpdateTask| async move {
+            match api::update_task(id, &update).await {
+                Ok(task) => {
+                    error.set(None);
+                    stored.set_value(task.clone());
+                    // what's left may have moved with the estimate
+                    left_touched.set(false);
+                    left.set(task.remaining_effort.map(effort::minutes));
+                    // a new parent may have taken it to another category
+                    fields.category.set(Some(task.category_id));
+                    live.set(task);
+                    saved.set(true);
+                    app.tasks_changed();
+                    true
                 }
-            });
-        }
-    };
+                Err(failure) => {
+                    error.set(Some(failure));
+                    false
+                }
+            }
+        },
+    );
 
     // a recurring task's page goes on to the occurrence that replaced it, which says when it is
     let after_close = {
-        let back = back.clone();
         let navigate = navigate.clone();
-        move |task: Task| {
+        move |task: Task, closing: Closing, with_sub_tasks: bool| {
             app.tasks_changed();
-            match task.recurrence.and_then(|recurrence| recurrence.next_id) {
-                Some(next) => navigate(&format!("/tasks/{next}"), NavigateOptions::default()),
-                None => back(task.category_id),
-            }
+            let path = match task
+                .recurrence
+                .as_ref()
+                .and_then(|recurrence| recurrence.next_id)
+            {
+                Some(next) => format!("/tasks/{next}"),
+                None => list_url(task.category_id),
+            };
+            navigate(&path, NavigateOptions::default());
+            spawn_local(closed_line::announce(
+                app,
+                task,
+                closing,
+                with_sub_tasks,
+                path,
+            ));
         }
     };
 
@@ -420,13 +445,16 @@ fn TaskEditor(task: Task) -> impl IntoView {
                 }
                 let after_close = after_close.clone();
                 spawn_local(async move {
-                    let result = if reject {
-                        api::reject_task(id, with_sub_tasks).await
+                    let (closing, result) = if reject {
+                        (Closing::Reject, api::reject_task(id, with_sub_tasks).await)
                     } else {
-                        api::complete_task(id, with_sub_tasks).await
+                        (
+                            Closing::Complete,
+                            api::complete_task(id, with_sub_tasks).await,
+                        )
                     };
                     match result {
-                        Ok(task) => after_close(task),
+                        Ok(task) => after_close(task, closing, with_sub_tasks),
                         Err(failure) => error.set(Some(failure)),
                     }
                 });
@@ -439,7 +467,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
         let after_close = after_close.clone();
         spawn_local(async move {
             match api::skip_task(id).await {
-                Ok(task) => after_close(task),
+                Ok(task) => after_close(task, Closing::Skip, true),
                 Err(failure) => error.set(Some(failure)),
             }
         });
@@ -588,7 +616,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
             view! { <PacingSection pacing=task.pacing due=task.due effective_due=task.effective_due /> }
         }}
         <SubTasksSection task=live sub_tasks />
-        <form class="form" on:submit=save>
+        <AutosaveForm autosave on:input=move |_| saved.set(false)>
             <TaskFields
                 fields
                 estimate_hint
@@ -599,10 +627,19 @@ fn TaskEditor(task: Task) -> impl IntoView {
                 occurrence
             />
             <ErrorLine error />
-            <p class="form-actions">
-                <button type="submit" class="action">{t!(i18n, task_page.save)}</button>
+            <p class="form-message" role="status">
+                {move || saved.get().then(|| t!(i18n, task_page.saved, <b> = <b />))}
             </p>
-        </form>
+            <p class="form-actions">
+                <a class="action" href=move || list_url(live.with(|task| task.category_id))>
+                    {move || {
+                        let category = live.with(|task| app.category(task.category_id));
+                        let name = category.as_ref().map(category_name).unwrap_or_default();
+                        t!(i18n, task_page.back, name)
+                    }}
+                </a>
+            </p>
+        </AutosaveForm>
         <CheckIns task_id=id version=check_ins_version refreshed=Callback::new(refreshed) />
         <section class="form-section">
             <h2 class="form-section-heading">
