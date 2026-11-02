@@ -510,7 +510,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
         .recurrence
         .as_ref()
         .map(|recurrence| recurrence.occurrence);
-    // the deadline, and the reader's own date where their safety margin moves it (M8)
+    // the deadline, after the reader's own date where their safety margin moves it (M8)
     let due_line = move || {
         let task = live.get();
         let deadline = task.deadline.filter(|_| task.state == TaskState::Open)?;

@@ -53,7 +53,7 @@
   .gantt-meta { font-size: var(--text-s); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gantt-meta-due { display: none; }
   .gantt-meta > span + span::before { content: " · "; }
-  .gantt-date .due-yours, .gantt-meta .due-yours { color: inherit; }
+  .gantt-date .due-official, .gantt-meta .due-official { color: inherit; font-size: inherit; }
 
   .gantt-track { position: relative; min-height: 34px; }
   .gantt-bar {

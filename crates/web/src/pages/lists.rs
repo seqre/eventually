@@ -12,7 +12,7 @@ use crate::effort;
 use crate::family::Family;
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
-use crate::ranking::{self, AVAILABLE};
+use crate::ranking::{self, AVAILABLE, Place};
 use crate::state::{category_name, date_locale, use_app};
 use crate::tree;
 use crate::words;
@@ -534,41 +534,38 @@ fn WheneverRail(filter: Memo<Filter>) -> impl IntoView {
     });
     // the rail shows the tasks the list ranks, without their sub-tasks
     let list = move || Family::of(tasks.get().and_then(Result::ok).unwrap_or_default()).roots;
-    let items = move || {
+    // the ordered tasks, numbered, and the ones waiting in Unranked
+    let parts = move || {
         let tasks = list();
         let places = ranking::places(&tasks, false);
-        tasks
+        let (ordered, unranked): (Vec<Task>, Vec<Task>) = tasks
             .into_iter()
-            .filter(|task| places.contains_key(&task.id))
-            .take(6)
-            .map(|task| {
-                let place = places[&task.id];
-                let category = app
-                    .category(task.category_id)
-                    .map(|category| category_name(&category))
-                    .unwrap_or_default();
-                let left = match task.remaining_effort {
-                    Some(left) => words::rounded(i18n, left).into_any(),
-                    None => view! { <span class="tag">{t!(i18n, effort.no_estimate)}</span> }
-                        .into_any(),
-                };
-                view! {
-                    <li class="rail-item">
-                        <span class="rail-rank">
-                            {place.number}
-                            {place.tied.then(|| view! {
-                                "=" <span class="sr-only">" "{t!(i18n, order.tied)}</span>
-                            })}
-                        </span>
-                        <span class="rail-text">
-                            <a class="rail-title" href=format!("/tasks/{}", task.id)>{task.title}</a>
-                            <span class="rail-meta">{category}</span>
-                        </span>
-                        <span class="rail-num">{left}</span>
-                    </li>
-                }
-            })
-            .collect_view()
+            .partition(|task| places.contains_key(&task.id));
+        let (ordered_rows, unranked_rows) = ranking::rail_rows(ordered.len(), unranked.len());
+        let row = |task: Task| {
+            let place = places.get(&task.id).copied();
+            view! { <RailItem task place /> }
+        };
+        let ordered = ordered
+            .into_iter()
+            .take(ordered_rows)
+            .map(row)
+            .collect_view();
+        let unranked = (unranked_rows > 0).then(|| {
+            let items = unranked
+                .into_iter()
+                .take(unranked_rows)
+                .map(row)
+                .collect_view();
+            view! {
+                <h3 class="rail-subheading">{t!(i18n, lists.unranked)}</h3>
+                <ol class="rail-list">{items}</ol>
+            }
+        });
+        view! {
+            <ol class="rail-list">{ordered}</ol>
+            {unranked}
+        }
     };
     let count = move || list().len();
     let waiting = move || {
@@ -585,7 +582,7 @@ fn WheneverRail(filter: Memo<Filter>) -> impl IntoView {
                     {t!(i18n, lists.whenever_rail)}
                     <span>{move || t!(i18n, lists.rail_count, count = count)}</span>
                 </h2>
-                <ol class="rail-list">{items}</ol>
+                {parts}
                 <p class="rail-more">
                     <a class="action" href=all_href>{move || t!(i18n, lists.show_all, count = count)}</a>
                     {move || {
@@ -599,5 +596,38 @@ fn WheneverRail(filter: Memo<Filter>) -> impl IntoView {
                 </p>
             </section>
         </aside>
+    }
+}
+
+/// A task in the Whenever rail: its place in the order, or nothing in Unranked, its title and
+/// category, and what's left.
+#[component]
+fn RailItem(task: Task, place: Option<Place>) -> impl IntoView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let category = app
+        .category(task.category_id)
+        .map(|category| category_name(&category))
+        .unwrap_or_default();
+    let left = match task.remaining_effort {
+        Some(left) => words::rounded(i18n, left).into_any(),
+        None => view! { <span class="tag">{t!(i18n, effort.no_estimate)}</span> }.into_any(),
+    };
+    view! {
+        <li class="rail-item">
+            <span class="rail-rank">
+                {place.map(|place| view! {
+                    {place.number}
+                    {place.tied.then(|| view! {
+                        "=" <span class="sr-only">" "{t!(i18n, order.tied)}</span>
+                    })}
+                })}
+            </span>
+            <span class="rail-text">
+                <a class="rail-title" href=format!("/tasks/{}", task.id)>{task.title}</a>
+                <span class="rail-meta">{category}</span>
+            </span>
+            <span class="rail-num">{left}</span>
+        </li>
     }
 }

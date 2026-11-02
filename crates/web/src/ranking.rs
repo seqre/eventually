@@ -46,6 +46,18 @@ pub(crate) fn places(tasks: &[Task], number_unranked: bool) -> HashMap<i64, Plac
     places
 }
 
+/// How many tasks the Whenever rail shows.
+const RAIL_ROWS: usize = 6;
+/// How many of its rows the rail keeps for Unranked tasks, however long the order is.
+const RAIL_UNRANKED: usize = 2;
+
+/// How many ordered and Unranked tasks the Whenever rail shows, of as many as there are. Whatever
+/// one part doesn't use goes to the other.
+pub(crate) fn rail_rows(ordered: usize, unranked: usize) -> (usize, usize) {
+    let ordered = ordered.min(RAIL_ROWS - unranked.min(RAIL_UNRANKED));
+    (ordered, unranked.min(RAIL_ROWS - ordered))
+}
+
 /// The tasks ranked by deadline pressure just above and below the task `id`, which its
 /// explanation compares it with.
 pub(crate) fn neighbours(tasks: &[Task], id: i64) -> (Option<Task>, Option<Task>) {
@@ -147,6 +159,16 @@ mod tests {
         assert_eq!(place(5), Some((5, false)));
         assert_eq!(place(6), None);
         assert_eq!(super::places(&tasks, true)[&6].number, 6);
+    }
+
+    #[test]
+    fn the_rail_keeps_room_for_unranked_tasks() {
+        assert_eq!(rail_rows(10, 0), (6, 0));
+        assert_eq!(rail_rows(10, 1), (5, 1));
+        assert_eq!(rail_rows(10, 5), (4, 2));
+        assert_eq!(rail_rows(2, 10), (2, 4));
+        assert_eq!(rail_rows(0, 10), (0, 6));
+        assert_eq!(rail_rows(3, 1), (3, 1));
     }
 
     #[test]

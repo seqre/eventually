@@ -37,13 +37,13 @@ pub(crate) fn hours(minutes: i64) -> f64 {
     minutes / 60.0
 }
 
-/// An estimate or remaining effort as it is shown: under 45 minutes the nearest of the minute
-/// presets, otherwise whole hours.
+/// An estimate or remaining effort as it is shown: to the nearest 15 minutes, or 5 minutes for
+/// what is closer to that.
 pub(crate) fn rounded(minutes: i64) -> Amount {
     match minutes {
         ..=0 => Amount::Hours(0),
-        1..45 => Amount::Minutes(nearest_preset(minutes)),
-        _ => Amount::Hours((minutes + 30) / 60),
+        1..10 => Amount::Minutes(5),
+        _ => exact((minutes + 7) / 15 * 15),
     }
 }
 
@@ -74,11 +74,12 @@ pub(crate) enum Choice {
 }
 
 impl Choice {
-    /// The choice an amount of minutes is shown as.
+    /// The choice an amount of minutes is shown as: under 45 minutes the nearest of the minute
+    /// presets, otherwise whole hours.
     pub(crate) fn of(minutes: i64) -> Self {
-        match rounded(minutes) {
-            Amount::Minutes(minutes) => Self::Preset(minutes),
-            Amount::Hours(hours) | Amount::HoursMinutes(hours, _) => Self::Hours(hours),
+        match minutes {
+            1..45 => Self::Preset(nearest_preset(minutes)),
+            _ => Self::Hours((minutes.max(0) + 30) / 60),
         }
     }
 }
@@ -109,13 +110,14 @@ mod tests {
     fn remaining_effort_is_rounded_for_display() {
         assert_eq!(rounded(0), Amount::Hours(0));
         assert_eq!(rounded(3), Amount::Minutes(5));
+        assert_eq!(rounded(9), Amount::Minutes(5));
         assert_eq!(rounded(10), Amount::Minutes(15));
-        assert_eq!(rounded(20), Amount::Minutes(15));
-        assert_eq!(rounded(25), Amount::Minutes(30));
-        assert_eq!(rounded(44), Amount::Minutes(30));
-        assert_eq!(rounded(45), Amount::Hours(1));
-        assert_eq!(rounded(89), Amount::Hours(1));
-        assert_eq!(rounded(90), Amount::Hours(2));
+        assert_eq!(rounded(22), Amount::Minutes(15));
+        assert_eq!(rounded(23), Amount::Minutes(30));
+        assert_eq!(rounded(44), Amount::Minutes(45));
+        assert_eq!(rounded(53), Amount::Hours(1));
+        assert_eq!(rounded(80), Amount::HoursMinutes(1, 15));
+        assert_eq!(rounded(89), Amount::HoursMinutes(1, 30));
         assert_eq!(rounded(480), Amount::Hours(8));
     }
 
@@ -128,7 +130,11 @@ mod tests {
 
     #[test]
     fn fields_show_the_rounded_choice() {
+        assert_eq!(Choice::of(0), Choice::Hours(0));
         assert_eq!(Choice::of(20), Choice::Preset(15));
+        assert_eq!(Choice::of(44), Choice::Preset(30));
+        assert_eq!(Choice::of(89), Choice::Hours(1));
+        assert_eq!(Choice::of(90), Choice::Hours(2));
         assert_eq!(Choice::of(600), Choice::Hours(10));
     }
 

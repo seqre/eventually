@@ -189,34 +189,30 @@ pub(crate) fn Attention(
     }
 }
 
-/// The reader's own date next to a deadline, when their safety margin moves it (M8): "yours Sun
-/// 15 Nov". Under the date in a list's column, after a dot elsewhere.
-#[component]
-pub(crate) fn Yours(due: Option<Date>, effective: Option<Date>) -> impl IntoView {
-    let i18n = use_i18n();
-    let today = use_app().today();
-    effective
-        .filter(|&effective| Some(effective) != due)
-        .map(|effective| {
-            let date = format::date(effective, today, date_locale(i18n.get_locale_untracked()));
-            view! {
-                <span class="due-yours">
-                    <span class="due-yours-sep" aria-hidden="true">" · "</span>
-                    {t!(i18n, pacing.yours, date)}
-                </span>
-            }
-        })
-}
-
-/// A task's deadline as it appears next to it, with the reader's own date beside it.
+/// A task's deadline as it appears next to it: the reader's own date where their safety margin
+/// moves it, followed by the official deadline, quieter (M8): "Sun 15 Nov" with "official Sun 22
+/// Nov" under it in a list's column, after a dot elsewhere.
 #[component]
 pub(crate) fn DueText(
     deadline: Deadline,
     due: Option<Date>,
     effective: Option<Date>,
 ) -> impl IntoView {
+    let i18n = use_i18n();
     let today = use_app().today();
-    view! { <DeadlineText deadline today /><Yours due effective /> }
+    let official = move || view! { <DeadlineText deadline today /> };
+    let Some(effective) = effective.filter(|&effective| Some(effective) != due) else {
+        return official().into_any();
+    };
+    let date = format::date(effective, today, date_locale(i18n.get_locale_untracked()));
+    view! {
+        <span class="due-yours">{date}</span>
+        <span class="due-official">
+            <span class="due-official-sep" aria-hidden="true">" · "</span>
+            {t!(i18n, pacing.official, official)}
+        </span>
+    }
+    .into_any()
 }
 
 /// The task page's pacing: how it stands in a sentence, then the math under it, from the due

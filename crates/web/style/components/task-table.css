@@ -49,8 +49,8 @@
   }
   .task-table-meta { display: block; font-size: var(--text-s); color: var(--ink-2); & b { font-weight: 600; color: var(--ink); } }
   .task-table .task-table-cat { color: var(--ink-2); font-size: var(--text-s); white-space: normal; min-width: 7em; }
-  .task-table-due .due-yours { display: block; font-size: var(--text-s); & .due-yours-sep { display: none; } }
-  .task-table-due.is-overdue { font-weight: 650; & .due-yours { font-weight: 400; } }
+  .task-table-due .due-official { display: block; & .due-official-sep { display: none; } }
+  .task-table-due.is-overdue { font-weight: 650; }
   .task-table-none { color: var(--ink-2); font-weight: 400; }
   .task-table-status .pace-mark { margin-left: 0; }
   .task-table-sorted {

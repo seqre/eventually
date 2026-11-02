@@ -118,7 +118,7 @@ fn key(task: &Task, column: Column, category: &str) -> Option<Key> {
         Column::Left => task.remaining_effort.map(Key::Number),
         Column::Spent => (task.time_spent > 0.0).then_some(Key::Number(task.time_spent)),
         Column::Starts => task.start_date.map(Key::Day),
-        Column::Due => task.due.map(Key::Day),
+        Column::Due => task.effective_due.or(task.due).map(Key::Day),
         Column::PerDay => task
             .pacing
             .as_ref()
