@@ -12,7 +12,7 @@ use leptos_i18n::I18nContext;
 
 use crate::api::{self, ApiError};
 use crate::components::{
-    ErrorLine, Icon, IconName, Mark, PaceMark, PageHead, PushOffer, ServerError,
+    ErrorLine, Icon, IconName, Mark, PaceMark, PageHead, PushOffer, ServerError, pace_figures,
 };
 use crate::format;
 use crate::i18n::{Locale, t, t_string, use_i18n};
@@ -302,12 +302,7 @@ fn NoticeRow(notice: Notice, day: Date) -> impl IntoView {
                 }
             }
             PacingWarning::Task { title, pacing, .. } => {
-                let needed = words::per_day(i18n, pacing.needed_per_day);
-                let free = pacing
-                    .free_per_day
-                    .map(|free| words::per_day(i18n, free))
-                    .unwrap_or_default();
-                let count = pacing.days_left;
+                let (needed, free, count) = pace_figures(i18n, &pacing);
                 t!(
                     i18n,
                     pacing.attention_pace,

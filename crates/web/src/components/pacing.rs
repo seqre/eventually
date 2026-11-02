@@ -6,9 +6,10 @@
 use eventually_api::{Deadline, Pacing, PacingStatus, PacingWarning};
 use jiff::civil::Date;
 use leptos::prelude::*;
+use leptos_i18n::I18nContext;
 
 use crate::format;
-use crate::i18n::{t, use_i18n};
+use crate::i18n::{Locale, t, use_i18n};
 use crate::state::{date_locale, use_app};
 use crate::words::{self, DeadlineText};
 
@@ -34,6 +35,23 @@ impl Mark {
         }
         marks
     }
+}
+
+/// What a sentence about a task's pace says: the hours a day it needs, the free hours it has to
+/// go with them, a day's or, for a task on a single day, all of them, and on how many days.
+pub(crate) fn pace_figures(i18n: I18nContext<Locale>, pacing: &Pacing) -> (String, String, u32) {
+    let count = pacing.work_days;
+    let free = if count > 1 {
+        pacing.free_per_day
+    } else {
+        pacing.free
+    };
+    (
+        words::per_day(i18n, pacing.needed_per_day),
+        free.map(|free| words::per_day(i18n, free))
+            .unwrap_or_default(),
+        count,
+    )
 }
 
 /// A status mark: a small square and a word, the square hatched for over, half hatched for
@@ -65,15 +83,10 @@ pub(crate) fn PaceMarks(pacing: Option<Pacing>) -> impl IntoView {
 #[component]
 pub(crate) fn PaceReason(pacing: Pacing) -> impl IntoView {
     let i18n = use_i18n();
-    let needed = words::per_day(i18n, pacing.needed_per_day);
-    let free = pacing
-        .free_per_day
-        .map(|free| words::per_day(i18n, free))
-        .unwrap_or_default();
-    let count = pacing.days_left;
+    let (needed, free, count) = pace_figures(i18n, &pacing);
     // an overdue task's line already says so
     let pace = match pacing.status {
-        Some(PacingStatus::Over) if count > 0 => Some(
+        Some(PacingStatus::Over) if pacing.days_left > 0 => Some(
             t!(i18n, pacing.over_line, <b> = <b />, needed, free, count = move || count).into_any(),
         ),
         Some(PacingStatus::Tight) => Some(
@@ -120,12 +133,7 @@ pub(crate) fn Attention(
                         title,
                         pacing,
                     } => {
-                        let needed = words::per_day(i18n, pacing.needed_per_day);
-                        let free = pacing
-                            .free_per_day
-                            .map(|free| words::per_day(i18n, free))
-                            .unwrap_or_default();
-                        let count = pacing.days_left;
+                        let (needed, free, count) = pace_figures(i18n, &pacing);
                         let mark = if pacing.status == Some(PacingStatus::Over) {
                             Mark::Over
                         } else {
@@ -254,25 +262,16 @@ fn pacing_section(
     };
     let until = effective_due.map(date).unwrap_or_default();
     let figure = |hours: f64| format::tenths(hours, locale);
-    let days_left = pacing.days_left.max(1);
-    let free_rows = pacing.free.zip(pacing.free_per_day).map(|(free, free_per_day)| {
-        let share = if free > 0.0 {
-            format!("{:.0} %", pacing.remaining / free * 100.0)
-        } else {
-            "—".to_owned()
-        };
+    let work_days = pacing.work_days;
+    let planned_on = (work_days != pacing.days_left.max(1)).then(|| {
         view! {
-            <Row label=move || t!(i18n, pacing.free_row).into_any()>{words::tenths(i18n, free)}</Row>
-            <Row label=move || t!(i18n, pacing.free_a_day).into_any()>
-                <span class="why-calc">{format!("{} ÷ {days_left}", figure(free))}</span>
-                {words::per_day(i18n, free_per_day)}
-            </Row>
-            <Row label=move || t!(i18n, pacing.share).into_any() result=true>
-                <span class="why-calc">{format!("{} ÷ {}", figure(pacing.remaining), figure(free))}</span>
-                {share}
-            </Row>
+            <Row label=move || t!(i18n, pacing.planned_on).into_any()>{work_days}</Row>
         }
     });
+    let free_rows = pacing
+        .free
+        .zip(pacing.free_per_day)
+        .map(|(free, free_per_day)| view! { <FreeRows pacing free free_per_day /> });
     let idle = pacing.idle_days;
     let marks = Mark::of(&pacing);
     let line = if marks.is_empty() {
@@ -305,8 +304,9 @@ fn pacing_section(
                 {margin}
                 <Row label=move || t!(i18n, why.left).into_any()>{words::exact(i18n, pacing.remaining)}</Row>
                 <Row label=move || t!(i18n, why.days_until, date = until.clone()).into_any()>{pacing.days_left}</Row>
+                {planned_on}
                 <Row label=move || t!(i18n, pacing.needed_a_day).into_any()>
-                    <span class="why-calc">{format!("{} ÷ {days_left}", figure(pacing.remaining))}</span>
+                    <span class="why-calc">{format!("{} ÷ {work_days}", figure(pacing.remaining))}</span>
                     {words::per_day(i18n, pacing.needed_per_day)}
                 </Row>
                 {free_rows}
@@ -318,6 +318,44 @@ fn pacing_section(
         </section>
     }
     .into_any())
+}
+
+/// The math's free time: what earlier deadlines take of it, if anything, what that leaves a day,
+/// and the share of it the task needs (F8).
+#[component]
+fn FreeRows(pacing: Pacing, free: f64, free_per_day: f64) -> impl IntoView {
+    let i18n = use_i18n();
+    let locale = date_locale(i18n.get_locale_untracked());
+    let figure = |hours: f64| format::tenths(hours, locale);
+    let free_days = pacing.free_days;
+    let taken = pacing.free_taken.filter(|&taken| taken > 0.0);
+    let taken_rows = taken.map(|taken| {
+        view! {
+            <Row label=move || t!(i18n, pacing.free_row).into_any()>{words::tenths(i18n, taken + free)}</Row>
+            <Row label=move || t!(i18n, pacing.taken_row).into_any()>{words::tenths(i18n, taken)}</Row>
+        }
+    });
+    let share = if free > 0.0 {
+        format!("{:.0} %", pacing.remaining / free * 100.0)
+    } else {
+        "—".to_owned()
+    };
+    view! {
+        {taken_rows}
+        <Row label=move || if taken.is_some() {
+            t!(i18n, pacing.left_row).into_any()
+        } else {
+            t!(i18n, pacing.free_row).into_any()
+        }>{words::tenths(i18n, free)}</Row>
+        <Row label=move || t!(i18n, pacing.free_a_day).into_any()>
+            <span class="why-calc">{format!("{} ÷ {free_days}", figure(free))}</span>
+            {words::per_day(i18n, free_per_day)}
+        </Row>
+        <Row label=move || t!(i18n, pacing.share).into_any() result=true>
+            <span class="why-calc">{format!("{} ÷ {}", figure(pacing.remaining), figure(free))}</span>
+            {share}
+        </Row>
+    }
 }
 
 /// One line of the math: what the number is, and the number.

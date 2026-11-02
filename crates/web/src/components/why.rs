@@ -73,11 +73,15 @@ pub(crate) fn WhyLine(
     /// then the sub-task's.
     #[prop(default = None)]
     ranked_by: Option<String>,
+    /// The free hours earlier deadlines leave for the task (F8), when they count for `why`.
+    #[prop(default = None)]
+    free_left: Option<f64>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
     let today = app.today();
     let category = category_of(category_id);
+    let free_left = free_left.filter(|_| ranked_by.is_none());
     let line = match (why, deadline) {
         (Some(Why::Deadline { urgency, .. }), Some(deadline)) => match urgency {
             Urgency::Overdue { days: count } => match deadline {
@@ -100,6 +104,12 @@ pub(crate) fn WhyLine(
                 pressure,
                 ..
             } => {
+                // earlier deadlines may leave less of it than the ranking counts
+                let (free, pressure) = match free_left {
+                    Some(left) if left < free && remaining >= left => (left, 1.0),
+                    Some(left) if left < free => (left, remaining / left),
+                    _ => (free, pressure),
+                };
                 let left = words::exact(i18n, remaining);
                 let free = words::exact(i18n, free);
                 let before = move || before(deadline, effective, today);
@@ -158,6 +168,21 @@ pub(crate) fn WhyMath(
 ) -> impl IntoView {
     let i18n = use_i18n();
     let id = format!("why-{}", task.id);
+    // the ranking counts all of the free time, and the line above it what's left of it (F8)
+    let earlier = match (&task.why, task.pacing) {
+        (
+            Some(Why::Deadline {
+                urgency: Urgency::Pressure { free: Some(_), .. },
+                sub_task_id: None,
+                ..
+            }),
+            Some(pacing),
+        ) => pacing.free_taken.filter(|&taken| taken > 0.0).map(|taken| {
+            let taken = words::exact(i18n, taken);
+            view! { <p class="why-places">{t!(i18n, why.earlier_taken, <b> = <b />, taken)}</p> }
+        }),
+        _ => None,
+    };
     let (rows, places) = match task.why {
         Some(Why::Deadline { .. }) => (
             view! { <DeadlineRows task=task.clone() /> }.into_any(),
@@ -213,6 +238,7 @@ pub(crate) fn WhyMath(
         <div class="why" id=id>
             <p class="why-title">{t!(i18n, why.title)}</p>
             <dl class="why-rows">{rows}</dl>
+            {earlier}
             {places}
         </div>
     }

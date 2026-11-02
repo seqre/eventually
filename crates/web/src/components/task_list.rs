@@ -1058,6 +1058,7 @@ fn TaskRow(
             <div class="task-list-note-text">
                 {pacing.map(|pacing| view! { <PaceReason pacing /> })}
                 <WhyLine
+                    free_left=pacing.and_then(|pacing| pacing.free)
                     why=why
                     deadline
                     effective

@@ -377,23 +377,32 @@ pub(crate) fn PacingSettings() -> impl IntoView {
     }
 }
 
-/// The user's limits for pacing nudges, as typed.
-fn limits(tight: &str, effort: &str, days: &str, recurring: &str) -> Option<PacingLimits> {
+/// The user's limits for pacing nudges and the smallest part of a task in minutes, as typed.
+fn limits(
+    tight: &str,
+    effort: &str,
+    days: &str,
+    recurring: &str,
+    part: &str,
+) -> Option<PacingLimits> {
     let tight = parse_percent(tight).filter(|&tight| tight >= 1)?;
     let stalled_effort = parse_from(effort)?;
     let stalled_days: u32 = days.trim().parse().ok().filter(|&days| days >= 1)?;
     let recurring_effort = parse_from(recurring)?;
+    let min_part = parse_from(part)? / 60.0;
     Some(PacingLimits {
         tight_percent: tight,
         stalled_effort,
         stalled_days,
         recurring_effort,
+        min_part,
     })
 }
 
 /// When Next up says a task needs attention: from what share of the free time it's tight, how
 /// big a task has to be and how long it has to go with nothing logged to count as stalled (F5),
-/// and how small a recurring task is left unpaced (F6).
+/// how small a recurring task is left unpaced (F6), and the smallest part a task is split into
+/// (F9).
 #[component]
 fn PacingNudgesSection() -> impl IntoView {
     let i18n = use_i18n();
@@ -411,12 +420,15 @@ fn PacingNudgesSection() -> impl IntoView {
     let saved = RwSignal::new(false);
     let recurring =
         RwSignal::new(current.map_or_else(String::new, |limits| box_text(limits.recurring_effort)));
+    let part =
+        RwSignal::new(current.map_or_else(String::new, |limits| box_text(limits.min_part * 60.0)));
     let typed = move || {
         limits(
             &tight.get(),
             &effort_text.get(),
             &days.get(),
             &recurring.get(),
+            &part.get(),
         )
     };
 
@@ -447,6 +459,7 @@ fn PacingNudgesSection() -> impl IntoView {
         Signal::derive(move || parse_percent(&tight.get()).is_none_or(|tight| tight == 0));
     let effort_problem = Signal::derive(move || parse_from(&effort_text.get()).is_none());
     let recurring_problem = Signal::derive(move || parse_from(&recurring.get()).is_none());
+    let part_problem = Signal::derive(move || parse_from(&part.get()).is_none());
     let days_problem = Signal::derive(move || {
         days.get()
             .trim()
@@ -506,6 +519,17 @@ fn PacingNudgesSection() -> impl IntoView {
                     </div>
                 </div>
                 <p class="form-hint">{t!(i18n, settings.limit_recurring_hint)}</p>
+                <div class="settings-limit">
+                    <span>{t!(i18n, settings.limit_part_before, <b> = <b />)}</span>
+                    <NumberBox
+                        text=part
+                        label=Signal::derive(move || t_string!(i18n, settings.limit_part_label).to_owned())
+                        suffix=Signal::derive(move || t_string!(i18n, settings.limit_part_after).to_owned())
+                        problem=part_problem
+                        saved
+                    />
+                </div>
+                <p class="form-hint">{t!(i18n, settings.limit_part_hint)}</p>
                 <Show when=move || typed().is_none()>
                     <p class="free-time-problem" role="alert">{t!(i18n, settings.limits_unreadable, <b> = <b />)}</p>
                 </Show>
@@ -554,16 +578,22 @@ mod tests {
     #[test]
     fn limits_are_read() {
         assert_eq!(
-            limits("80", "8", "7", "4"),
+            limits("80", "8", "7", "4", "30"),
             Some(PacingLimits {
                 tight_percent: 80,
                 stalled_effort: 8.0,
                 stalled_days: 7,
                 recurring_effort: 4.0,
+                min_part: 0.5,
             })
         );
-        assert_eq!(limits("0", "8", "7", "4"), None);
-        assert_eq!(limits("80", "8", "0", "4"), None);
-        assert_eq!(limits("80", "8", "7", "x"), None);
+        assert_eq!(limits("0", "8", "7", "4", "30"), None);
+        assert_eq!(limits("80", "8", "0", "4", "30"), None);
+        assert_eq!(limits("80", "8", "7", "x", "30"), None);
+        assert_eq!(limits("80", "8", "7", "4", "x"), None);
+        assert_eq!(
+            limits("80", "8", "7", "4", "0").map(|limits| limits.min_part),
+            Some(0.0)
+        );
     }
 }
