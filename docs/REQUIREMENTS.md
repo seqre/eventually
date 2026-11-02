@@ -123,11 +123,15 @@ Existing task managers each cover part of this list, but none covers all of it. 
   - split into weekdays vs. weekend days.
 - **F2.** Users can override their free time for specific dates or date ranges (a vacation, a busy day), including setting it to zero.
 - **F3.** Deadlines are counted in calendar days. Free time determines how many of the needed hours fit into those days.
-- **F4.** For each task and for all of a user's tasks together, pacing shows the **hours per day needed** to finish on time and compares it with the user's free time.
+- **F4.** For each task and for all of a user's tasks together, pacing shows the **hours per day needed** to finish on time and compares it with the user's free time, as far as earlier deadlines leave it (F8).
 - **F5.** Pacing nudges the user when the hours needed get close to or above their free time, or when a big task with a deadline hasn't moved for a while. Each user sets what counts as close (by default 80% of their free time), as big (8 h left) and as a while (7 days with nothing logged).
   *Example: "Thesis chapter: 24 h left, 12 days to the deadline → ≈ 2 h/day needed; you have ~3 h/day free; nothing logged in 10 days."*
 - **F6.** Recurring tasks get pacing nudges only when their effort is at or above a configurable threshold (default 4 h). Smaller recurring tasks get plain due-date reminders.
 - **F7.** When an unassigned task in a shared category needs pacing attention, every member gets the nudge (subject to their notification choices, N5) until someone claims it. Each member's nudge uses their own settings.
+- **F8.** A user's free time goes to their earliest deadlines first, and later tasks spread over what is left. A task's hours per day and its tight or over status count only the free time left for it, so a task that would fit on its own can be tight or over because of what is due before it.
+  *Example: with too much due by Friday, a task due two weeks later gets no time until Saturday.*
+- **F9.** Each user sets the smallest part a task is split into on a day (by default 30 minutes, 0 for no limit). A task that would get less than that a day takes fewer days instead, the soonest ones.
+  *Example: 1 h over 5 days becomes two 30-minute parts, today and tomorrow, not 12 minutes a day.*
 
 ### 3.8 Personal safety margin
 

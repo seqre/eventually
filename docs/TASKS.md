@@ -21,8 +21,8 @@ The asks from [TODO.md](TODO.md), grouped by area. The `#` is the item's number 
 
 Both items change `plan` in `crates/core/src/pacing.rs`, so they are best done together.
 
-- [ ] **Deadline-first planning (#11).** Each task is spread on its own across all its days, so a task due in X + 2 weeks takes time before X even when X is overbooked. When there's too much work, give the free time to the earliest deadlines first. The per-day figures and status marks are calculated separately and must stay consistent with the plan.
-- [ ] **Minimum split size (#9).** Nothing limits how small a daily share gets, so 1 h over 5 days becomes 12 minutes a day. Add a configurable minimum to the pacing settings, so the same hour becomes two 30-minute parts.
+- [x] **Deadline-first planning (#11).** Each task is spread on its own across all its days, so a task due in X + 2 weeks takes time before X even when X is overbooked. When there's too much work, give the free time to the earliest deadlines first. The per-day figures and status marks are calculated separately and must stay consistent with the plan.
+- [x] **Minimum split size (#9).** Nothing limits how small a daily share gets, so 1 h over 5 days becomes 12 minutes a day. Add a configurable minimum to the pacing settings, so the same hour becomes two 30-minute parts.
 
 ## Charts
 
