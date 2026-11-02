@@ -65,14 +65,22 @@ pub struct PacingLimits {
     /// the user changed it, and when left out. Smaller ones get only reminders that they are due.
     #[serde(default = "default_recurring_effort")]
     pub recurring_effort: f64,
+    /// The smallest part, in hours, a plan splits a task into (F9): 0.5 unless the user changed
+    /// it, and when left out. 0 for no limit.
+    #[serde(default = "default_min_part")]
+    pub min_part: f64,
 }
 
 fn default_recurring_effort() -> f64 {
     4.0
 }
 
-/// How a task with a deadline is paced (F4), counting with the reader's effective deadline and
-/// free time.
+fn default_min_part() -> f64 {
+    0.5
+}
+
+/// How a task with a deadline is paced (F4, F8), counting with the reader's effective deadline
+/// and the free time their earlier deadlines leave for it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Pacing {
@@ -81,14 +89,21 @@ pub struct Pacing {
     /// Days from today, or the start date if it's later, through the effective deadline; 0 once
     /// it has passed.
     pub days_left: u32,
-    /// The hours a day it needs: the remaining effort spread over the days left, or all of it
-    /// when none are.
+    /// The days of those the plan puts it on (F8, F9), at least 1.
+    pub work_days: u32,
+    /// The hours a day it needs: the remaining effort over `work_days`.
     pub needed_per_day: f64,
-    /// The free hours in those days; `null` while the user hasn't set their free time.
+    /// The free hours earlier deadlines leave for it in those days; `null` while the user hasn't
+    /// set their free time.
     pub free: Option<f64>,
-    /// The free hours a day in those days, on average; `null` without free time.
+    /// The free hours earlier deadlines take in those days; `null` without free time.
+    pub free_taken: Option<f64>,
+    /// The days of those with any free time left for it, at least 1.
+    pub free_days: u32,
+    /// The free hours a day left for it, on average over `free_days`; `null` without free time.
     pub free_per_day: Option<f64>,
-    /// How the hours needed compare with the free time; `null` without free time.
+    /// How the remaining effort compares with the free time left for it; `null` without free
+    /// time.
     pub status: Option<PacingStatus>,
     /// Days since anything was logged on the task or its sub-tasks, or since it was created.
     pub idle_days: u32,
@@ -126,7 +141,9 @@ pub struct PacingSummary {
     pub warnings: Vec<PacingWarning>,
     /// Today and the 13 days after it, each with its free time and the hours of each task that
     /// fall on it: every task's remaining effort spread over the days from today, or its start
-    /// date, through its effective deadline, in proportion to the free time on each (F4).
+    /// date, through its effective deadline. The earliest deadlines get the free time first (F8),
+    /// and later tasks spread over what is left, in parts no smaller than the user's smallest
+    /// (F9). What doesn't fit goes on top, so a day can hold more than its free time.
     pub days: Vec<PacingDay>,
 }
 

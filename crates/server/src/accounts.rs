@@ -101,6 +101,7 @@ pub(crate) async fn create_in<DB: DatabaseBackend>(
         stalled_minutes: 480,
         stalled_days: 7,
         recurring_pacing_minutes: 240,
+        pacing_min_part_minutes: 30,
     };
     profile.insert(&mut transaction).await?;
     let mut inbox = Category {
@@ -198,17 +199,19 @@ pub(crate) fn view(user: &DatabaseUser, profile: &Profile) -> api::User {
             stalled_effort: hours_from_minutes(profile.stalled_minutes),
             stalled_days: u32::try_from(profile.stalled_days).unwrap_or(7),
             recurring_effort: hours_from_minutes(profile.recurring_pacing_minutes),
+            min_part: hours_from_minutes(profile.pacing_min_part_minutes),
         },
     }
 }
 
-/// The user's limits for pacing nudges (F5).
+/// The user's limits for pacing nudges and how small a plan splits a task (F5, F9).
 pub(crate) fn pacing_limits(profile: &Profile) -> Limits {
     Limits {
         tight_percent: u32::try_from(profile.pacing_tight_percent).unwrap_or(80),
         stalled_effort: profile.stalled_minutes,
         stalled_days: profile.stalled_days,
         recurring_effort: profile.recurring_pacing_minutes,
+        min_part: profile.pacing_min_part_minutes,
     }
 }
 

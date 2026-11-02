@@ -996,7 +996,7 @@ expression: spec
         ]
       },
       "Pacing": {
-        "description": "How a task with a deadline is paced (F4), counting with the reader's effective deadline and\nfree time.",
+        "description": "How a task with a deadline is paced (F4, F8), counting with the reader's effective deadline\nand the free time their earlier deadlines leave for it.",
         "properties": {
           "days_left": {
             "description": "Days from today, or the start date if it's later, through the effective deadline; 0 once\nit has passed.",
@@ -1005,13 +1005,25 @@ expression: spec
             "type": "integer"
           },
           "free": {
-            "description": "The free hours in those days; `null` while the user hasn't set their free time.",
+            "description": "The free hours earlier deadlines leave for it in those days; `null` while the user hasn't\nset their free time.",
             "format": "double",
             "nullable": true,
             "type": "number"
           },
+          "free_days": {
+            "description": "The days of those with any free time left for it, at least 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "free_per_day": {
-            "description": "The free hours a day in those days, on average; `null` without free time.",
+            "description": "The free hours a day left for it, on average over `free_days`; `null` without free time.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "free_taken": {
+            "description": "The free hours earlier deadlines take in those days; `null` without free time.",
             "format": "double",
             "nullable": true,
             "type": "number"
@@ -1023,7 +1035,7 @@ expression: spec
             "type": "integer"
           },
           "needed_per_day": {
-            "description": "The hours a day it needs: the remaining effort spread over the days left, or all of it\nwhen none are.",
+            "description": "The hours a day it needs: the remaining effort over `work_days`.",
             "format": "double",
             "type": "number"
           },
@@ -1048,13 +1060,21 @@ expression: spec
                 "nullable": true
               }
             ],
-            "description": "How the hours needed compare with the free time; `null` without free time."
+            "description": "How the remaining effort compares with the free time left for it; `null` without free\ntime."
+          },
+          "work_days": {
+            "description": "The days of those the plan puts it on (F8, F9), at least 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "remaining",
           "days_left",
+          "work_days",
           "needed_per_day",
+          "free_days",
           "idle_days",
           "stalled"
         ],
@@ -1097,6 +1117,12 @@ expression: spec
       "PacingLimits": {
         "description": "The user's limits for pacing nudges (F5), part of their profile.",
         "properties": {
+          "min_part": {
+            "default": 0.5,
+            "description": "The smallest part, in hours, a plan splits a task into (F9): 0.5 unless the user changed\nit, and when left out. 0 for no limit.",
+            "format": "double",
+            "type": "number"
+          },
           "recurring_effort": {
             "default": 4.0,
             "description": "The least estimate, in hours, a recurring task needs to get pacing nudges (F6): 4 unless\nthe user changed it, and when left out. Smaller ones get only reminders that they are due.",
@@ -4761,7 +4787,7 @@ expression: spec
                   "description": "Response of `GET /api/v1/me/pacing`: how all of the user's tasks with a deadline are paced\ntogether, and what needs their attention (F4, F5).",
                   "properties": {
                     "days": {
-                      "description": "Today and the 13 days after it, each with its free time and the hours of each task that\nfall on it: every task's remaining effort spread over the days from today, or its start\ndate, through its effective deadline, in proportion to the free time on each (F4).",
+                      "description": "Today and the 13 days after it, each with its free time and the hours of each task that\nfall on it: every task's remaining effort spread over the days from today, or its start\ndate, through its effective deadline. The earliest deadlines get the free time first (F8),\nand later tasks spread over what is left, in parts no smaller than the user's smallest\n(F9). What doesn't fit goes on top, so a day can hold more than its free time.",
                       "items": {
                         "$ref": "#/components/schemas/PacingDay"
                       },

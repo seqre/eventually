@@ -1,4 +1,4 @@
-//! Pacing and the personal safety margin (F4, F5, M1–M8).
+//! Pacing and the personal safety margin (F4, F5, F8, F9, M1–M8).
 //!
 //! The M6a scenario (docs/MILESTONES.md): through the API, a user with "≥ 40 h → 20%" and 4 h a
 //! day of free time gets an 80 h task with an effective deadline 4 days before the real one, a
@@ -84,6 +84,7 @@ async fn scenario() {
             "stalled_effort": 8.0,
             "stalled_days": 7,
             "recurring_effort": 4.0,
+            "min_part": 0.5,
         })
     );
 
@@ -185,19 +186,29 @@ async fn scenario() {
         warnings(&mut server, &mut bob).await,
         ["overall over", "Exam over"]
     );
-    // the plan puts 5 h of the exam on each day until Monday, and the thesis's 80 h over the
-    // 168 free hours through 8 December: 1.9 h a day, without the vacation after it
+    // the exam gets all of the free time until Monday, with the rest on top of it: 5 h a day.
+    // The thesis has to wait for it, and takes what is left, 2.2 h a day over 36 days (F8)
     let days = &summary["days"];
     assert_eq!(days.as_array().unwrap().len(), 14);
     assert_eq!(days[0]["date"], "2026-10-28");
     assert_eq!(days[0]["free"], 4.0);
     assert_eq!(
-        days[0]["tasks"][0],
-        json!({ "task_id": exam["id"], "hours": 5.0 })
+        days[0]["tasks"],
+        json!([{ "task_id": exam["id"], "hours": 5.0 }])
     );
-    assert_eq!(days[0]["tasks"][1]["task_id"], thesis["id"]);
-    assert_eq!(days[0]["planned"], 6.9);
-    assert_eq!(days[6]["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(days[0]["planned"], 5.0);
+    assert_eq!(days[5]["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(days[6]["tasks"][0]["task_id"], thesis["id"]);
+    // its own figures say the same
+    let waiting = get(&mut server, &mut bob, &thesis_path).await;
+    let pacing = &waiting["pacing"];
+    assert_eq!(pacing["days_left"], 42);
+    assert_eq!(pacing["work_days"], 36);
+    assert_eq!(pacing["free"], 144.0);
+    assert_eq!(pacing["free_taken"], 24.0);
+    assert_eq!(pacing["free_days"], 36);
+    assert_eq!(pacing["free_per_day"], 4.0);
+    assert!((pacing["needed_per_day"].as_f64().unwrap() - 80.0 / 36.0).abs() < 1e-9);
 
     // with a lower tight limit, the thesis is tight too
     let limits = json!({ "tight_percent": 40, "stalled_effort": 8.0, "stalled_days": 7 });
@@ -448,9 +459,10 @@ async fn sub_tasks_count_once_overall() {
                 "deadline": { "type": "hard", "date": "2026-10-29" } }),
     )
     .await;
+    // 12 h by the 29th take all of the free time then, which leaves Pack short too
     assert_eq!(
         warnings(&mut server, &mut bob).await,
-        ["overall over", "Clean over"]
+        ["overall over", "Clean over", "Pack over"]
     );
     create(
         &mut server,
@@ -463,4 +475,135 @@ async fn sub_tasks_count_once_overall() {
         warnings(&mut server, &mut bob).await,
         ["overall over", "Move out over"]
     );
+}
+
+#[cot::test]
+async fn earlier_deadlines_leave_later_tasks_what_is_left() {
+    let mut server = TestServer::new(NOW).await;
+    let mut bob = server.user("bob").await;
+    let two_hours = json!({ "week": { "type": "every_day", "hours": 2.0 }, "overrides": [] });
+    send(
+        &mut server,
+        &mut bob,
+        "PUT",
+        "/api/v1/me/free-time",
+        two_hours,
+    )
+    .await;
+    // on its own, 12 h of the 28 h free in 14 days
+    let report = create(
+        &mut server,
+        &mut bob,
+        "/api/v1/tasks",
+        json!({ "title": "Report", "effort": 12,
+                "deadline": { "type": "hard", "date": "2026-11-10" } }),
+    )
+    .await;
+    let report_path = format!("/api/v1/tasks/{}", report["id"]);
+    assert_eq!(report["pacing"]["status"], "on_track");
+    assert_eq!(report["pacing"]["free"], 28.0);
+
+    // 5 h by Friday leave it 23 h, and 12 h are still on track
+    let exam = create(
+        &mut server,
+        &mut bob,
+        "/api/v1/tasks",
+        json!({ "title": "Exam", "effort": 5,
+                "deadline": { "type": "hard", "date": "2026-10-30" } }),
+    )
+    .await;
+    assert_eq!(exam["pacing"]["status"], "tight");
+    let report = get(&mut server, &mut bob, &report_path).await;
+    assert_eq!(report["pacing"]["free"], 23.0);
+    assert_eq!(report["pacing"]["free_taken"], 5.0);
+    assert_eq!(report["pacing"]["work_days"], 11);
+    assert_eq!(report["pacing"]["status"], "on_track");
+    assert_eq!(
+        warnings(&mut server, &mut bob).await,
+        ["overall tight", "Exam tight"]
+    );
+
+    // with a task that takes most of what's left, the report isn't on track any more, though it
+    // would be on its own
+    create(
+        &mut server,
+        &mut bob,
+        "/api/v1/tasks",
+        json!({ "title": "Slides", "effort": 14,
+                "deadline": { "type": "hard", "date": "2026-11-05" } }),
+    )
+    .await;
+    let report = get(&mut server, &mut bob, &report_path).await;
+    assert_eq!(report["pacing"]["free"], 10.0);
+    assert_eq!(report["pacing"]["status"], "over");
+    let summary = get(&mut server, &mut bob, "/api/v1/me/pacing").await;
+    assert_eq!(summary["tightest"]["status"], "over");
+    // the plan gives the report none of the time before the 6th
+    let days = summary["days"].as_array().unwrap();
+    let on_report = |day: &Value| {
+        day["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|task| task["task_id"] == report["id"])
+            .count()
+    };
+    assert_eq!(days[..9].iter().map(on_report).sum::<usize>(), 0);
+    assert_eq!(on_report(&days[9]), 1);
+}
+
+#[cot::test]
+async fn a_task_is_not_split_below_the_smallest_part() {
+    let mut server = TestServer::new(NOW).await;
+    let mut bob = server.user("bob").await;
+    let four_hours = json!({ "week": { "type": "every_day", "hours": 4.0 }, "overrides": [] });
+    send(
+        &mut server,
+        &mut bob,
+        "PUT",
+        "/api/v1/me/free-time",
+        four_hours,
+    )
+    .await;
+    let call = create(
+        &mut server,
+        &mut bob,
+        "/api/v1/tasks",
+        json!({ "title": "Call the bank", "effort": 1,
+                "deadline": { "type": "hard", "date": "2026-11-01" } }),
+    )
+    .await;
+    let call_path = format!("/api/v1/tasks/{}", call["id"]);
+
+    // an hour over 5 days is two parts of 30 minutes, on the soonest days
+    assert_eq!(call["pacing"]["days_left"], 5);
+    assert_eq!(call["pacing"]["work_days"], 2);
+    assert_eq!(call["pacing"]["needed_per_day"], 0.5);
+    let summary = get(&mut server, &mut bob, "/api/v1/me/pacing").await;
+    let hours: Vec<f64> = summary["days"].as_array().unwrap()[..5]
+        .iter()
+        .map(|day| day["planned"].as_f64().unwrap())
+        .collect();
+    assert_eq!(hours, [0.5, 0.5, 0.0, 0.0, 0.0]);
+
+    // 0 is no limit: 12 minutes a day
+    let limits = |min_part: f64| {
+        json!({ "pacing_limits": { "tight_percent": 80, "stalled_effort": 8.0, "stalled_days": 7,
+                                   "recurring_effort": 4.0, "min_part": min_part } })
+    };
+    let user = send(&mut server, &mut bob, "PATCH", "/api/v1/me", limits(0.0)).await;
+    assert_eq!(user["pacing_limits"]["min_part"], 0.0);
+    let call = get(&mut server, &mut bob, &call_path).await;
+    assert_eq!(call["pacing"]["work_days"], 5);
+    assert_eq!(call["pacing"]["needed_per_day"], 0.2);
+
+    // a limit left out is the usual one, and a negative one isn't taken
+    let without = json!({ "pacing_limits": { "tight_percent": 80, "stalled_effort": 8.0,
+                                             "stalled_days": 7 } });
+    let user = send(&mut server, &mut bob, "PATCH", "/api/v1/me", without).await;
+    assert_eq!(user["pacing_limits"]["min_part"], 0.5);
+    let (status, _) = bob
+        .request(&mut server, "PATCH", "/api/v1/me", Some(limits(-1.0)))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

@@ -12,19 +12,18 @@ use eventually_api as api;
 use eventually_core::Clock;
 use eventually_core::effort::{hours_from_minutes, minutes_from_hours};
 use eventually_core::margin::{Margin, Range};
-use eventually_core::pacing::{self, Planned, Stretch};
+use eventually_core::pacing::{self, Stretch};
+use jiff::civil::Date;
 
 use super::lists::Whose;
 use super::{ClockState, categories, user_id};
 use crate::access;
 use crate::accounts;
 use crate::api::error::ApiError;
-use crate::api::tasks::deadline;
 use crate::events::{self, Change};
 use crate::models::{MarginCategory, MarginRange};
 use crate::ranking;
-use crate::tree::Tree;
-use crate::viewer::{self, MarginSettings, Viewer};
+use crate::viewer::{self, MarginSettings, Viewer, own_share};
 
 /// Returns how all of the user's open tasks with a deadline are paced together, with their
 /// effective deadlines, and the nudges for what needs attention (F4, F5). The user's tasks are
@@ -54,31 +53,24 @@ pub(crate) async fn of_user(
         .collect();
     let trees = ranking::trees(db, &ids).await?;
 
-    let mut due = Vec::new();
-    let mut planned = Vec::new();
     let mut unestimated = 0;
     for tree in &trees {
-        let mine = tree
+        unestimated += tree
             .ids()
-            .filter(|&id| tree.is_open(id) && Whose::Mine.holds(&sharing, user_id, tree, id));
-        for id in mine {
-            let Some(effective) = viewer.effective_due_of(tree, id) else {
-                continue;
-            };
-            match own_share(tree, id) {
-                Some(remaining) => {
-                    due.push((remaining, effective));
-                    planned.push(Planned {
-                        id,
-                        remaining,
-                        start: tree.start_date(id),
-                        due: effective,
-                    });
-                }
-                None => unestimated += 1,
-            }
-        }
+            .filter(|&id| {
+                tree.is_open(id)
+                    && Whose::Mine.holds(&sharing, user_id, tree, id)
+                    && viewer.effective_due_of(tree, id).is_some()
+                    && own_share(tree, id).is_none()
+            })
+            .fold(0, |count, _| count + 1);
     }
+    let due: Vec<(i64, Date)> = viewer
+        .plan()
+        .tasks()
+        .iter()
+        .map(|task| (task.remaining, task.due))
+        .collect();
     let today = viewer.today();
     let tightest = pacing::tightest(&due, today, viewer.free_time(), viewer.limits());
 
@@ -139,7 +131,7 @@ pub(crate) async fn of_user(
             }),
     );
 
-    let days = plan(planned, &mine.deadline, &viewer);
+    let days = plan(&mine.deadline, &viewer);
     Ok(api::PacingSummary {
         tightest: tightest.map(|stretch| stretch_view(&stretch)),
         unestimated,
@@ -153,60 +145,34 @@ const PLANNED_DAYS: i64 = 14;
 
 /// The plan for the next [`PLANNED_DAYS`] days, with the tasks of each day in the order of
 /// `list`, the tasks ranked by a deadline as in Next up.
-fn plan(
-    mut planned: Vec<Planned<i64>>,
-    list: &[api::Task],
-    viewer: &Viewer,
-) -> Vec<api::PacingDay> {
+fn plan(list: &[api::Task], viewer: &Viewer) -> Vec<api::PacingDay> {
     let order: HashMap<i64, usize> = list
         .iter()
         .enumerate()
         .map(|(index, task)| (task.id, index))
         .collect();
-    planned.sort_by_key(|task| (order.get(&task.id).copied().unwrap_or(usize::MAX), task.id));
-    pacing::plan(&planned, viewer.today(), PLANNED_DAYS, viewer.free_time())
+    let place = |id: i64| (order.get(&id).copied().unwrap_or(usize::MAX), id);
+    viewer
+        .plan()
+        .days(PLANNED_DAYS)
         .into_iter()
-        .map(|day| api::PacingDay {
-            date: day.date,
-            free: day.free.map(hours_from_minutes),
-            planned: hours_from_minutes(day.planned()),
-            tasks: day
-                .shares
-                .iter()
-                .map(|&(task_id, minutes)| api::PlannedTask {
-                    task_id,
-                    hours: hours_from_minutes(minutes),
-                })
-                .collect(),
+        .map(|mut day| {
+            day.shares.sort_by_key(|&(task_id, _)| place(task_id));
+            api::PacingDay {
+                date: day.date,
+                free: day.free.map(hours_from_minutes),
+                planned: hours_from_minutes(day.planned()),
+                tasks: day
+                    .shares
+                    .iter()
+                    .map(|&(task_id, minutes)| api::PlannedTask {
+                        task_id,
+                        hours: hours_from_minutes(minutes),
+                    })
+                    .collect(),
+            }
         })
         .collect()
-}
-
-/// The remaining minutes the task `id` adds to all tasks together, by its own deadline: its
-/// remaining effort without that of its open sub-tasks with deadlines of their own, which count
-/// by theirs. `None` for an unestimated task.
-fn own_share(tree: &Tree, id: i64) -> Option<i64> {
-    fn dated_below(tree: &Tree, id: i64, out: &mut Vec<i64>) {
-        for &child in tree.children(Some(id)) {
-            if !tree.is_open(child) {
-                continue;
-            }
-            if deadline(tree.task(child)).is_some() {
-                out.push(child);
-            } else {
-                dated_below(tree, child, out);
-            }
-        }
-    }
-
-    let remaining = tree.effort(id).remaining()?;
-    let mut below = Vec::new();
-    dated_below(tree, id, &mut below);
-    let counted: i64 = below
-        .into_iter()
-        .filter_map(|child| tree.effort(child).remaining())
-        .sum();
-    Some((remaining - counted).max(0))
 }
 
 /// The tasks of a list whose pacing `warns`, leaving out those part of a task that is already

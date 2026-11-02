@@ -1,7 +1,7 @@
 //! What a reader's own view of tasks is computed with (P10, M7): their today, their free time,
-//! the server's ranking weights, their safety margin and their pacing limits. Rankings,
-//! effective deadlines and pacing are computed when a task is read, for the user reading it, and
-//! never stored on the task (ground rules in docs/MILESTONES.md).
+//! the server's ranking weights, their safety margin, their pacing limits and the plan of their
+//! tasks. Rankings, effective deadlines and pacing are computed when a task is read, for the user
+//! reading it, and never stored on the task (ground rules in docs/MILESTONES.md).
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,16 +13,17 @@ use eventually_core::deadline::Deadline;
 use eventually_core::effort::hours_from_minutes;
 use eventually_core::free_time::{FreeTime, days_between};
 use eventually_core::margin::{self, Margin, Range};
-use eventually_core::pacing::{self, Limits, Pacing, Status};
+use eventually_core::pacing::{self, Limits, Pacing, Plan, Planned, Status};
 use eventually_core::ranking::{self, Capacity, DeadlineTask, Weights};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::access::foreign_key_id;
+use crate::access::{Sharing, foreign_key_id};
 use crate::accounts;
 use crate::api::categories;
+use crate::api::lists::Whose;
 use crate::api::tasks::deadline;
-use crate::models::{MarginCategory, MarginRange, Profile};
+use crate::models::{Category, MarginCategory, MarginRange, Profile};
 use crate::ranking::{free_time, weights};
 use crate::recurrence;
 use crate::tree::Tree;
@@ -91,6 +92,8 @@ pub(crate) struct Viewer {
     /// Whether the margin applies in each of the reader's categories (M4, M5).
     margin_in: HashMap<i64, bool>,
     limits: Limits,
+    /// The plan of the reader's own tasks, which each task's pacing counts with (F4, F8, F9).
+    plan: Plan<i64>,
 }
 
 impl Viewer {
@@ -127,8 +130,9 @@ impl Viewer {
                 (id, applies)
             })
             .collect();
-        Ok(Self {
-            today: accounts::today(&profile, clock),
+        let today = accounts::today(&profile, clock);
+        let mut viewer = Self {
+            today,
             time_zone: accounts::time_zone_of(&profile),
             free_time: free_time(&mut db, user_id).await?,
             shared,
@@ -138,7 +142,56 @@ impl Viewer {
             margin_recurring: settings.recurring,
             margin_in,
             limits: accounts::pacing_limits(&profile),
-        })
+            plan: Plan::new(Vec::new(), today, None, 0),
+        };
+        let mut trees = Vec::with_capacity(categories.len());
+        for category in &categories {
+            let id = category.id.expect("stored categories have an ID");
+            let key = ForeignKey::<Category>::PrimaryKey(Auto::fixed(id));
+            trees.push(Tree::of_category(&mut db, &key).await?);
+        }
+        viewer.plan = viewer.plan_of(&trees, &sharing, user_id);
+        Ok(viewer)
+    }
+
+    /// The plan of the tasks of `user_id` with a deadline and an estimate, the most pressing of
+    /// equal deadlines first, as they come in Next up.
+    fn plan_of(&self, trees: &[Tree], sharing: &Sharing, user_id: i64) -> Plan<i64> {
+        let mut tasks = Vec::new();
+        for tree in trees {
+            for id in tree
+                .ids()
+                .filter(|&id| tree.is_open(id) && Whose::Mine.holds(sharing, user_id, tree, id))
+            {
+                let (Some(own), Some(due), Some(remaining)) = (
+                    deadline(tree.task(id)),
+                    self.effective_due_of(tree, id),
+                    own_share(tree, id),
+                ) else {
+                    continue;
+                };
+                let why = self.deadline(tree, id, own);
+                let task = Planned {
+                    id,
+                    remaining,
+                    start: tree.start_date(id),
+                    due,
+                };
+                tasks.push((why, task));
+            }
+        }
+        tasks.sort_by(|(a, a_task), (b, b_task)| a.cmp_rank(b).then(a_task.id.cmp(&b_task.id)));
+        Plan::new(
+            tasks.into_iter().map(|(_, task)| task).collect(),
+            self.today,
+            self.free_time.clone(),
+            self.limits.min_part,
+        )
+    }
+
+    /// The plan of the reader's own tasks.
+    pub(crate) fn plan(&self) -> &Plan<i64> {
+        &self.plan
     }
 
     /// The reader's today (S8).
@@ -255,14 +308,16 @@ impl Viewer {
         }
         let due = self.effective_due_of(tree, id)?;
         let remaining = tree.effort(id).remaining()?;
-        let pacing = Pacing::of(
+        let task = Planned {
+            id,
             remaining,
-            tree.start_date(id),
+            start: tree.start_date(id),
             due,
-            self.today,
-            self.free_time.as_ref(),
-            self.limits,
-        );
+        };
+        let subtree: HashSet<i64> = tree.subtree(id).into_iter().collect();
+        let pacing = self
+            .plan
+            .pacing(&task, self.limits, |other| subtree.contains(&other));
         let moved = tree.last_moved(id).to_zoned(self.time_zone.clone()).date();
         let idle_days = days_between(moved, self.today).map_or(0, |days| days - 1);
         let stalled = tree.has_started(id, self.today)
@@ -287,14 +342,44 @@ impl Viewer {
     }
 }
 
+/// The remaining minutes the task `id` adds to all tasks together, by its own deadline: its
+/// remaining effort without that of its open sub-tasks with deadlines of their own, which count
+/// by theirs. `None` for an unestimated task.
+pub(crate) fn own_share(tree: &Tree, id: i64) -> Option<i64> {
+    fn dated_below(tree: &Tree, id: i64, out: &mut Vec<i64>) {
+        for &child in tree.children(Some(id)) {
+            if !tree.is_open(child) {
+                continue;
+            }
+            if deadline(tree.task(child)).is_some() {
+                out.push(child);
+            } else {
+                dated_below(tree, child, out);
+            }
+        }
+    }
+
+    let remaining = tree.effort(id).remaining()?;
+    let mut below = Vec::new();
+    dated_below(tree, id, &mut below);
+    let counted: i64 = below
+        .into_iter()
+        .filter_map(|child| tree.effort(child).remaining())
+        .sum();
+    Some((remaining - counted).max(0))
+}
+
 /// The API representation of how a task is paced.
 fn pacing_view(pacing: &Pacing, idle_days: i64, stalled: bool) -> api::Pacing {
     let days = |days: i64| u32::try_from(days.max(0)).unwrap_or(u32::MAX);
     api::Pacing {
         remaining: hours_from_minutes(pacing.remaining),
         days_left: days(pacing.days_left),
+        work_days: days(pacing.work_days),
         needed_per_day: pacing.needed_per_day() / 60.0,
         free: pacing.free.map(hours_from_minutes),
+        free_taken: pacing.taken.map(hours_from_minutes),
+        free_days: days(pacing.free_days),
         free_per_day: pacing.free_per_day().map(|minutes| minutes / 60.0),
         status: pacing.status.map(status_view),
         idle_days: days(idle_days),

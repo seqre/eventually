@@ -66,6 +66,9 @@ pub(crate) struct Profile {
     /// The least estimate, in minutes, that gets a recurring task pacing nudges (F6).
     #[model(default = 240)]
     pub(crate) recurring_pacing_minutes: i64,
+    /// The smallest part, in minutes, a plan splits a task into (F9); 0 for no limit.
+    #[model(default = 30)]
+    pub(crate) pacing_min_part_minutes: i64,
 }
 
 /// A row of a user's safety margin table (M2). A user without any has no margin (M3).
