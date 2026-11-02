@@ -22,11 +22,11 @@ test("a user estimates work and logs it in the browser", async ({ page, request 
     await openCategories(page);
     await page.getByLabel("Name").fill("University");
     await page.getByRole("button", { name: "Add category" }).click();
-    await expect(page.getByRole("status")).toHaveText("Added University.");
+    await expect(page.getByRole("status").filter({ hasText: "Added University." })).toBeVisible();
     await page.getByLabel("Name").fill("Thesis");
     await page.getByLabel("Inside").selectOption({ label: "University" });
     await page.getByRole("button", { name: "Add category" }).click();
-    await expect(page.getByRole("status")).toHaveText("Added Thesis.");
+    await expect(page.getByRole("status").filter({ hasText: "Added Thesis." })).toBeVisible();
   });
 
   await test.step("quick-add sees what it would add before adding it", async () => {
@@ -82,14 +82,15 @@ test("a user estimates work and logs it in the browser", async ({ page, request 
     await expect(figures).toContainText("9 hleft");
     await expect(page.getByText("1 time, 1 h")).toBeVisible();
     await workedOnIt(page, "1 h");
-    await expect(page.getByRole("status")).toHaveText(/Logged 1 h\. 8 h left\./);
+    await expect(page.getByRole("status").filter({ hasText: /Logged 1 h\. 8 h left\./ })).toBeVisible();
     await expect(figures).toContainText("8 hleft");
     await expect(page.getByText("2 times, 2 h")).toBeVisible();
   });
 
   await test.step("the estimate and what's left can be changed", async () => {
     await page.getByLabel("Left in hours").fill("6");
-    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+    await page.getByRole("link", { name: "Back to Thesis" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Thesis" })).toBeVisible();
     await expect(row("Draft chapter 3")).toContainText("6 h");
   });
@@ -125,7 +126,8 @@ test("a user estimates work and logs it in the browser", async ({ page, request 
     await page.getByRole("radio", { name: "tomorrow" }).check();
     await expect(page.locator(".form-resolved")).toContainText("tomorrow");
     await page.getByRole("radio", { name: "30 min" }).check();
-    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+    await page.getByRole("link", { name: "Back to Thesis" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Thesis" })).toBeVisible();
     await expect(row("Email the supervisor").locator(".soft")).toHaveText("tomorrow");
     await expect(row("Email the supervisor")).toContainText("30 min");

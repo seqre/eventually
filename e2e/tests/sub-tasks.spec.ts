@@ -65,7 +65,8 @@ test("sub-tasks split a task and close with it", async ({ page, request }, testI
     await expect(page.getByRole("option", { name: /Thesis/ })).toBeVisible();
     await page.getByRole("option", { name: /Thesis/ }).click();
     await expect(page.getByText("It goes where Thesis is.")).toBeVisible();
-    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+    await page.getByRole("link", { name: "Back to University" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "University" })).toBeVisible();
     await expect.poll(() => rows(page)).toEqual(["Thesis", "> Chapter 1", "> Chapter 2", "> Write the abstract"]);
   });
@@ -106,7 +107,7 @@ test("sub-tasks split a task and close with it", async ({ page, request }, testI
   await test.step("completing Thesis asks first, then completes its sub-tasks too", async () => {
     await selectTask(page, "Thesis");
     const note = page.locator(".task-list-row.is-selected");
-    await note.getByRole("button", { name: "Complete" }).click();
+    await note.getByRole("button", { name: "Complete", exact: true }).click();
     await expect(note).toContainText("Thesis has 3 open sub-tasks.");
     await shoot("close-question");
     await note.getByRole("button", { name: "Complete them too" }).click();

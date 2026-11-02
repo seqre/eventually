@@ -79,7 +79,7 @@ test("two users share House, reorder it, and one claims a task", async ({ page, 
     await expect(page.getByRole("group", { name: "House has 3 open tasks." })).toBeVisible();
     await page.getByLabel("Put them up for grabs").check();
     await page.getByRole("button", { name: "Share" }).click();
-    await expect(page.getByRole("status")).toContainText("Shared with Ben.");
+    await expect(page.getByRole("status").filter({ hasText: "Shared with Ben." })).toBeVisible();
     await expect(page.getByRole("list", { name: "Members" })).toContainText("Editor");
     await shoot(page, "sharing-members");
   });
@@ -120,7 +120,7 @@ test("two users share House, reorder it, and one claims a task", async ({ page, 
     await expect(benPage.locator(".grabs-item")).toHaveCount(3);
     await shoot(benPage, "sharing-up-for-grabs");
     await benPage.getByRole("button", { name: "Claim Pay the bills" }).click();
-    await expect(benPage.getByRole("status")).toContainText("Pay the bills is yours now, in your Next up.");
+    await expect(benPage.getByRole("status").filter({ hasText: "Pay the bills is yours now, in your Next up." })).toBeVisible();
     await expect(benPage.locator(".grabs-item")).toHaveCount(2);
 
     // a task nobody has claimed says so on its page, and can be given to someone there
@@ -192,11 +192,10 @@ test("the admin gives a password link, deactivates an account and sets the weigh
     await expect(hard).toHaveValue(/\d/);
     await hard.fill("-1");
     await expect(page.getByRole("alert")).toContainText("That isn’t a weight.");
-    // saving the usual weights leaves the rankings of the tests running beside this one alone
+    // going back to the usual weights leaves the rankings of the tests running beside this one alone
     await page.getByRole("button", { name: "Back to the usual weights" }).click();
     await expect(hard).toHaveValue("1.5");
-    await page.getByRole("button", { name: "Save ranking weights" }).click();
-    await expect(page.getByRole("status")).toContainText("Saved.");
+    await expect(page.getByRole("alert")).toHaveCount(0);
     await shoot(page, "admin-ranking");
   });
 });

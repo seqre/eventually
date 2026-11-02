@@ -20,7 +20,6 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page.getByLabel("Time zone")).toHaveValue("Europe/Warsaw");
     await page.getByLabel("Time zone").selectOption("America/New_York");
-    await page.getByRole("button", { name: "Save time zone" }).click();
     await expect(page.getByText("Saved. Your days now follow America/New_York.")).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("Time zone")).toHaveValue("America/New_York");
@@ -30,12 +29,12 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     await openCategories(page);
     await page.getByLabel("Name").fill("University");
     await page.getByRole("button", { name: "Add category" }).click();
-    await expect(page.getByRole("status")).toHaveText("Added University.");
+    await expect(page.getByRole("status").filter({ hasText: "Added University." })).toBeVisible();
 
     await page.getByLabel("Name").fill("Course X");
     await page.getByLabel("Inside").selectOption({ label: "University" });
     await page.getByRole("button", { name: "Add category" }).click();
-    await expect(page.getByRole("status")).toHaveText("Added Course X.");
+    await expect(page.getByRole("status").filter({ hasText: "Added Course X." })).toBeVisible();
     await expect(page.getByRole("main").getByRole("link", { name: "Course X", exact: true })).toBeVisible();
   });
 
@@ -76,7 +75,8 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
     await page.getByRole("radio", { name: "Date" }).check();
     await page.getByLabel("Deadline date").fill("2026-11-02");
-    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+    await page.getByRole("link", { name: "Back to Course X" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Course X" })).toBeVisible();
     const row = page.getByRole("listitem").filter({ hasText: "Problem set 4" });
     await expect(row).toContainText(/Mon,? 2 Nov/);
@@ -84,12 +84,12 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
 
   await test.step("complete one task and reject another", async () => {
     await selectTask(page, "Read chapter 1");
-    await page.getByRole("button", { name: "Complete" }).click();
-    await expect(page.getByRole("status")).toHaveText("Completed Read chapter 1.");
+    await page.getByRole("button", { name: "Complete", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Completed Read chapter 1." })).toBeVisible();
 
     await selectTask(page, "Write the essay");
     await page.getByRole("button", { name: "Reject" }).click();
-    await expect(page.getByRole("status")).toContainText("Rejected Write the essay.");
+    await expect(page.getByRole("status").filter({ hasText: "Rejected Write the essay." })).toBeVisible();
     await expect(page.getByText("1 open task.")).toBeVisible();
   });
 
@@ -108,7 +108,8 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     await page.getByRole("link", { name: "Edit Problem set 4" }).click();
     await page.getByLabel("Title").fill("Problem set 4, late");
     await page.getByLabel("Category").selectOption({ label: "University" });
-    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+    await page.getByRole("link", { name: "Back to University" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "University" })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Select Problem set 4, late" })).toBeAttached();
   });

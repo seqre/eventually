@@ -54,9 +54,8 @@ test("Next up ranks by free time and says why", async ({ page, request }, testIn
   await test.step("set 2 h a day of free time", async () => {
     await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
     await page.getByRole("radio", { name: "Every day" }).check();
-    await page.getByRole("textbox", { name: "Hours a day" }).fill("2");
+    await expect(page.getByRole("textbox", { name: "Hours a day" })).toHaveValue("2");
     await expect(page.getByText("14 h a week.")).toBeVisible();
-    await page.getByRole("button", { name: "Save free time" }).click();
     await expect(page.getByText("Saved. Next up now ranks by your free time.")).toBeVisible();
     await shoot("free-time");
   });
@@ -96,7 +95,6 @@ test("Next up ranks by free time and says why", async ({ page, request }, testIn
     await page.getByLabel("Hours", { exact: true }).fill("0");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.locator(".free-time-override")).toContainText("off");
-    await page.getByRole("button", { name: "Save free time" }).click();
     await expect(page.getByText("Saved. Next up now ranks by your free time.")).toBeVisible();
     await page.goto("/");
     await selectTask(page, "Write the thesis");
@@ -123,7 +121,6 @@ test("Next up ranks by free time and says why", async ({ page, request }, testIn
   await test.step("Quick wins, once turned on", async () => {
     await page.goto("/settings");
     await page.getByRole("checkbox", { name: "Show a Quick wins list" }).check();
-    await page.getByRole("button", { name: "Save Quick wins" }).click();
     await expect(page.getByText("Saved. Quick wins lists tasks up to 30 min.")).toBeVisible();
     await page.goto("/");
     await page.getByRole("main").getByRole("link", { name: "Quick wins" }).click();

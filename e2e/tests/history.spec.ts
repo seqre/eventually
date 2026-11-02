@@ -164,7 +164,6 @@ test("a webhook set up in Settings receives an event when a task is created", as
 
     // paused, it sends nothing
     await page.getByText("send nothing for now").click();
-    await page.getByRole("button", { name: "Save webhook" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
     await page.request.post("/api/v1/tasks", { data: { title: "Feed the cat", category_id: inbox.id } });
 

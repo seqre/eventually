@@ -173,13 +173,11 @@ test("digests, reminders and a shared category's choices are saved", async ({ pa
     await expect(page.getByText("The morning digest comes after the evening one.")).toBeVisible();
     await morning.fill("7.30");
     await page.getByRole("checkbox", { name: "Quiet hours" }).uncheck();
-    await page.getByRole("button", { name: "Save digests" }).click();
     await expect(page.getByText("The next digest goes by these.")).toBeVisible();
   });
 
   await test.step("tight reminders come weekly", async () => {
     await page.getByRole("radiogroup", { name: "Tight" }).getByText("Weekly").click();
-    await page.getByRole("button", { name: "Save reminders" }).click();
     await expect(page.getByText("Reminders come this often now.")).toBeVisible();
     const settings = await (await page.request.get("/api/v1/me/notifications/settings")).json();
     expect(settings.morning_digest).toBe("07:30:00");
@@ -194,7 +192,6 @@ test("digests, reminders and a shared category's choices are saved", async ({ pa
     await expect(section.getByLabel("gives you a task")).toBeChecked();
     await section.getByLabel(/Mute House/).check();
     await expect(section.getByLabel("gives you a task")).toBeDisabled();
-    await section.getByRole("button", { name: "Save your notifications" }).click();
     await expect(section).toContainText("Saved. Only for you.");
     await page.screenshot({ path: testInfo.outputPath(`choices-${testInfo.project.name}.png`), fullPage: true });
     await page.reload();

@@ -64,7 +64,7 @@ test("a recurring task is added, skipped and comes back a week later", async ({ 
 
   await test.step("skipping it brings the next one, a week later", async () => {
     await page.locator(".task-list-row.is-selected").getByRole("button", { name: "Skip this one" }).click();
-    const status = page.locator("main .task-list-status");
+    const status = page.locator(".closed-line");
     await expect(status).toContainText("Skipped vacuum.");
     await expect(status).toContainText(`The next one is for ${shown(nextMonday)}.`);
     await shoot("skipped");
@@ -100,11 +100,9 @@ test("a recurring task is added, skipped and comes back a week later", async ({ 
   await test.step("the settings for recurring tasks are saved", async () => {
     await page.goto("/settings");
     await page.getByRole("checkbox", { name: "Recurring tasks get it too" }).check();
-    await page.getByRole("button", { name: "Save safety margin" }).click();
     await expect(page.getByText("Your own dates follow it now.")).toBeVisible();
     const limit = page.getByRole("textbox", { name: "Recurring tasks under this many hours aren’t paced" });
     await limit.fill("2");
-    await page.getByRole("button", { name: "Save pacing nudges" }).click();
     await expect(page.getByText("Next up nudges with these now.")).toBeVisible();
     await page.reload();
     await expect(page.getByRole("checkbox", { name: "Recurring tasks get it too" })).toBeChecked();

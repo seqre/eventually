@@ -49,8 +49,7 @@ test("the safety margin moves your own dates, and pacing says when it doesn't fi
     await margin.getByRole("textbox", { name: "Remaining effort it starts at, in hours" }).fill("40");
     await margin.getByRole("textbox", { name: "Share of what’s left, in percent" }).fill("20");
     await expect(margin).toContainText("Below 40 h: no margin.");
-    await margin.getByRole("button", { name: "Save safety margin" }).click();
-    await expect(margin).toContainText("Saved.");
+    await expect(margin.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
     await shoot("settings");
   });
 
