@@ -71,7 +71,7 @@ pub(crate) async fn of_user(
                     planned.push(Planned {
                         id,
                         remaining,
-                        start: tree.task(id).start_date,
+                        start: tree.start_date(id),
                         due: effective,
                     });
                 }

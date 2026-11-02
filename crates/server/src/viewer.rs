@@ -200,7 +200,7 @@ impl Viewer {
                 tree.is_recurring(id),
             ),
             hard: matches!(deadline, Deadline::Hard(_)),
-            start: task.start_date,
+            start: tree.start_date(id),
             remaining,
             // dependencies aren't scheduled yet (docs/MILESTONES.md)
             unblocks: 0,
@@ -255,10 +255,9 @@ impl Viewer {
         }
         let due = self.effective_due_of(tree, id)?;
         let remaining = tree.effort(id).remaining()?;
-        let task = tree.task(id);
         let pacing = Pacing::of(
             remaining,
-            task.start_date,
+            tree.start_date(id),
             due,
             self.today,
             self.free_time.as_ref(),
@@ -266,8 +265,8 @@ impl Viewer {
         );
         let moved = tree.last_moved(id).to_zoned(self.time_zone.clone()).date();
         let idle_days = days_between(moved, self.today).map_or(0, |days| days - 1);
-        let started = task.start_date.is_none_or(|start| start <= self.today);
-        let stalled = started && pacing::is_stalled(remaining, idle_days, self.limits);
+        let stalled = tree.has_started(id, self.today)
+            && pacing::is_stalled(remaining, idle_days, self.limits);
         Some(pacing_view(&pacing, idle_days, stalled))
     }
 

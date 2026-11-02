@@ -244,7 +244,7 @@ async fn arranged(
 
     let trees = ranking::trees(db, &ids).await?;
     let include = |tree: &Tree, id: i64| {
-        let started = query.upcoming || tree.task(id).start_date.is_none_or(|start| start <= today);
+        let started = query.upcoming || tree.has_started(id, today);
         // "I have 15 minutes": only tasks known to fit
         let fits_in = available.is_none_or(|available| {
             tree.effort(id)

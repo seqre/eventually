@@ -579,6 +579,93 @@ async fn sub_tasks_move_with_their_parent() {
 }
 
 #[cot::test]
+async fn sub_tasks_wait_with_their_parent() {
+    let mut server = TestServer::new(NOW).await;
+    let mut bob = server.user("bob").await;
+    let house = category(&mut server, &mut bob, "House").await;
+    let list = format!("/api/v1/categories/{}/tasks", house["id"]);
+    let plan = task(
+        &mut server,
+        &mut bob,
+        json!({ "title": "Plan the move", "category_id": house["id"], "start_date": "2026-11-10" }),
+    )
+    .await;
+    let boxes = task(
+        &mut server,
+        &mut bob,
+        json!({ "title": "Pack boxes", "parent_id": plan["id"], "effort": 10.0,
+                "deadline": { "type": "hard", "date": "2026-11-30" } }),
+    )
+    .await;
+    // at any depth, and even with a start date of its own that has come
+    task(
+        &mut server,
+        &mut bob,
+        json!({ "title": "Buy boxes", "parent_id": boxes["id"], "start_date": "2026-10-28" }),
+    )
+    .await;
+
+    for path in [
+        list.as_str(),
+        "/api/v1/next-up",
+        "/api/v1/whenever",
+        "/api/v1/quick-wins",
+    ] {
+        assert!(
+            titles(&mut server, &mut bob, path).await.is_empty(),
+            "{path} lists a task that has to wait"
+        );
+    }
+    assert_eq!(
+        titles(&mut server, &mut bob, &format!("{list}?state=upcoming")).await,
+        [
+            "Plan the move",
+            "Plan the move > Pack boxes",
+            "Pack boxes > Buy boxes"
+        ]
+    );
+    let searched = |state: &str| format!("/api/v1/search?q=boxes&state={state}");
+    let found = bob
+        .ok(&mut server, "GET", &searched("open"), None, StatusCode::OK)
+        .await;
+    assert_eq!(found["tasks"], json!([]));
+    let found = bob
+        .ok(
+            &mut server,
+            "GET",
+            &searched("upcoming"),
+            None,
+            StatusCode::OK,
+        )
+        .await;
+    assert_eq!(found["tasks"].as_array().unwrap().len(), 2);
+
+    // pacing counts the days from the parent's start date, and nothing has stalled before it
+    server.clock.set("2026-11-08T10:00:00Z".parse().unwrap());
+    let pacing = get(&mut server, &mut bob, &boxes).await["pacing"].clone();
+    assert_eq!(pacing["days_left"], 21);
+    assert_eq!(pacing["stalled"], false);
+
+    server.clock.set("2026-11-10T10:00:00Z".parse().unwrap());
+    assert_eq!(
+        titles(&mut server, &mut bob, &list).await,
+        [
+            "Plan the move",
+            "Plan the move > Pack boxes",
+            "Pack boxes > Buy boxes"
+        ]
+    );
+    let found = bob
+        .ok(&mut server, "GET", &searched("open"), None, StatusCode::OK)
+        .await;
+    assert_eq!(found["tasks"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        get(&mut server, &mut bob, &boxes).await["pacing"]["stalled"],
+        true
+    );
+}
+
+#[cot::test]
 #[expect(
     clippy::too_many_lines,
     reason = "the scenario reads best in one piece"

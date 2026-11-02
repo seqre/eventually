@@ -10,6 +10,7 @@ use eventually_core::deadline::Deadline;
 use eventually_core::effort::{Effort, SubTask, hours_from_minutes};
 use eventually_core::order::Order;
 use jiff::Timestamp;
+use jiff::civil::Date;
 
 use crate::access::foreign_key_id;
 use crate::api::tasks::{deadline, deadline_view, effort};
@@ -133,6 +134,26 @@ impl Tree {
     /// Whether the task is still open (K1).
     pub(crate) fn is_open(&self, id: i64) -> bool {
         is_open(self.task(id))
+    }
+
+    /// The first day the task can be worked on, if it has to wait: its own start date or that of
+    /// a task above it, whichever is latest, since a sub-task waits with its parent (T8).
+    pub(crate) fn start_date(&self, id: i64) -> Option<Date> {
+        let mut start = None;
+        let mut task = Some(self.task(id));
+        while let Some(current) = task {
+            start = start.max(current.start_date);
+            task = current
+                .parent
+                .as_ref()
+                .and_then(|parent| self.tasks.get(&foreign_key_id(parent)));
+        }
+        start
+    }
+
+    /// Whether the start date of the task, and of every task above it, has come by `today` (T8).
+    pub(crate) fn has_started(&self, id: i64, today: Date) -> bool {
+        self.start_date(id).is_none_or(|start| start <= today)
     }
 
     /// Whether the task recurs, or is a sub-task of one that does (T12): what the safety

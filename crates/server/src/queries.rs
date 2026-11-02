@@ -152,7 +152,7 @@ pub(crate) struct TaskSearch<'a> {
 
 /// The tasks whose titles match, in the FTS5 index `eventually__task_search` (migration
 /// `m_0011_history`): open ones first, newest first, then closed ones, the most recently closed
-/// first.
+/// first. A sub-task waits with a task above it that hasn't started (T8).
 pub(crate) async fn search_tasks(db: &Database, search: &TaskSearch<'_>) -> cot::Result<Vec<Task>> {
     let state = match search.state {
         TaskStateFilter::Open => "open",
@@ -162,7 +162,13 @@ pub(crate) async fn search_tasks(db: &Database, search: &TaskSearch<'_>) -> cot:
     };
     Ok(db
         .raw_as_with(
-            "SELECT task.id, task.category, task.parent, task.title, task.deadline,
+            "WITH RECURSIVE waiting(id) AS (
+                SELECT id FROM eventually__task WHERE start_date > ?4
+                UNION
+                SELECT sub_task.id FROM eventually__task AS sub_task
+                JOIN waiting ON sub_task.parent = waiting.id
+            )
+            SELECT task.id, task.category, task.parent, task.title, task.deadline,
                 task.deadline_window, task.start_date, task.effort, task.remaining_effort,
                 task.position, task.unranked_since, task.assignee, task.created, task.completed,
                 task.rejected, task.skipped, task.recurrence, task.occurrence, task.keep_assignee,
@@ -175,8 +181,9 @@ pub(crate) async fn search_tasks(db: &Database, search: &TaskSearch<'_>) -> cot:
                 WHEN 'all' THEN 1
                 WHEN 'closed' THEN task.completed IS NOT NULL OR task.rejected IS NOT NULL
                 WHEN 'open' THEN task.completed IS NULL AND task.rejected IS NULL
-                  AND (task.start_date IS NULL OR task.start_date <= ?4)
-                ELSE task.completed IS NULL AND task.rejected IS NULL AND task.start_date > ?4
+                  AND task.id NOT IN (SELECT id FROM waiting)
+                ELSE task.completed IS NULL AND task.rejected IS NULL
+                  AND task.id IN (SELECT id FROM waiting)
               END
             ORDER BY task.completed IS NULL AND task.rejected IS NULL DESC,
               coalesce(task.completed, task.rejected, task.created) DESC, task.id DESC

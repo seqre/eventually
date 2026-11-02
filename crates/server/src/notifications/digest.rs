@@ -186,9 +186,8 @@ async fn reminders(
             if !tree.is_open(id) || !Whose::MineOrUnclaimed.holds(&sharing, user_id, tree, id) {
                 continue;
             }
-            let task = tree.task(id);
             // before its start date, a task doesn't remind (T8)
-            if task.start_date.is_some_and(|start| start > today) {
+            if !tree.has_started(id, today) {
                 continue;
             }
             let Some(notice_task) = found.task(id) else {

@@ -75,7 +75,7 @@ fn in_state(
     today: Date,
 ) -> bool {
     let open = tree.is_open(id);
-    let started = tree.task(id).start_date.is_none_or(|start| start <= today);
+    let started = tree.has_started(id, today);
     if upcoming && open && !started {
         return true;
     }
