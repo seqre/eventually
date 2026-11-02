@@ -52,7 +52,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 ### 3.2 Tasks
 
 - **T1.** Effort is stored in hours, with fractions allowed.
-- **T2.** The UI shows and accepts effort in friendlier values: 5, 15 or 30 minutes for short tasks, and hours from 1 h upwards.
+- **T2.** The UI accepts effort in friendlier values: 5, 15 or 30 minutes for short tasks, and hours from 1 h upwards. It shows effort to the nearest 15 minutes, or as 5 minutes for the shortest tasks.
 - **T3.** Effort is optional. An unestimated task is clearly marked, and it is left out of pacing and Quick wins until it gets an estimate. Check-ins on it still count towards its time spent.
 - **T4.** Remaining effort is tracked separately from the original estimate.
 - **T5.** On a task without sub-tasks, progress is reported in two ways:
@@ -63,7 +63,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **T6.** A task with sub-tasks can have its own estimate. If the estimates of its sub-tasks that aren't rejected add up to more, that sum is shown and used as its estimate instead. Its remaining effort is the sum of its open sub-tasks' remaining effort, plus the part of its estimate that its sub-tasks don't cover yet. The inputs in T5 apply only to tasks without sub-tasks.
   *Example: "Thesis" is estimated at 20 h and has two sub-tasks of 6 h and 4 h. Its remaining effort is 6 + 4 + 10 = 20 h, and the 10 h stay counted until they are split into more sub-tasks or the estimate is lowered.*
 - **T7.** A sub-task is always in the same category as its parent. Otherwise it has no special limitations: it can have its own effort, start date, deadline, dependencies, recurrence and sub-tasks.
-- **T8.** A task can have a start date. Before that date, it doesn't appear in the list view of its category, Next up or Whenever, nor in Up for grabs, Quick wins or due-task reminders, but it can still be viewed, the table and Gantt chart show it (V1, V3), and pacing counts only the days from the start date to the deadline.
+- **T8.** A task can have a start date. Before that date, it doesn't appear in the list view of its category, Next up or Whenever, nor in Up for grabs, Quick wins or due-task reminders, but it can still be viewed, the table and Gantt chart show it (V1, V3), and pacing counts only the days from the start date to the deadline. A sub-task also waits for the start date of every task above it.
 - **T9.** Deadlines are optional. A **hard** deadline is a specific date, without a time of day. A **soft** deadline is a window of a day, 3 days, a week or a month (e.g. "sometime next week"), and its last day counts as the deadline for urgency and pacing. Weeks run from Monday to Sunday, and months are calendar months.
 - **T10.** A task can depend on other tasks ("B is blocked by A"), including tasks in other categories. Blocked tasks are hidden or dimmed in Next up and Whenever. Circular dependencies are rejected.
 - **T11.** If a task in a shared category is blocked by a task in a category the viewer can't see, the viewer sees only "blocked by a private task of <owner>", with no title or details. The app offers no way to ask the owner to unblock it.
@@ -136,7 +136,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **M5.** A user can turn their margin off for specific categories. Turning it off for a category also turns it off for its sub-categories, and it can be turned back on for a specific sub-category.
 - **M6.** Separate personal switches decide whether the margin applies to recurring tasks and to soft deadlines.
 - **M7.** The margin affects only that user's view: their effective deadlines, urgency, pacing, category lists and Next up. Another member of the same shared category without a margin sees the real deadline, and may see the category's tasks with a deadline in a different order.
-- **M8.** The real deadline is always shown next to the effective one.
+- **M8.** The effective deadline is the main date shown, and the real deadline is always shown next to it, smaller and quieter.
 
 ### 3.9 Reminders and notifications
 
