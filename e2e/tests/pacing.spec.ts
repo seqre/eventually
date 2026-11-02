@@ -58,7 +58,7 @@ test("the safety margin moves your own dates, and pacing says when it doesn't fi
     await page.goto(`/tasks/${thesis.id}`);
     // 20% of 80 h is 16 h: four days of 4 h
     const lede = page.locator(".page-head-lede");
-    await expect(lede).toContainText(`Due ${shown(due)}, yours ${shown(inDays(36))}.`);
+    await expect(lede).toContainText(`Due ${shown(inDays(36))}, officially ${shown(due)}.`);
     await expect(page.locator(".pacing")).toContainText("On pace. Carry on.");
     await expect(page.locator(".pacing")).toContainText("Your safety margin moves it to");
   });
@@ -67,7 +67,7 @@ test("the safety margin moves your own dates, and pacing says when it doesn't fi
     const vacation = { first: iso(inDays(37)), last: iso(inDays(39)), hours: 0 };
     await page.request.put("/api/v1/me/free-time", { data: { week, overrides: [vacation] } });
     await page.reload();
-    await expect(page.locator(".page-head-lede")).toContainText(`yours ${shown(inDays(33))}`);
+    await expect(page.locator(".page-head-lede")).toContainText(`Due ${shown(inDays(33))}, officially`);
     await shoot("task");
   });
 
@@ -84,12 +84,13 @@ test("the safety margin moves your own dates, and pacing says when it doesn't fi
     await expect(attention.locator(".pace-mark")).toHaveText("over");
     await expect(page.locator(".pace-figures")).toContainText("30 h");
     await expect(page.locator(".profile svg:visible")).toBeVisible();
-    // the row: its mark, its hours a day, and the thesis's own date under its deadline
+    // the row: its mark, its hours a day, and the thesis's official deadline under its own date
     const exam = page.locator(".task-list-row", { hasText: "Exam" });
     await expect(exam.locator(".pace-mark")).toHaveText("over");
     await expect(exam.locator(".task-list-perday")).toContainText("5 h");
-    await expect(page.locator(".task-list-row", { hasText: "Thesis" }).locator(".task-list-due"))
-      .toContainText(`yours ${shown(inDays(33))}`);
+    const thesisDue = page.locator(".task-list-row", { hasText: "Thesis" }).locator(".task-list-due");
+    await expect(thesisDue.locator(".due-yours")).toHaveText(shown(inDays(33)));
+    await expect(thesisDue.locator(".due-official")).toContainText(`official ${shown(due)}`);
     // Show it selects the row, whose note says why first
     await attention.getByRole("button", { name: "Show it" }).click();
     await expect(page.getByRole("radio", { name: "Select Exam" })).toBeChecked();

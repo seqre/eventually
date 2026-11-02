@@ -112,6 +112,14 @@ test("Next up ranks by free time and says why", async ({ page, request }, testIn
     await expect(page.locator(".task-list-row.is-selected .task-list-why")).toHaveText("Number 1 in Thesis’s order.");
   });
 
+  await test.step("the rail beside Next up shows the Unranked task under its own label", async () => {
+    await page.goto("/");
+    const rail = page.locator(".rail:has(#whenever-rail)");
+    await expect(rail.locator(".rail-title")).toHaveText(["Make the figures readable", "Read the papers"]);
+    await expect(rail.locator(".rail-subheading")).toHaveText("Unranked");
+    await expect(rail.locator(".rail-list").last().locator(".rail-title")).toHaveText("Read the papers");
+  });
+
   await test.step("Quick wins, once turned on", async () => {
     await page.goto("/settings");
     await page.getByRole("checkbox", { name: "Show a Quick wins list" }).check();
