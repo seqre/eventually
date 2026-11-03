@@ -1,8 +1,9 @@
 //! The Gantt chart of a list (V3): each task with a deadline as a bar from its start date, or the
 //! day it was added, to the reader's own date, the share done in ink, and a dash-dot tail on to
 //! the real deadline where the safety margin moves it (M8). Sub-tasks sit under their parent;
-//! tasks without a deadline are listed under the chart. On a phone each bar is under its title
-//! across the full width, and nothing scrolls sideways. Styles: `style/components/gantt.css`.
+//! tasks without a deadline are listed under the chart. It opens by the week on today and scrolls
+//! through time. On a phone each bar is under its title, which stays in view while the bars move.
+//! Styles: `style/components/gantt.css`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,12 +20,18 @@ use crate::ranking::{self, Place};
 use crate::state::{category_name, date_locale, use_app};
 use crate::words;
 
+/// How many pixels of the days before today show when the chart opens on it.
+const TODAY_ROOM: i32 = 48;
+
+/// About how many pixels a tick's label needs.
+const TICK_LABEL: i32 = 44;
+
 /// How much time the chart's width holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Zoom {
-    /// A day is 24 pixels wide, ticked by the week; a phone shows the next four weeks.
+    /// A day is 24 pixels wide, ticked by the week.
     Weeks,
-    /// A day is 6 pixels wide, ticked by the month; a phone shows the next four months.
+    /// A day is 6 pixels wide, ticked by the month.
     Months,
     /// Everything from the first start to the last deadline fits the width.
     Fit,
@@ -43,8 +50,8 @@ struct Span {
 
 impl Span {
     /// The chart's days: from the first start, or today if that's earlier, through the last
-    /// deadline, with a little room on either side; on a phone, the weeks or months ahead.
-    fn of(bars: &[(Date, Date)], today: Date, zoom: Zoom, compact: bool) -> Self {
+    /// deadline, with a little room on either side.
+    fn of(bars: &[(Date, Date)], today: Date, zoom: Zoom) -> Self {
         let first = bars
             .iter()
             .map(|&(start, _)| start)
@@ -57,30 +64,16 @@ impl Span {
             .max()
             .unwrap_or(today)
             .max(today);
-        match (zoom, compact) {
-            (Zoom::Weeks, true) => {
-                let from = monday(today);
-                Self {
-                    from,
-                    to: from.saturating_add(28.days()),
-                }
-            }
-            (Zoom::Months, true) => {
-                let from = today.first_of_month();
-                Self {
-                    from,
-                    to: from.saturating_add(4.months()),
-                }
-            }
-            (Zoom::Weeks, false) => Self {
+        match zoom {
+            Zoom::Weeks => Self {
                 from: monday(first),
                 to: last.saturating_add(8.days()),
             },
-            (Zoom::Months, false) => Self {
+            Zoom::Months => Self {
                 from: first.first_of_month(),
                 to: last.saturating_add(1.months()).first_of_month(),
             },
-            (Zoom::Fit, _) => {
+            Zoom::Fit => {
                 let room = (days(first, last) / 20).max(3);
                 Self {
                     from: first.saturating_sub(1.days()),
@@ -140,7 +133,7 @@ fn monday(date: Date) -> Date {
 }
 
 /// Whether the window is as narrow as a phone's, where each bar goes under its title.
-fn is_compact() -> bool {
+pub(super) fn is_compact() -> bool {
     window()
         .inner_width()
         .ok()
@@ -159,7 +152,7 @@ pub(crate) fn Gantt(
     #[prop(default = None)] hovered: Option<RwSignal<Option<i64>>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
-    let zoom = RwSignal::new(Zoom::Fit);
+    let zoom = RwSignal::new(Zoom::Weeks);
     let compact = RwSignal::new(is_compact());
     let resize = window_event_listener(leptos::ev::resize, move |_| {
         let now = is_compact();
@@ -245,13 +238,21 @@ fn chart(charted: Vec<Task>, options: Options) -> AnyView {
         .filter_map(|task| Some((start_of(task), task.due?)))
         .collect();
     let zoom = options.zoom.get();
-    let span = Span::of(&bars, today, zoom, options.compact);
-    let fit = zoom == Zoom::Fit || options.compact;
-    let width = match zoom {
+    let span = Span::of(&bars, today, zoom);
+    let day_width = match zoom {
         Zoom::Weeks => 24,
         Zoom::Months => 6,
         Zoom::Fit => 0,
-    } * span.days();
+    };
+    let width = day_width * span.days();
+    let scroller = NodeRef::<leptos::html::Div>::new();
+    let to_today = move || {
+        if let Some(element) = scroller.try_get_untracked().flatten() {
+            element.set_scroll_left((day_width * days(span.from, today) - TODAY_ROOM).max(0));
+        }
+    };
+    // it opens on today, with a little of the days before it
+    request_animation_frame(to_today);
     let ticks = span.ticks(span.weekly(zoom, options.compact));
     let lines = ticks
         .iter()
@@ -270,16 +271,16 @@ fn chart(charted: Vec<Task>, options: Options) -> AnyView {
         .any(|task| task.due.is_some() && task.effort.is_none());
     let starts: Vec<Date> = charted.iter().map(start_of).collect();
     view! {
-        <div class="gantt-scroll">
+        <div class="gantt-scroll" node_ref=scroller>
             <div
                 class="gantt-body"
-                style:--gantt-chart=(!fit).then(|| format!("{width}px"))
+                style:--gantt-chart=(zoom != Zoom::Fit).then(|| format!("{width}px"))
                 style:--today=now.clone()
             >
                 <div class="gantt-head">
-                    <ZoomTabs zoom=options.zoom />
+                    <ZoomTabs zoom=options.zoom on_today=Callback::new(move |()| to_today()) />
                     <div class="gantt-axis" aria-hidden="true">
-                        {axis(span, &ticks, span.weekly(zoom, options.compact))}
+                        {axis(span, &ticks, span.weekly(zoom, options.compact), width)}
                         <span class="gantt-today-label" style:left=now.clone()>{t!(i18n, views.today)}</span>
                     </div>
                 </div>
@@ -296,14 +297,20 @@ fn chart(charted: Vec<Task>, options: Options) -> AnyView {
 }
 
 /// The labels of the axis' ticks: "2 Nov" by the week, "Nov" by the month. A label too close to
-/// the right edge would run off it, so it's left out; its line stays.
-fn axis(span: Span, ticks: &[Date], weekly: bool) -> impl IntoView + use<> {
+/// the right edge would run off it, so it's left out; its line stays. `width` is the chart's
+/// width in pixels, 0 when it fits the column.
+fn axis(span: Span, ticks: &[Date], weekly: bool, width: i32) -> impl IntoView + use<> {
     let i18n = use_i18n();
     let today = use_app().today();
     let locale = date_locale(i18n.get_locale_untracked());
+    let limit = if width > 0 {
+        100.0 - f64::from(TICK_LABEL) * 100.0 / f64::from(width)
+    } else {
+        93.0
+    };
     ticks
         .iter()
-        .filter(|&&tick| span.at(tick) < 93.0)
+        .filter(|&&tick| span.at(tick) < limit)
         .map(|&tick| {
             let label = if weekly {
                 format::short_date(tick, today, locale)
@@ -356,9 +363,10 @@ fn rows(
         .collect_view()
 }
 
-/// "Weeks, Months, Fit": how much time the chart's width holds.
+/// "Weeks, Months, Fit": how much time the chart's width holds, and a way back to today from
+/// wherever it has scrolled to.
 #[component]
-fn ZoomTabs(zoom: RwSignal<Zoom>) -> impl IntoView {
+fn ZoomTabs(zoom: RwSignal<Zoom>, on_today: Callback<()>) -> impl IntoView {
     let i18n = use_i18n();
     let tabs = Zoom::ALL
         .into_iter()
@@ -383,6 +391,11 @@ fn ZoomTabs(zoom: RwSignal<Zoom>) -> impl IntoView {
     view! {
         <div class="gantt-zoom filters" role="group" aria-label=move || t_string!(i18n, views.scale)>
             {tabs}
+            <Show when=move || zoom.get() != Zoom::Fit>
+                <button type="button" class="action gantt-to-today" on:click=move |_| on_today.run(())>
+                    {t!(i18n, views.today)}
+                </button>
+            </Show>
         </div>
     }
 }

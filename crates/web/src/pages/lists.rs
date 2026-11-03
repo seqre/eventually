@@ -175,6 +175,16 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
     });
     // the profile and the nudges are about all of the user's tasks, so a filter hides them
     let paced = move || ranking == Ranking::NextUp && !filtered() && loaded();
+    let profile_days = Signal::derive(move || {
+        summary
+            .get()
+            .map(|summary| summary.days)
+            .unwrap_or_default()
+    });
+    // stays up while the tasks change, so the chart keeps its place in time
+    let charted = Memo::new(move |_| {
+        paced() && !profile_days.with(Vec::is_empty) && !started.with(Vec::is_empty)
+    });
     let list = view! {
         <PageHead title figures>
             {move || loaded().then(|| view! { <Lede ranking tasks=started filter summary /> })}
@@ -203,12 +213,9 @@ fn ListPage(ranking: Ranking) -> impl IntoView {
                 on_show=show
             />
         })}
-        {move || {
-            let days = summary.get().map(|summary| summary.days).unwrap_or_default();
-            (paced() && !days.is_empty() && !started.with(Vec::is_empty)).then(|| view! {
-                <Profile days tasks=started selected hovered />
-            })
-        }}
+        {move || charted.get().then(|| view! {
+            <Profile days=profile_days tasks=started selected hovered />
+        })}
         {move || match layout.get() {
             Layout::List => view! {
                 <TaskList tasks=task_list view=ListView::Ranked(ranking) selected hovered />

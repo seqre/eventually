@@ -1,4 +1,4 @@
-/* The Gantt chart of a list (V3): a bar from the start, or the day the task was added, to the reader's own date, the share done in ink, and a dash-dot tail on to the real deadline (M8); sub-tasks under their parent; the tasks without a deadline listed under it. On a phone each bar sits under its title across the full width. */
+/* The Gantt chart of a list (V3): a bar from the start, or the day the task was added, to the reader's own date, the share done in ink, and a dash-dot tail on to the real deadline (M8); sub-tasks under their parent; the tasks without a deadline listed under it. On a phone each bar sits under its title, which stays in view while the bars scroll. */
 @layer components {
   .gantt { --gantt-label: 272px; margin-top: var(--gap-4); }
   .gantt-scroll { overflow-x: auto; scrollbar-width: thin; }
@@ -8,7 +8,8 @@
     display: grid; grid-template-columns: var(--gantt-label) minmax(0, 1fr); position: relative;
   }
   .gantt-head { border-bottom: 2px solid var(--rule-strong); align-items: end; }
-  .gantt-zoom { padding: 0 var(--gap-3) var(--gap-1) 0; display: flex; gap: 2px; position: sticky; left: 0; z-index: 3; background: var(--paper); }
+  .gantt-zoom { padding: 0 var(--gap-3) var(--gap-1) 0; display: flex; align-items: center; gap: 2px; position: sticky; left: 0; z-index: 3; background: var(--paper); }
+  .gantt-to-today { margin-left: var(--gap-2); min-height: 24px; font-size: var(--text-s); }
   .gantt-axis { position: relative; height: 52px; }
   .gantt-tick {
     position: absolute; bottom: 8px; padding-left: 4px; white-space: nowrap;
@@ -101,20 +102,19 @@
   @media (prefers-reduced-motion: reduce) { .gantt-bar { transition: none; } }
 
   @media (max-width: 760px) {
-    /* each task's title, then its bar under it across the full width; nothing scrolls sideways */
-    .gantt-scroll { overflow: visible; }
-    .gantt-body, .gantt.is-fit .gantt-body { width: auto; }
+    /* each task's title, then its bar under it; the titles stay in view while the bars scroll */
+    .gantt-body { width: var(--gantt-chart, auto); }
+    .gantt.is-fit .gantt-body { width: auto; }
     .gantt-head, .gantt-row { grid-template-columns: minmax(0, 1fr); }
-    .gantt-zoom { position: static; padding: 0 0 var(--gap-2); }
+    .gantt-zoom { justify-self: start; padding: 0 0 var(--gap-2); }
     .gantt-axis { height: 44px; }
     /* titles sit between the bars, so today is drawn in each bar's own track */
     .gantt-lines { display: none; }
     .gantt-track:not(:has(.gantt-nodate))::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--today, -10px); border-left: 1px solid var(--ink); }
     .gantt-nodate { left: 0; padding: 0; }
     .gantt-row { min-height: 0; padding-bottom: 4px; }
-    .gantt-label { position: static; border-right: 0; padding: 10px 0 0; background: none; }
+    .gantt-label { justify-self: start; width: calc(100vw - 2 * var(--gutter, 16px)); max-width: 100%; border-right: 0; padding: 10px 0 0; background: none; }
     .gantt-row.is-sub .gantt-label { --indent: calc(var(--depth, 1) * 14px); padding-left: var(--indent); &::before { left: 4px; width: calc(var(--indent) - 4px); background: repeating-linear-gradient(to right, var(--ink-2) 0 1px, transparent 1px 14px); } }
-    .gantt-row.is-sub .gantt-track { margin-left: calc(var(--depth, 1) * 14px); }
     .gantt-track { min-height: 26px; overflow: hidden; }
     .gantt-title { white-space: normal; overflow-wrap: anywhere; }
     .gantt-meta { white-space: normal; }

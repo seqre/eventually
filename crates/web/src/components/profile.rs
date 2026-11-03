@@ -1,23 +1,34 @@
-//! The profile (F4): the next 14 days as terrain. Each day's planned hours are stacked per task
-//! in Next up's order under the dashed line of free time, the hours over it cross-hatched, the
-//! reader's own deadlines marked, and the selected task's share in pink. Drawn as SVG, once wide
-//! and once compact for a phone; CSS shows the one that fits. Styles:
-//! `style/components/pacing.css`.
+//! The profile (F4, F10): the reader's days as terrain. It opens on today and the next 14 days and
+//! scrolls through time, fetching more days as it nears the ones it has. Each day's planned hours
+//! are stacked per task in Next up's order under the dashed line of free time, on top of the time
+//! logged that day in ink, the hours over the line cross-hatched, the reader's own deadlines
+//! marked, and the selected task's share in pink. Drawn as SVG, once wide and once compact for a
+//! phone; CSS shows the one that fits. Styles: `style/components/pacing.css`.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use eventually_api::{Deadline, PacingDay, Task};
+use eventually_api::{Deadline, PacingDay, PacingDays, Task};
+use jiff::ToSpan;
 use jiff::civil::{Date, Weekday};
 use leptos::prelude::*;
 
+use super::gantt::is_compact;
+use crate::api;
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
-use crate::state::date_locale;
+use crate::state::{date_locale, use_app};
+
+/// How many days the chart's width holds.
+const VISIBLE_DAYS: i32 = 14;
+
+/// How many days to fetch at a time, on either side.
+const LOAD_DAYS: i32 = 28;
 
 /// Where things go in one drawing.
 #[derive(Debug, Clone, Copy)]
 struct Frame {
+    /// The width that holds [`VISIBLE_DAYS`]; more days make the drawing wider.
     width: f64,
     height: f64,
     /// The highest the stack can reach, under the marker labels.
@@ -49,10 +60,31 @@ const COMPACT: Frame = Frame {
 /// About how wide a character of a marker label is, for keeping labels apart.
 const CHAR_WIDTH: f64 = 6.1;
 
+impl Frame {
+    /// A day's width in the drawing.
+    fn step(self) -> f64 {
+        (self.width - 2.0 * self.side) / f64::from(VISIBLE_DAYS)
+    }
+
+    /// A day's width on the screen, in a chart `shown` pixels wide.
+    fn day_pixels(self, shown: f64) -> f64 {
+        shown * self.step() / self.width
+    }
+}
+
 /// A task's share of the days, as a stepped area.
 struct Band {
     task_id: i64,
     points: String,
+}
+
+/// The time logged on a task on a day.
+struct Logged {
+    task_id: i64,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
 }
 
 /// Hours over the free time on a day.
@@ -81,13 +113,19 @@ struct DayLabel {
     name: String,
     hours: Option<String>,
     weekend: bool,
+    today: bool,
     over: bool,
 }
 
 struct Drawing {
     frame: Frame,
+    /// The width of all of its days.
+    width: f64,
     bands: Vec<Band>,
+    logged: Vec<Logged>,
     overs: Vec<Over>,
+    /// The start of today, where there are days before it.
+    today: Option<f64>,
     separators: Vec<f64>,
     free: Option<String>,
     markers: Vec<Marker>,
@@ -151,83 +189,48 @@ fn within(parents: &Parents, id: i64, selected: i64) -> bool {
     false
 }
 
-fn draw(frame: Frame, days: &[PacingDay], list: &[(i64, ListTask)], words: &Words) -> Drawing {
-    #[expect(clippy::cast_precision_loss, reason = "there are 14 days")]
-    let step = (frame.width - 2.0 * frame.side) / days.len().max(1) as f64;
+/// The planned hours of a day that don't fit: those over its free time, leaving out the time
+/// logged, which has happened whatever the line says.
+fn over_hours(day: &PacingDay) -> f64 {
+    let Some(free) = day.free else {
+        return 0.0;
+    };
+    let over = day.logged + day.planned - free.max(day.logged);
+    if over > 0.005 { over } else { 0.0 }
+}
+
+fn draw(
+    frame: Frame,
+    days: &[PacingDay],
+    list: &[(i64, ListTask)],
+    today: Date,
+    words: &Words,
+) -> Drawing {
+    let step = frame.step();
     let x_of = |index: usize| {
-        #[expect(clippy::cast_precision_loss, reason = "there are 14 days")]
+        #[expect(clippy::cast_precision_loss, reason = "a few thousand days")]
         let index = index as f64;
         frame.side + index * step
     };
     let highest = days
         .iter()
-        .map(|day| day.planned.max(day.free.unwrap_or(0.0)))
+        .map(|day| (day.logged + day.planned).max(day.free.unwrap_or(0.0)))
         .fold(1.0, f64::max);
     let y = |hours: f64| frame.base - hours / highest * (frame.base - frame.top);
-
-    // the bands, the first task in Next up at the bottom
-    let mut order: Vec<i64> = Vec::new();
-    for day in days {
-        for planned in &day.tasks {
-            if !order.contains(&planned.task_id) {
-                order.push(planned.task_id);
-            }
-        }
-    }
-    let mut below = vec![0.0; days.len()];
-    let mut bands = Vec::new();
-    for task_id in order {
-        let above: Vec<f64> = days
-            .iter()
-            .zip(&below)
-            .map(|(day, below)| {
-                below
-                    + day
-                        .tasks
-                        .iter()
-                        .find(|planned| planned.task_id == task_id)
-                        .map_or(0.0, |planned| planned.hours)
-            })
-            .collect();
-        let mut points = String::new();
-        for (index, hours) in above.iter().enumerate() {
-            let _ = write!(
-                points,
-                "{:.1},{:.1} {:.1},{:.1} ",
-                x_of(index),
-                y(*hours),
-                x_of(index + 1),
-                y(*hours)
-            );
-        }
-        for (index, hours) in below.iter().enumerate().rev() {
-            let _ = write!(
-                points,
-                "{:.1},{:.1} {:.1},{:.1} ",
-                x_of(index + 1),
-                y(*hours),
-                x_of(index),
-                y(*hours)
-            );
-        }
-        bands.push(Band {
-            task_id,
-            points: points.trim_end().to_owned(),
-        });
-        below = above;
-    }
 
     let overs = days
         .iter()
         .enumerate()
         .filter_map(|(index, day)| {
             let free = day.free?;
-            (day.planned > free + 0.005).then(|| Over {
+            let hours = over_hours(day);
+            let total = day.logged + day.planned;
+            (hours > 0.0).then(|| Over {
                 x: x_of(index),
-                y: y(day.planned),
+                y: y(total),
                 width: step,
-                height: y(free) - y(day.planned),
-                hours: day.planned - free,
+                height: y(free.max(day.logged)) - y(total),
+                hours,
             })
         })
         .collect();
@@ -247,18 +250,111 @@ fn draw(frame: Frame, days: &[PacingDay], list: &[(i64, ListTask)], words: &Word
         path.trim_end().to_owned()
     });
 
+    let today_x = days
+        .iter()
+        .position(|day| day.date == today)
+        .filter(|&index| index > 0)
+        .map(x_of);
     Drawing {
         frame,
-        bands,
+        width: x_of(days.len()) + frame.side,
+        bands: bands(days, &x_of, &y),
+        logged: logged(days, step, &x_of, &y),
         overs,
+        today: today_x,
         separators,
         free,
-        markers: markers(frame, days, list, words, &x_of),
-        days: day_labels(days, words, frame.compact, &x_of),
+        markers: markers(frame, days, list, today, words, &x_of),
+        days: day_labels(days, today, words, frame.compact, &x_of),
     }
 }
 
-/// A marker at the end of each day in the window that is a deadline, the reader's own where
+/// The time logged on each task on each day, stacked from the axis in ink.
+fn logged(
+    days: &[PacingDay],
+    width: f64,
+    x_of: &dyn Fn(usize) -> f64,
+    y: &dyn Fn(f64) -> f64,
+) -> Vec<Logged> {
+    let mut rects = Vec::new();
+    for (index, day) in days.iter().enumerate() {
+        let mut below = 0.0;
+        for task in &day.logged_tasks {
+            let above = below + task.hours;
+            rects.push(Logged {
+                task_id: task.task_id,
+                x: x_of(index),
+                y: y(above),
+                width,
+                height: y(below) - y(above),
+            });
+            below = above;
+        }
+    }
+    rects
+}
+
+/// Each task's planned hours as a stepped area, on top of the time logged, the first task in Next
+/// up at the bottom. An area runs only from the task's first day to its last, so a long chart
+/// stays light.
+fn bands(days: &[PacingDay], x_of: &dyn Fn(usize) -> f64, y: &dyn Fn(f64) -> f64) -> Vec<Band> {
+    let mut order: Vec<i64> = Vec::new();
+    for day in days {
+        for planned in &day.tasks {
+            if !order.contains(&planned.task_id) {
+                order.push(planned.task_id);
+            }
+        }
+    }
+    let mut below: Vec<f64> = days.iter().map(|day| day.logged).collect();
+    let mut bands = Vec::new();
+    for task_id in order {
+        let hours: Vec<f64> = days
+            .iter()
+            .map(|day| {
+                day.tasks
+                    .iter()
+                    .find(|planned| planned.task_id == task_id)
+                    .map_or(0.0, |planned| planned.hours)
+            })
+            .collect();
+        let (Some(first), Some(last)) = (
+            hours.iter().position(|&hours| hours > 0.0),
+            hours.iter().rposition(|&hours| hours > 0.0),
+        ) else {
+            continue;
+        };
+        let mut points = String::new();
+        for index in first..=last {
+            let upper = y(below[index] + hours[index]);
+            let _ = write!(
+                points,
+                "{:.1},{upper:.1} {:.1},{upper:.1} ",
+                x_of(index),
+                x_of(index + 1),
+            );
+        }
+        for index in (first..=last).rev() {
+            let lower = y(below[index]);
+            let _ = write!(
+                points,
+                "{:.1},{lower:.1} {:.1},{lower:.1} ",
+                x_of(index + 1),
+                x_of(index),
+            );
+        }
+        bands.push(Band {
+            task_id,
+            points: points.trim_end().to_owned(),
+        });
+        for (below, hours) in below.iter_mut().zip(&hours) {
+            *below += hours;
+        }
+    }
+    bands
+}
+
+/// A marker at the end of each day from today on that is a deadline, the reader's own where
 /// their margin moves it; tasks due the same day share one. A label goes into the first row at
 /// the top where it doesn't run into the one before; on a phone, a pin with the number of the
 /// task in the list.
@@ -266,6 +362,7 @@ fn markers(
     frame: Frame,
     days: &[PacingDay],
     list: &[(i64, ListTask)],
+    today: Date,
     words: &Words,
     x_of: &dyn Fn(usize) -> f64,
 ) -> Vec<Marker> {
@@ -277,7 +374,7 @@ fn markers(
         let Some(date) = entry
             .1
             .effective
-            .filter(|&date| opening.date <= date && date <= closing.date)
+            .filter(|&date| opening.date.max(today) <= date && date <= closing.date)
         else {
             continue;
         };
@@ -288,6 +385,7 @@ fn markers(
     }
     groups.sort_by_key(|(date, _)| *date);
     let mut row_ends: Vec<f64> = Vec::new();
+    let width = x_of(days.len()) + frame.side;
     groups
         .into_iter()
         .map(|(date, items)| {
@@ -325,12 +423,12 @@ fn markers(
             }
             let text = (words.marker)(&items[0].1.title, items.len() - 1, yours, date);
             #[expect(clippy::cast_precision_loss, reason = "labels are short")]
-            let width = text.chars().count() as f64 * CHAR_WIDTH;
-            let leftward = x + 5.0 + width > frame.width;
+            let text_width = text.chars().count() as f64 * CHAR_WIDTH;
+            let leftward = x + 5.0 + text_width > width;
             let (from, to) = if leftward {
-                (x - 5.0 - width, x - 5.0)
+                (x - 5.0 - text_width, x - 5.0)
             } else {
-                (x + 5.0, x + 5.0 + width)
+                (x + 5.0, x + 5.0 + text_width)
             };
             let row = row_for(from - 8.0, to);
             let label_y = 16.0 + row * 17.0;
@@ -350,6 +448,7 @@ fn markers(
 
 fn day_labels(
     days: &[PacingDay],
+    today: Date,
     words: &Words,
     compact: bool,
     x_of: &dyn Fn(usize) -> f64,
@@ -358,13 +457,18 @@ fn day_labels(
         .enumerate()
         .map(|(index, day)| {
             let weekend = matches!(day.date.weekday(), Weekday::Saturday | Weekday::Sunday);
-            let over = day.free.is_some_and(|free| day.planned > free + 0.005);
+            let is_today = day.date == today;
             DayLabel {
                 x: f64::midpoint(x_of(index), x_of(index + 1)),
-                name: (words.day)(day.date, compact),
-                hours: (!compact).then(|| (words.hours)(day.planned, day.free)),
+                name: if is_today && !compact {
+                    (words.today)()
+                } else {
+                    (words.day)(day.date, compact)
+                },
+                hours: (!compact).then(|| (words.hours)(day.logged + day.planned, day.free)),
                 weekend,
-                over,
+                today: is_today,
+                over: over_hours(day) > 0.0,
             }
         })
         .collect()
@@ -381,6 +485,7 @@ type MarkerWords = Box<dyn Fn(&str, usize, bool, Date) -> String>;
 /// The words the drawing uses, in the reader's locale.
 struct Words {
     day: DayWords,
+    today: Box<dyn Fn() -> String>,
     hours: HoursWords,
     marker: MarkerWords,
     over: Box<dyn Fn(f64) -> String>,
@@ -397,6 +502,7 @@ impl Words {
                     format::weekday_day(date, locale)
                 }
             }),
+            today: Box::new(move || t_string!(i18n, views.today).to_string()),
             hours: Box::new(move |planned, free| {
                 let planned = format::tenths(planned, locale);
                 match free {
@@ -429,8 +535,137 @@ impl Words {
     }
 }
 
-/// The profile of the next 14 days, from `GET /me/pacing`'s days, with markers for the
-/// deadlines of `tasks`, Next up's list. `selected` and `hovered` pick out a task's share.
+/// The chart's place in time: the days it has, which grow as it nears either end of them, and
+/// the day at its left edge, which stays put when they change.
+#[derive(Clone, Copy)]
+struct Timeline {
+    today: Date,
+    /// The days to have.
+    range: RwSignal<(Date, Date)>,
+    loaded: RwSignal<Option<PacingDays>>,
+    /// The days to draw.
+    shown: Memo<Vec<PacingDay>>,
+    scroller: NodeRef<leptos::html::Div>,
+    /// The day at the left edge, counted from today.
+    anchor: RwSignal<f64>,
+}
+
+impl Timeline {
+    /// Starts on today, with `days` until the days around them come back.
+    fn new(days: Signal<Vec<PacingDay>>, today: Date) -> Self {
+        let app = use_app();
+        let range = RwSignal::new((
+            today.saturating_sub(LOAD_DAYS.days()),
+            today.saturating_add((VISIBLE_DAYS + LOAD_DAYS - 1).days()),
+        ));
+        let fetched = LocalResource::new(move || {
+            app.track_tasks();
+            let (from, to) = range.get();
+            async move { api::pacing_days(from, to).await.ok() }
+        });
+        let loaded = RwSignal::new(None::<PacingDays>);
+        Effect::new(move |_| {
+            if let Some(Some(days)) = fetched.get() {
+                loaded.set(Some(days));
+            }
+        });
+        let shown = Memo::new(move |_| {
+            loaded.with(|loaded| match loaded {
+                Some(loaded) => loaded.days.clone(),
+                None => days.get(),
+            })
+        });
+        let timeline = Self {
+            today,
+            range,
+            loaded,
+            shown,
+            scroller: NodeRef::new(),
+            anchor: RwSignal::new(0.0),
+        };
+        Effect::new(move |_| {
+            shown.track();
+            request_animation_frame(move || timeline.keep_place());
+        });
+        timeline
+    }
+
+    /// The first day drawn, counted from today.
+    fn first_day(self) -> f64 {
+        self.shown.with_untracked(|days| {
+            days.first()
+                .map_or(0.0, |day| f64::from((day.date - self.today).get_days()))
+        })
+    }
+
+    /// A day's width on the screen.
+    fn day_pixels(element: &web_sys::HtmlDivElement) -> f64 {
+        let frame = if is_compact() { COMPACT } else { WIDE };
+        frame.day_pixels(f64::from(element.client_width()))
+    }
+
+    /// Scrolls back to the day it was on, after the days or the chart's width changed.
+    fn keep_place(self) {
+        let Some(element) = self.scroller.try_get_untracked().flatten() else {
+            return;
+        };
+        let offset = self.anchor.get_untracked() - self.first_day();
+        #[expect(clippy::cast_possible_truncation, reason = "a chart's width in pixels")]
+        element.set_scroll_left((offset * Self::day_pixels(&element)).round() as i32);
+        self.load_more();
+    }
+
+    /// Follows the scrolling.
+    fn scrolled(self) {
+        let Some(element) = self.scroller.get_untracked() else {
+            return;
+        };
+        let days = f64::from(element.scroll_left()) / Self::day_pixels(&element);
+        self.anchor.set(self.first_day() + days);
+        self.load_more();
+    }
+
+    fn back_to_today(self) {
+        self.anchor.set(0.0);
+        self.keep_place();
+    }
+
+    /// Whether the chart has scrolled away from today.
+    fn is_away(self) -> bool {
+        self.anchor.get().abs() >= 0.5
+    }
+
+    /// Asks for more days when the chart is within its width of the end of those it has, while
+    /// there are more.
+    fn load_more(self) {
+        let Some((earliest, latest)) = self
+            .loaded
+            .with_untracked(|loaded| loaded.as_ref().map(|days| (days.earliest, days.latest)))
+        else {
+            return;
+        };
+        let (from, to) = self.range.get_untracked();
+        let left = self.anchor.get_untracked();
+        let width = f64::from(VISIBLE_DAYS);
+        let before = from > earliest && left - f64::from((from - self.today).get_days()) < width;
+        let after = to < latest && f64::from((to - self.today).get_days()) - left < 2.0 * width;
+        if before || after {
+            let add = LOAD_DAYS.days();
+            self.range.set((
+                if before {
+                    from.saturating_sub(add)
+                } else {
+                    from
+                },
+                if after { to.saturating_add(add) } else { to },
+            ));
+        }
+    }
+}
+
+/// The profile, opening with `days` from `GET /me/pacing` until it has fetched the days around
+/// them, with markers for the deadlines of `tasks`, Next up's list. `selected` and `hovered` pick
+/// out a task's share.
 #[component]
 pub(crate) fn Profile(
     #[prop(into)] days: Signal<Vec<PacingDay>>,
@@ -439,6 +674,7 @@ pub(crate) fn Profile(
     #[prop(into)] hovered: Signal<Option<i64>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
+    let today = use_app().today();
     let words = move || Words::new(i18n);
     let lists = Memo::new(move |_| tasks.with(|tasks| list_tasks(tasks)));
     let parents = Signal::derive(move || lists.with(|(_, parents)| parents.clone()));
@@ -449,13 +685,19 @@ pub(crate) fn Profile(
             })
         }
     };
+
+    let timeline = Timeline::new(days, today);
+    let shown = timeline.shown;
+    let resize = window_event_listener(leptos::ev::resize, move |_| timeline.keep_place());
+    on_cleanup(move || resize.remove());
+
     let drawing = move |frame: Frame| {
-        let days = days.get();
+        let days = shown.get();
         if days.is_empty() {
             return None;
         }
         let words = words();
-        let drawing = lists.with(|(list, _)| draw(frame, &days, list, &words));
+        let drawing = lists.with(|(list, _)| draw(frame, &days, list, today, &words));
         Some(
             view! { <Svg drawing words picked=Callback::new(move |(ids, hover): (Vec<i64>, bool)| {
                 let signal = if hover { hovered } else { selected };
@@ -464,21 +706,33 @@ pub(crate) fn Profile(
         )
     };
     let over_days = move || {
-        days.with(|days| {
+        let last = today.saturating_add((VISIBLE_DAYS - 1).days());
+        shown.with(|days| {
             days.iter()
-                .filter(|day| day.free.is_some_and(|free| day.planned > free + 0.005))
+                .filter(|day| today <= day.date && day.date <= last && over_hours(day) > 0.0)
                 .count()
         })
     };
     let summary = move || {
         let count = over_days();
-        if days.with(|days| days.first().is_some_and(|day| day.free.is_none())) {
+        if shown.with(|days| days.first().is_some_and(|day| day.free.is_none())) {
             t!(i18n, profile.summary_calendar).into_any()
         } else if count == 0 {
             t!(i18n, profile.summary_fits).into_any()
         } else {
             t!(i18n, profile.summary, count = move || count).into_any()
         }
+    };
+    let logged_today = move || {
+        let locale = date_locale(i18n.get_locale_untracked());
+        shown.with(|days| {
+            days.iter()
+                .find(|day| day.date == today && day.logged > 0.0)
+                .map(|day| {
+                    let hours = format::tenths(day.logged, locale);
+                    t_string!(i18n, profile.summary_logged, hours).to_string()
+                })
+        })
     };
     let selected_title = move || {
         let id = selected.get()?;
@@ -489,21 +743,49 @@ pub(crate) fn Profile(
                 .map(|task| task.title.clone())
         })
     };
-    let has_free = move || days.with(|days| days.first().is_some_and(|day| day.free.is_some()));
     view! {
         <section class="profile" aria-label=move || t_string!(i18n, profile.label)>
-            <p id="profile-summary" class="sr-only">{summary}</p>
-            {move || drawing(WIDE)}
-            {move || drawing(COMPACT)}
+            <p id="profile-summary" class="sr-only">{summary}" "{logged_today}</p>
+            <div
+                class="profile-scroll"
+                node_ref=timeline.scroller
+                tabindex="0"
+                role="group"
+                aria-label=move || t_string!(i18n, profile.days)
+                on:scroll=move |_| timeline.scrolled()
+            >
+                {move || drawing(WIDE)}
+                {move || drawing(COMPACT)}
+            </div>
         </section>
+        <Key timeline selected_title=Signal::derive(selected_title) />
+    }
+}
+
+/// What the drawing's parts mean, and the way back to today from wherever it has scrolled to.
+#[component]
+fn Key(timeline: Timeline, selected_title: Signal<Option<String>>) -> impl IntoView {
+    let i18n = use_i18n();
+    let shown = timeline.shown;
+    let has_free = move || shown.with(|days| days.first().is_some_and(|day| day.free.is_some()));
+    let has_logged = move || shown.with(|days| days.iter().any(|day| day.logged > 0.0));
+    view! {
         <p class="profile-key">
-            {move || selected_title().map(|title| view! {
+            {move || selected_title.get().map(|title| view! {
                 <span class="profile-key-selected"><i class="profile-key-chip"></i>{title}</span>
             })}
+            <Show when=has_logged>
+                <span class="profile-key-logged"><i></i>{t!(i18n, profile.key_logged)}</span>
+            </Show>
             <span class="profile-key-load"><i></i>{t!(i18n, profile.key_load)}</span>
             <Show when=has_free>
                 <span class="profile-key-free"><i></i>{t!(i18n, profile.key_free)}</span>
                 <span class="profile-key-over"><i></i>{t!(i18n, profile.key_over)}</span>
+            </Show>
+            <Show when=move || timeline.is_away()>
+                <button type="button" class="action profile-back" on:click=move |_| timeline.back_to_today()>
+                    {t!(i18n, profile.back_to_today)}
+                </button>
             </Show>
         </p>
     }
@@ -536,6 +818,30 @@ fn Svg(drawing: Drawing, words: Words, picked: Callback<(Vec<i64>, bool), bool>)
             }
         })
         .collect_view();
+    let logged = drawing
+        .logged
+        .into_iter()
+        .map(|logged| {
+            let id = logged.task_id;
+            view! {
+                <rect
+                    class="profile-logged"
+                    class:is-selected=move || picked.run((vec![id], false))
+                    class:is-preview=move || {
+                        picked.run((vec![id], true)) && !picked.run((vec![id], false))
+                    }
+                    x=format!("{:.1}", logged.x)
+                    y=format!("{:.1}", logged.y)
+                    width=format!("{:.1}", logged.width)
+                    height=format!("{:.1}", logged.height)
+                />
+            }
+        })
+        .collect_view();
+    let today = drawing.today.map(|x| {
+        let x = format!("{x:.1}");
+        view! { <line class="profile-today" x1=x.clone() y1=frame.top - 18.0 x2=x y2=frame.base /> }
+    });
     let overs = drawing
         .overs
         .into_iter()
@@ -637,7 +943,13 @@ fn Svg(drawing: Drawing, words: Words, picked: Callback<(Vec<i64>, bool), bool>)
                 }
             });
             view! {
-                <text class="profile-day" class:is-weekend=day.weekend x=x.clone() y=frame.base + 18.0>
+                <text
+                    class="profile-day"
+                    class:is-weekend=day.weekend
+                    class:is-today=day.today
+                    x=x.clone()
+                    y=frame.base + 18.0
+                >
                     {day.name}
                 </text>
                 {hours}
@@ -647,19 +959,22 @@ fn Svg(drawing: Drawing, words: Words, picked: Callback<(Vec<i64>, bool), bool>)
     view! {
         <svg
             class=if frame.compact { "is-compact" } else { "is-wide" }
-            viewBox=format!("0 0 {} {}", frame.width, frame.height)
+            viewBox=format!("0 0 {:.1} {}", drawing.width, frame.height)
+            style:width=format!("{:.3}%", drawing.width / frame.width * 100.0)
             role="img"
             aria-labelledby="profile-summary"
         >
             <defs>
-                <pattern id=hatch width="6" height="6" patternUnits="userSpaceOnUse">
-                    <path class="profile-hatch" d="M0 0l6 6M6 0l-6 6" />
+                <pattern id=hatch width="10" height="10" patternUnits="userSpaceOnUse">
+                    <path class="profile-hatch" d="M0 0l10 10M10 0l-10 10" />
                 </pattern>
             </defs>
+            {logged}
             {bands}
             {overs}
             {separators}
             {free}
+            {today}
             {markers}
             {days}
         </svg>

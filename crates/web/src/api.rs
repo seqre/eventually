@@ -8,13 +8,14 @@ use eventually_api::{
     CreatedWebhook, DeleteCategoryQuery, FreeTime, Handover, HistoryFilter, HistoryPage,
     Invitation, InvitationCheck, Join, LoginRequest, Margin, MarkRead, Member, NewCategory,
     NewCheckIn, NewInvitation, NewMember, NewPassword, NewPushDevice, NewTask, NewWebhook,
-    NotificationChoices, NotificationFeed, NotificationSettings, PacingSummary, PasswordResetCheck,
-    Person, Place, Problem, PushDevice, PushKey, QuickAdd, RankedListQuery, RankingWeights,
-    ScheduleDates, SchedulePreview, SearchQuery, SearchResults, Task, TaskStateFilter, TestPush,
-    UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile, UpdatePushDevice, UpdateTask,
-    UpdateWebhook, User, Webhook, WebhookDelivery, WebhookSecret,
+    NotificationChoices, NotificationFeed, NotificationSettings, PacingDays, PacingSummary,
+    PasswordResetCheck, Person, Place, Problem, PushDevice, PushKey, QuickAdd, RankedListQuery,
+    RankingWeights, ScheduleDates, SchedulePreview, SearchQuery, SearchResults, Task,
+    TaskStateFilter, TestPush, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile,
+    UpdatePushDevice, UpdateTask, UpdateWebhook, User, Webhook, WebhookDelivery, WebhookSecret,
 };
 use gloo_net::http::{Request, Response};
+use jiff::civil::Date;
 use leptos::prelude::window;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -263,6 +264,11 @@ pub(crate) async fn set_free_time(free_time: &FreeTime) -> ApiResult<FreeTime> {
 /// (F4, F5).
 pub(crate) async fn pacing() -> ApiResult<PacingSummary> {
     get("/api/v1/me/pacing").await
+}
+
+/// The user's days in a range, as far as there is anything to show (F4, F10).
+pub(crate) async fn pacing_days(from: Date, to: Date) -> ApiResult<PacingDays> {
+    get(&format!("/api/v1/me/pacing/days?from={from}&to={to}")).await
 }
 
 /// The user's safety margin (M2, M5, M6).

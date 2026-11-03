@@ -620,17 +620,21 @@
     "per_day_label": "Needed a day:"
   },
   "profile": {
-    "label": "The next 14 days",
+    "label": "Your days",
+    "days": "Your days, past and coming, scrolling sideways",
+    "back_to_today": "Back to today",
     "summary_one": "Hours planned a day for the next 14 days against your free time. {{ count }} day has more than you have.",
     "summary_other": "Hours planned a day for the next 14 days against your free time. {{ count }} days have more than you have.",
     "summary_fits": "Hours planned a day for the next 14 days against your free time. Every day fits.",
     "summary_calendar": "Hours planned a day for the next 14 days. Your free time isn’t set, so there’s nothing to compare them with.",
+    "summary_logged": "You have logged {{ hours }} h today.",
     "hours_of": "{{ planned }} of {{ free }}",
     "over": "+{{ hours }} h",
     "marker": "{{ title }} · {{ date }}",
     "marker_yours": "{{ title }}, yours · {{ date }}",
     "marker_more": "{{ title }} +{{ more }} · {{ date }}",
     "marker_more_yours": "{{ title }} +{{ more }}, yours · {{ date }}",
+    "key_logged": "time logged",
     "key_load": "everything else",
     "key_free": "your free time",
     "key_over": "more than you have"
