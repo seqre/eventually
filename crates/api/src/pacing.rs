@@ -139,7 +139,8 @@ pub struct PacingSummary {
     /// The nudges, most pressing first: all tasks together, then single tasks over and tight
     /// in the order of Next up, then stalled ones (F5).
     pub warnings: Vec<PacingWarning>,
-    /// Today and the 13 days after it, each with its free time and the hours of each task that
+    /// Today and the 13 days after it, each with its free time, the time logged on it and the
+    /// hours of each task that
     /// fall on it: every task's remaining effort spread over the days from today, or its start
     /// date, through its effective deadline. The earliest deadlines get the free time first (F8),
     /// and later tasks spread over what is left, in parts no smaller than the user's smallest
@@ -147,7 +148,34 @@ pub struct PacingSummary {
     pub days: Vec<PacingDay>,
 }
 
-/// A day of the user's plan (F4).
+/// Query of `GET /api/v1/me/pacing/days`: the days to send, both included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct PacingDaysQuery {
+    /// The first day.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
+    pub from: Date,
+    /// The last day.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
+    pub to: Date,
+}
+
+/// Response of `GET /api/v1/me/pacing/days`: the user's days in a range, past ones with what they
+/// logged and coming ones with what the plan puts on them (F4, F10).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct PacingDays {
+    /// The days asked for that have anything to show, between `earliest` and `latest`.
+    pub days: Vec<PacingDay>,
+    /// The first day there is: the first with time logged, or today.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
+    pub earliest: Date,
+    /// The last day there is: the last anything is planned on, at least 13 days from today.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
+    pub latest: Date,
+}
+
+/// A day of the user's plan, and the time they logged on it (F4, F10).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct PacingDay {
@@ -156,15 +184,19 @@ pub struct PacingDay {
     pub date: Date,
     /// The free hours on it; `null` while the user hasn't set their free time.
     pub free: Option<f64>,
-    /// The hours of all tasks that fall on it.
+    /// The hours of all tasks that the plan puts on it; on today, on top of `logged`.
     pub planned: f64,
     /// The hours of each task that fall on it, in the order of Next up. A task with sub-tasks
     /// that have deadlines of their own counts here without their effort, which they count
     /// with.
     pub tasks: Vec<PlannedTask>,
+    /// The hours the user logged on it, on any task.
+    pub logged: f64,
+    /// The hours the user logged on each task on it, in the order of Next up where it is there.
+    pub logged_tasks: Vec<PlannedTask>,
 }
 
-/// The hours of a task that fall on a day.
+/// The hours of a task on a day.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct PlannedTask {

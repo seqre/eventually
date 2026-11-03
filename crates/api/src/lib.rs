@@ -37,8 +37,8 @@ pub use crate::notifications::{
     QuietHours, Reminders, TestPush, UnreadCount, UpdatePushDevice, guess_device_name,
 };
 pub use crate::pacing::{
-    Margin, MarginCategory, MarginRange, Pacing, PacingDay, PacingLimits, PacingStatus,
-    PacingSummary, PacingWarning, PlannedTask, Stretch,
+    Margin, MarginCategory, MarginRange, Pacing, PacingDay, PacingDays, PacingDaysQuery,
+    PacingLimits, PacingStatus, PacingSummary, PacingWarning, PlannedTask, Stretch,
 };
 pub use crate::problem::Problem;
 pub use crate::ranking::{

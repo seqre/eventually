@@ -607,3 +607,219 @@ async fn a_task_is_not_split_below_the_smallest_part() {
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+/// Logs `hours` on a task as `user`.
+async fn log(server: &mut TestServer, user: &mut Session, task: &Value, hours: f64) {
+    create(
+        server,
+        user,
+        &format!("/api/v1/tasks/{}/check-ins", task["id"]),
+        json!({ "duration": hours }),
+    )
+    .await;
+}
+
+#[cot::test]
+async fn time_logged_today_uses_up_its_free_time() {
+    let mut server = TestServer::new(NOW).await;
+    let mut bob = server.user("bob").await;
+    let four_hours = json!({ "week": { "type": "every_day", "hours": 4.0 }, "overrides": [] });
+    send(
+        &mut server,
+        &mut bob,
+        "PUT",
+        "/api/v1/me/free-time",
+        four_hours,
+    )
+    .await;
+    let report = create(
+        &mut server,
+        &mut bob,
+        "/api/v1/tasks",
+        json!({ "title": "Report", "effort": 8,
+                "deadline": { "type": "hard", "date": "2026-10-31" } }),
+    )
+    .await;
+    let other = create(
+        &mut server,
+        &mut bob,
+        "/api/v1/tasks",
+        json!({ "title": "Reading", "effort": 5 }),
+    )
+    .await;
+    let report_path = format!("/api/v1/tasks/{}", report["id"]);
+    let free_before = get(&mut server, &mut bob, &report_path).await["pacing"]["free"].clone();
+    assert_eq!(free_before, 16.0);
+
+    log(&mut server, &mut bob, &report, 1.0).await;
+    log(&mut server, &mut bob, &other, 2.0).await;
+
+    // 3 h of today's 4 h are gone, on any task, and the plan has only the hour left
+    let summary = get(&mut server, &mut bob, "/api/v1/me/pacing").await;
+    let today = &summary["days"][0];
+    assert_eq!(today["free"], 4.0);
+    assert_eq!(today["logged"], 3.0);
+    assert_eq!(
+        today["logged_tasks"],
+        json!([{ "task_id": report["id"], "hours": 1.0 },
+               { "task_id": other["id"], "hours": 2.0 }])
+    );
+    assert!(today["planned"].as_f64().unwrap() <= 1.0);
+    assert_eq!(summary["days"][1]["logged"], 0.0);
+    let pacing = &get(&mut server, &mut bob, &report_path).await["pacing"];
+    assert_eq!(pacing["remaining"], 7.0);
+    assert_eq!(pacing["free"], 13.0);
+    assert_eq!(summary["tightest"]["free"], 13.0);
+
+    // undoing it gives the time back
+    let check_ins = get(
+        &mut server,
+        &mut bob,
+        &format!("/api/v1/tasks/{}/check-ins", other["id"]),
+    )
+    .await;
+    let check_in = check_ins[0]["id"].clone();
+    bob.delete(
+        &mut server,
+        &format!("/api/v1/tasks/{}/check-ins/{check_in}", other["id"]),
+    )
+    .await;
+    let summary = get(&mut server, &mut bob, "/api/v1/me/pacing").await;
+    assert_eq!(summary["days"][0]["logged"], 1.0);
+    assert_eq!(summary["tightest"]["free"], 15.0);
+}
+
+#[cot::test]
+async fn days_go_from_the_first_logged_through_the_last_planned() {
+    let mut server = TestServer::new(NOW).await;
+    let mut bob = server.user("bob").await;
+    let four_hours = json!({ "week": { "type": "every_day", "hours": 4.0 }, "overrides": [] });
+    send(
+        &mut server,
+        &mut bob,
+        "PUT",
+        "/api/v1/me/free-time",
+        four_hours,
+    )
+    .await;
+    let days = "/api/v1/me/pacing/days?from=2026-10-01&to=2027-12-31";
+
+    // with nothing logged or planned: today and the 13 days after it
+    let empty = get(&mut server, &mut bob, days).await;
+    assert_eq!(empty["earliest"], "2026-10-28");
+    assert_eq!(empty["latest"], "2026-11-10");
+    assert_eq!(empty["days"].as_array().unwrap().len(), 14);
+
+    let thesis = create(
+        &mut server,
+        &mut bob,
+        "/api/v1/tasks",
+        json!({ "title": "Thesis", "effort": 100,
+                "deadline": { "type": "hard", "date": "2026-12-15" } }),
+    )
+    .await;
+    // half past eleven at night in Warsaw on the 28th, then past midnight, on the 29th there
+    server
+        .clock
+        .advance(SignedDuration::from_mins(12 * 60 + 30));
+    log(&mut server, &mut bob, &thesis, 1.5).await;
+    server.clock.advance(SignedDuration::from_hours(1));
+    log(&mut server, &mut bob, &thesis, 0.5).await;
+    server.clock.advance(SignedDuration::from_hours(100));
+    log(&mut server, &mut bob, &thesis, 1.0).await;
+
+    let all = get(&mut server, &mut bob, days).await;
+    assert_eq!(all["earliest"], "2026-10-28");
+    let latest = all["latest"].as_str().unwrap();
+    assert!(("2026-12-01".."2026-12-16").contains(&latest), "{latest}");
+    let list = all["days"].as_array().unwrap();
+    assert_eq!(list[0]["date"], "2026-10-28");
+    assert_eq!(list[0]["logged"], 1.5);
+    assert_eq!(list[0]["planned"], 0.0);
+    assert_eq!(list[0]["tasks"], json!([]));
+    assert_eq!(list[0]["free"], 4.0);
+    assert_eq!(list[1]["logged"], 0.5);
+    assert_eq!(list[2]["logged"], 0.0);
+    assert_eq!(list.last().unwrap()["date"], latest);
+
+    // only the days asked for
+    let some = get(
+        &mut server,
+        &mut bob,
+        "/api/v1/me/pacing/days?from=2026-10-29&to=2026-10-30",
+    )
+    .await;
+    let dates: Vec<&str> = some["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|day| day["date"].as_str().unwrap())
+        .collect();
+    assert_eq!(dates, ["2026-10-29", "2026-10-30"]);
+
+    // a range that ends before it starts is an error
+    let (status, _) = bob
+        .get(
+            &mut server,
+            "/api/v1/me/pacing/days?from=2026-10-30&to=2026-10-29",
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[cot::test]
+async fn only_your_own_logged_time_counts_on_your_days() {
+    let mut server = TestServer::new(NOW).await;
+    let mut anna = server.user("anna").await;
+    let mut ben = server.user("ben").await;
+    let four_hours = json!({ "week": { "type": "every_day", "hours": 4.0 }, "overrides": [] });
+    send(
+        &mut server,
+        &mut anna,
+        "PUT",
+        "/api/v1/me/free-time",
+        four_hours.clone(),
+    )
+    .await;
+    send(
+        &mut server,
+        &mut ben,
+        "PUT",
+        "/api/v1/me/free-time",
+        four_hours,
+    )
+    .await;
+    let house = create(
+        &mut server,
+        &mut anna,
+        "/api/v1/categories",
+        json!({ "name": "House" }),
+    )
+    .await;
+    create(
+        &mut server,
+        &mut anna,
+        &format!("/api/v1/categories/{}/members", house["id"]),
+        json!({ "username": "ben" }),
+    )
+    .await;
+    let fence = create(
+        &mut server,
+        &mut anna,
+        "/api/v1/tasks",
+        json!({ "title": "Fence", "effort": 6, "category_id": house["id"] }),
+    )
+    .await;
+
+    log(&mut server, &mut ben, &fence, 2.0).await;
+    log(&mut server, &mut anna, &fence, 1.0).await;
+
+    let of = async |server: &mut TestServer, user: &mut Session| {
+        get(server, user, "/api/v1/me/pacing").await["days"][0]["logged"].clone()
+    };
+    assert_eq!(of(&mut server, &mut anna).await, 1.0);
+    assert_eq!(of(&mut server, &mut ben).await, 2.0);
+    // the task itself has all of it
+    let path = format!("/api/v1/tasks/{}", fence["id"]);
+    assert_eq!(get(&mut server, &mut anna, &path).await["time_spent"], 3.0);
+}

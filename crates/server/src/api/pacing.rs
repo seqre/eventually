@@ -1,23 +1,24 @@
 //! Pacing for all of the user's tasks together and its nudges (F4, F5), and the user's safety
 //! margin settings (M1–M6).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use cot::auth::Auth;
 use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, Database, ForeignKey, Model, query};
 use cot::json::Json;
-use cot::request::extractors::State;
+use cot::request::extractors::{State, UrlQuery};
 use eventually_api as api;
 use eventually_core::Clock;
 use eventually_core::effort::{hours_from_minutes, minutes_from_hours};
 use eventually_core::margin::{Margin, Range};
 use eventually_core::pacing::{self, Stretch};
+use jiff::ToSpan;
 use jiff::civil::Date;
 
 use super::lists::Whose;
 use super::{ClockState, categories, user_id};
-use crate::access;
+use crate::access::{self, foreign_key_id};
 use crate::accounts;
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
@@ -72,7 +73,7 @@ pub(crate) async fn of_user(
         .map(|task| (task.remaining, task.due))
         .collect();
     let today = viewer.today();
-    let tightest = pacing::tightest(&due, today, viewer.free_time(), viewer.limits());
+    let tightest = pacing::tightest(&due, today, viewer.free_time_left(), viewer.limits());
 
     // every open task of the user's or up for grabs, started or not, in the order of Next up
     let order = ranking::tree_order(&categories);
@@ -131,7 +132,9 @@ pub(crate) async fn of_user(
             }),
     );
 
-    let days = plan(&mine.deadline, &viewer);
+    let logged = logged_days(db, user_id, &viewer).await?;
+    let last = today.saturating_add((PLANNED_DAYS - 1).days());
+    let days = day_views(today, last, &mine.deadline, &viewer, &logged);
     Ok(api::PacingSummary {
         tightest: tightest.map(|stretch| stretch_view(&stretch)),
         unestimated,
@@ -140,36 +143,125 @@ pub(crate) async fn of_user(
     })
 }
 
+/// Returns the user's days in a range, as far as there is anything to show: back to the first
+/// day with time logged and on to the last with anything planned (F4, F10).
+pub(super) async fn days(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    UrlQuery(query): UrlQuery<api::PacingDaysQuery>,
+) -> cot::Result<Json<api::PacingDays>> {
+    if query.to < query.from {
+        return Err(ApiError::invalid("the range of days ends before it starts").into());
+    }
+    let user_id = user_id(&auth)?;
+    let viewer = Viewer::load(&db, user_id, clock.as_ref()).await?;
+    let (sharing, categories) = categories::visible(&db, user_id).await?;
+    let ids: Vec<i64> = categories
+        .iter()
+        .map(|category| category.id.expect("stored categories have an ID"))
+        .collect();
+    let trees = ranking::trees(&db, &ids).await?;
+    let mine = ranking::arrange(
+        &trees,
+        |tree, id| tree.is_open(id) && Whose::Mine.holds(&sharing, user_id, tree, id),
+        &ranking::tree_order(&categories),
+        &viewer,
+    );
+    let logged = logged_days(&db, user_id, &viewer).await?;
+
+    let today = viewer.today();
+    let earliest = logged
+        .first_key_value()
+        .map_or(today, |(&first, _)| first.min(today));
+    let latest = viewer
+        .plan()
+        .last_day()
+        .max(today.saturating_add((PLANNED_DAYS - 1).days()));
+    Ok(Json(api::PacingDays {
+        days: day_views(
+            query.from.max(earliest),
+            query.to.min(latest),
+            &mine.deadline,
+            &viewer,
+            &logged,
+        ),
+        earliest,
+        latest,
+    }))
+}
+
 /// How many days the plan in the summary shows, today included.
 const PLANNED_DAYS: i64 = 14;
 
-/// The plan for the next [`PLANNED_DAYS`] days, with the tasks of each day in the order of
-/// `list`, the tasks ranked by a deadline as in Next up.
-fn plan(list: &[api::Task], viewer: &Viewer) -> Vec<api::PacingDay> {
+/// The minutes the user logged on each task, by the day in their time zone, leaving out check-ins
+/// without a duration.
+async fn logged_days(
+    db: &Database,
+    user_id: i64,
+    viewer: &Viewer,
+) -> cot::Result<BTreeMap<Date, BTreeMap<i64, i64>>> {
+    let mut days: BTreeMap<Date, BTreeMap<i64, i64>> = BTreeMap::new();
+    for check_in in viewer::check_ins_of(db, user_id).await? {
+        let Some(minutes) = check_in.minutes else {
+            continue;
+        };
+        let task = foreign_key_id(&check_in.task);
+        *days
+            .entry(viewer.date_of(check_in.at))
+            .or_default()
+            .entry(task)
+            .or_default() += minutes;
+    }
+    Ok(days)
+}
+
+/// The days from `from` through `to`, with the tasks of each day in the order of `list`, the
+/// tasks ranked by a deadline as in Next up.
+fn day_views(
+    from: Date,
+    to: Date,
+    list: &[api::Task],
+    viewer: &Viewer,
+    logged: &BTreeMap<Date, BTreeMap<i64, i64>>,
+) -> Vec<api::PacingDay> {
     let order: HashMap<i64, usize> = list
         .iter()
         .enumerate()
         .map(|(index, task)| (task.id, index))
         .collect();
     let place = |id: i64| (order.get(&id).copied().unwrap_or(usize::MAX), id);
-    viewer
-        .plan()
-        .days(PLANNED_DAYS)
-        .into_iter()
-        .map(|mut day| {
+    let hours = |shares: &[(i64, i64)]| -> Vec<api::PlannedTask> {
+        shares
+            .iter()
+            .map(|&(task_id, minutes)| api::PlannedTask {
+                task_id,
+                hours: hours_from_minutes(minutes),
+            })
+            .collect()
+    };
+    from.series(1.day())
+        .take_while(|&date| date <= to)
+        .map(|date| {
+            let mut day = viewer.plan().day(date);
             day.shares.sort_by_key(|&(task_id, _)| place(task_id));
+            let mut logged: Vec<(i64, i64)> = logged
+                .get(&date)
+                .into_iter()
+                .flatten()
+                .map(|(&task_id, &minutes)| (task_id, minutes))
+                .collect();
+            logged.sort_by_key(|&(task_id, _)| place(task_id));
             api::PacingDay {
-                date: day.date,
-                free: day.free.map(hours_from_minutes),
+                date,
+                // the whole day's, with the time already logged in it
+                free: viewer
+                    .free_time()
+                    .map(|free_time| hours_from_minutes(free_time.on(date))),
                 planned: hours_from_minutes(day.planned()),
-                tasks: day
-                    .shares
-                    .iter()
-                    .map(|&(task_id, minutes)| api::PlannedTask {
-                        task_id,
-                        hours: hours_from_minutes(minutes),
-                    })
-                    .collect(),
+                tasks: hours(&day.shares),
+                logged: hours_from_minutes(logged.iter().map(|&(_, minutes)| minutes).sum()),
+                logged_tasks: hours(&logged),
             }
         })
         .collect()

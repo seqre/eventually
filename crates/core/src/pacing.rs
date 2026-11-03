@@ -195,7 +195,7 @@ fn tighter(a: &Stretch, b: &Stretch) -> bool {
 pub struct Day<T> {
     /// The day.
     pub date: Date,
-    /// The free minutes on it; `None` while the user hasn't set their free time.
+    /// The free minutes the plan has on it; `None` while the user hasn't set their free time.
     pub free: Option<i64>,
     /// The minutes of each task that fall on it, for the tasks with any, in the order given.
     pub shares: Vec<(T, i64)>,
@@ -303,29 +303,40 @@ impl<T: Copy + PartialEq> Plan<T> {
         &self.tasks
     }
 
-    /// The first `count` days of the plan, from today, each with the tasks on it in the order
-    /// they were given.
+    /// The first `count` days of the plan, from today.
     #[must_use]
     pub fn days(&self, count: i64) -> Vec<Day<T>> {
         (0..count.max(0))
-            .map(|offset| {
-                let date = self.today.saturating_add(jiff::Span::new().days(offset));
-                let mut shares = usize::try_from(offset)
-                    .ok()
-                    .and_then(|offset| self.days.get(offset))
-                    .cloned()
-                    .unwrap_or_default();
-                shares.sort_unstable_by_key(|&(index, _)| index);
-                Day {
-                    date,
-                    free: self.free_time.as_ref().map(|free_time| free_time.on(date)),
-                    shares: shares
-                        .into_iter()
-                        .map(|(index, minutes)| (self.tasks[index].id, minutes))
-                        .collect(),
-                }
-            })
+            .map(|offset| self.day(self.today.saturating_add(jiff::Span::new().days(offset))))
             .collect()
+    }
+
+    /// A day of the plan, with the tasks on it in the order they were given; a day before today
+    /// has none.
+    #[must_use]
+    pub fn day(&self, date: Date) -> Day<T> {
+        let mut shares = usize::try_from((date - self.today).get_days())
+            .ok()
+            .and_then(|offset| self.days.get(offset))
+            .cloned()
+            .unwrap_or_default();
+        shares.sort_unstable_by_key(|&(index, _)| index);
+        Day {
+            date,
+            free: self.free_time.as_ref().map(|free_time| free_time.on(date)),
+            shares: shares
+                .into_iter()
+                .map(|(index, minutes)| (self.tasks[index].id, minutes))
+                .collect(),
+        }
+    }
+
+    /// The last day anything falls on; today when nothing does.
+    #[must_use]
+    pub fn last_day(&self) -> Date {
+        let days = i64::try_from(self.days.len()).unwrap_or(0);
+        self.today
+            .saturating_add(jiff::Span::new().days((days - 1).max(0)))
     }
 
     /// How `task` is paced in the plan: as it is placed there, or, for a task that isn't in it,
@@ -896,6 +907,38 @@ mod tests {
         let task = planned(1, hours(1), None, TODAY + 200_000.days());
         let plan = Plan::new(vec![task], TODAY, Some(free), 30);
         assert_eq!(shares(&plan, 1, 2), [30, 30]);
+    }
+
+    #[test]
+    fn time_used_today_moves_the_plan_on() {
+        let free = every_day(hours(4)).with_used(TODAY, hours(3));
+        let task = planned(
+            1,
+            hours(5),
+            None,
+            TODAY.saturating_add(jiff::Span::new().days(4)),
+        );
+        let plan = Plan::new(vec![task], TODAY, Some(free.clone()), 30);
+        // an hour is left today, and what is left of the free time pays for the task
+        assert_eq!(plan.days(1)[0].free, Some(hours(1)));
+        assert_eq!(shares(&plan, 1, 5).iter().sum::<i64>(), hours(5));
+        assert!(shares(&plan, 1, 5)[0] <= hours(1));
+        let pacing = plan.pacing(&task, Limits::default(), |_| false);
+        assert_eq!(pacing.free, Some(hours(17)));
+        // a day used up has nothing on it, unless it's the last there is
+        let spent = every_day(hours(4)).with_used(TODAY, hours(4));
+        let plan = Plan::new(vec![task], TODAY, Some(spent.clone()), 30);
+        assert_eq!(shares(&plan, 1, 2)[0], 0);
+        let due_today = planned(2, hours(1), None, TODAY);
+        let plan = Plan::new(vec![due_today], TODAY, Some(spent), 30);
+        assert_eq!(shares(&plan, 2, 1), [hours(1)]);
+        // the plan knows about the days around it
+        assert_eq!(plan.last_day(), TODAY);
+        assert!(
+            plan.day(TODAY.saturating_sub(jiff::Span::new().days(1)))
+                .shares
+                .is_empty()
+        );
     }
 
     #[test]

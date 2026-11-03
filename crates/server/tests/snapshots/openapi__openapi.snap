@@ -1081,7 +1081,7 @@ expression: spec
         "type": "object"
       },
       "PacingDay": {
-        "description": "A day of the user's plan (F4).",
+        "description": "A day of the user's plan, and the time they logged on it (F4, F10).",
         "properties": {
           "date": {
             "description": "The day.",
@@ -1094,8 +1094,20 @@ expression: spec
             "nullable": true,
             "type": "number"
           },
+          "logged": {
+            "description": "The hours the user logged on it, on any task.",
+            "format": "double",
+            "type": "number"
+          },
+          "logged_tasks": {
+            "description": "The hours the user logged on each task on it, in the order of Next up where it is there.",
+            "items": {
+              "$ref": "#/components/schemas/PlannedTask"
+            },
+            "type": "array"
+          },
           "planned": {
-            "description": "The hours of all tasks that fall on it.",
+            "description": "The hours of all tasks that the plan puts on it; on today, on top of `logged`.",
             "format": "double",
             "type": "number"
           },
@@ -1110,7 +1122,9 @@ expression: spec
         "required": [
           "date",
           "planned",
-          "tasks"
+          "tasks",
+          "logged",
+          "logged_tasks"
         ],
         "type": "object"
       },
@@ -1310,7 +1324,7 @@ expression: spec
         "type": "object"
       },
       "PlannedTask": {
-        "description": "The hours of a task that fall on a day.",
+        "description": "The hours of a task on a day.",
         "properties": {
           "hours": {
             "description": "Its hours on the day.",
@@ -4787,7 +4801,7 @@ expression: spec
                   "description": "Response of `GET /api/v1/me/pacing`: how all of the user's tasks with a deadline are paced\ntogether, and what needs their attention (F4, F5).",
                   "properties": {
                     "days": {
-                      "description": "Today and the 13 days after it, each with its free time and the hours of each task that\nfall on it: every task's remaining effort spread over the days from today, or its start\ndate, through its effective deadline. The earliest deadlines get the free time first (F8),\nand later tasks spread over what is left, in parts no smaller than the user's smallest\n(F9). What doesn't fit goes on top, so a day can hold more than its free time.",
+                      "description": "Today and the 13 days after it, each with its free time, the time logged on it and the\nhours of each task that\nfall on it: every task's remaining effort spread over the days from today, or its start\ndate, through its effective deadline. The earliest deadlines get the free time first (F8),\nand later tasks spread over what is left, in parts no smaller than the user's smallest\n(F9). What doesn't fit goes on top, so a day can hold more than its free time.",
                       "items": {
                         "$ref": "#/components/schemas/PacingDay"
                       },
@@ -4822,6 +4836,71 @@ expression: spec
                     "unestimated",
                     "warnings",
                     "days"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/pacing/days": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "The first day.",
+              "format": "date",
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "The last day.",
+              "format": "date",
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/me/pacing/days`: the user's days in a range, past ones with what they\nlogged and coming ones with what the plan puts on them (F4, F10).",
+                  "properties": {
+                    "days": {
+                      "description": "The days asked for that have anything to show, between `earliest` and `latest`.",
+                      "items": {
+                        "$ref": "#/components/schemas/PacingDay"
+                      },
+                      "type": "array"
+                    },
+                    "earliest": {
+                      "description": "The first day there is: the first with time logged, or today.",
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "latest": {
+                      "description": "The last day there is: the last anything is planned on, at least 13 days from today.",
+                      "format": "date",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "days",
+                    "earliest",
+                    "latest"
                   ],
                   "type": "object"
                 }

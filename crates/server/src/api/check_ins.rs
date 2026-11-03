@@ -79,6 +79,7 @@ pub(super) async fn create(
     let mut check_in = CheckIn {
         id: Auto::auto(),
         task: ForeignKey::from(&task),
+        user: Some(ForeignKey::PrimaryKey(Auto::fixed(user_id))),
         at: now,
         minutes: duration,
         remaining_taken,

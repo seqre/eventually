@@ -74,6 +74,8 @@ pub struct FreeTime {
     week: Week,
     /// Sorted by their first day; they don't overlap.
     overrides: Vec<Override>,
+    /// A day with minutes of it already used up, and how many.
+    used: Option<(Date, i64)>,
 }
 
 /// Why free time isn't valid.
@@ -125,7 +127,20 @@ impl FreeTime {
         {
             return Err(FreeTimeError::Overlap(pair[1].first));
         }
-        Ok(Self { week, overrides })
+        Ok(Self {
+            week,
+            overrides,
+            used: None,
+        })
+    }
+
+    /// The free time that is left once `minutes` of `date` are used up (F10).
+    #[must_use]
+    pub fn with_used(&self, date: Date, minutes: i64) -> Self {
+        Self {
+            used: Some((date, minutes.max(0))),
+            ..self.clone()
+        }
     }
 
     /// The usual week.
@@ -143,6 +158,15 @@ impl FreeTime {
     /// The free minutes on `date`.
     #[must_use]
     pub fn on(&self, date: Date) -> i64 {
+        let free = self.before_used(date);
+        match self.used {
+            Some((day, minutes)) if day == date => (free - minutes).max(0),
+            _ => free,
+        }
+    }
+
+    /// The free minutes on `date`, with none of them used up.
+    fn before_used(&self, date: Date) -> i64 {
         self.overrides
             .iter()
             .find(|other| other.first <= date && date <= other.last)
@@ -164,7 +188,11 @@ impl FreeTime {
                 Some(other.minutes * count - self.week.between(from, to))
             })
             .sum();
-        usual + overridden
+        let used = self
+            .used
+            .filter(|&(day, _)| first <= day && day <= last)
+            .map_or(0, |(day, minutes)| minutes.min(self.before_used(day)));
+        usual + overridden - used
     }
 }
 
@@ -262,6 +290,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn used_time_comes_off_its_day_only() {
+        let free = FreeTime::new(Week::EveryDay(120), vec![]).unwrap();
+        let left = free.with_used(MONDAY, 90);
+        assert_eq!(left.on(MONDAY), 30);
+        assert_eq!(left.on(MONDAY + 1.days()), 120);
+        assert_eq!(left.between(MONDAY, MONDAY + 1.days()), 150);
+        assert_eq!(left.between(MONDAY + 1.days(), MONDAY + 2.days()), 240);
+        // never below none
+        let spent = free.with_used(MONDAY, 200);
+        assert_eq!(spent.on(MONDAY), 0);
+        assert_eq!(spent.between(MONDAY, MONDAY + 1.days()), 120);
+    }
+
     proptest! {
         /// Counting the free time of a range at once gives the same as adding up its days.
         #[test]
@@ -283,6 +325,9 @@ mod tests {
             let last = first + length.days();
             let summed: i64 = (0..=length).map(|offset| free.on(first + offset.days())).sum();
             prop_assert_eq!(free.between(first, last), summed);
+            let left = free.with_used(first + (length / 2).days(), 90);
+            let summed: i64 = (0..=length).map(|offset| left.on(first + offset.days())).sum();
+            prop_assert_eq!(left.between(first, last), summed);
         }
     }
 }

@@ -59,6 +59,7 @@ impl App for ApiApp {
                 api_get(pacing::margin).put(pacing::set_margin),
             ),
             Route::with_api_handler("/v1/me/pacing", api_get(pacing::summary)),
+            Route::with_api_handler("/v1/me/pacing/days", api_get(pacing::days)),
             Route::with_api_handler("/v1/me/history", api_get(history::mine)),
             Route::with_api_handler("/v1/history", api_get(history::all)),
             Route::with_api_handler("/v1/search", api_get(search::search)),

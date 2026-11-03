@@ -15,6 +15,7 @@ use eventually_core::free_time::{FreeTime, days_between};
 use eventually_core::margin::{self, Margin, Range};
 use eventually_core::pacing::{self, Limits, Pacing, Plan, Planned, Status};
 use eventually_core::ranking::{self, Capacity, DeadlineTask, Weights};
+use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
@@ -23,7 +24,7 @@ use crate::accounts;
 use crate::api::categories;
 use crate::api::lists::Whose;
 use crate::api::tasks::deadline;
-use crate::models::{Category, MarginCategory, MarginRange, Profile};
+use crate::models::{Category, CheckIn, MarginCategory, MarginRange, Profile};
 use crate::ranking::{free_time, weights};
 use crate::recurrence;
 use crate::tree::Tree;
@@ -74,6 +75,15 @@ pub(crate) async fn margin_settings<DB: DatabaseBackend>(
     })
 }
 
+/// The check-ins the user `user_id` logged (F10).
+pub(crate) async fn check_ins_of<DB: DatabaseBackend>(
+    mut db: DB,
+    user_id: i64,
+) -> cot::Result<Vec<CheckIn>> {
+    let user = Some(ForeignKey::<DatabaseUser>::PrimaryKey(Auto::fixed(user_id)));
+    Ok(query!(CheckIn, $user == user).all(&mut db).await?)
+}
+
 /// What a reader's view of tasks is computed with.
 #[derive(Debug)]
 pub(crate) struct Viewer {
@@ -82,6 +92,9 @@ pub(crate) struct Viewer {
     /// The reader's free time: deadline pressure in their private categories is measured against
     /// it (P3), and their margin and pacing count through it (M2, F4).
     free_time: Option<FreeTime>,
+    /// What is left of it now that the time the reader logged today is used up, which the plan
+    /// and pacing count with (F10).
+    free_time_left: Option<FreeTime>,
     /// The shared categories the reader sees, where deadline pressure compares the remaining
     /// effort with the calendar days left instead (P3).
     shared: HashSet<i64>,
@@ -131,10 +144,21 @@ impl Viewer {
             })
             .collect();
         let today = accounts::today(&profile, clock);
+        let time_zone = accounts::time_zone_of(&profile);
+        let free_time = free_time(&mut db, user_id).await?;
+        let logged_today = check_ins_of(&mut db, user_id)
+            .await?
+            .iter()
+            .filter(|check_in| check_in.at.to_zoned(time_zone.clone()).date() == today)
+            .filter_map(|check_in| check_in.minutes)
+            .sum();
         let mut viewer = Self {
             today,
-            time_zone: accounts::time_zone_of(&profile),
-            free_time: free_time(&mut db, user_id).await?,
+            time_zone,
+            free_time_left: free_time
+                .as_ref()
+                .map(|free_time| free_time.with_used(today, logged_today)),
+            free_time,
             shared,
             weights: weights(&mut db).await?,
             margin: settings.margin,
@@ -184,7 +208,7 @@ impl Viewer {
         Plan::new(
             tasks.into_iter().map(|(_, task)| task).collect(),
             self.today,
-            self.free_time.clone(),
+            self.free_time_left.clone(),
             self.limits.min_part,
         )
     }
@@ -202,6 +226,16 @@ impl Viewer {
     /// The reader's free time; `None` while they haven't set it.
     pub(crate) fn free_time(&self) -> Option<&FreeTime> {
         self.free_time.as_ref()
+    }
+
+    /// The reader's free time without what they logged today (F10).
+    pub(crate) fn free_time_left(&self) -> Option<&FreeTime> {
+        self.free_time_left.as_ref()
+    }
+
+    /// The day `at` falls on for the reader (S8).
+    pub(crate) fn date_of(&self, at: Timestamp) -> Date {
+        at.to_zoned(self.time_zone.clone()).date()
     }
 
     /// The reader's limits for pacing nudges.

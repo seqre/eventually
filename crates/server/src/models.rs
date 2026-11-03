@@ -259,6 +259,9 @@ pub(crate) struct CheckIn {
     pub(crate) id: Auto<i64>,
     #[model(foreign_key(on_delete = "cascade"))]
     pub(crate) task: ForeignKey<Task>,
+    /// Who logged it, whose day it counts on (F10); `None` once their account is gone.
+    #[model(foreign_key(on_delete = "set_none"))]
+    pub(crate) user: Option<ForeignKey<DatabaseUser>>,
     pub(crate) at: Timestamp,
     /// How long was worked, in minutes; `None` for a check-in without a duration.
     pub(crate) minutes: Option<i64>,
