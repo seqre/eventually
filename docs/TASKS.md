@@ -26,9 +26,9 @@ Both items change `plan` in `crates/core/src/pacing.rs`, so they are best done t
 
 ## Charts
 
-- [ ] **Lighter "more than you have" hatch (#3).** The cross-hatch is a dense 6 px pattern of ink lines that hides what's behind it. Make it lighter while keeping it distinct without colour, and update the rule in `DESIGN.md`.
-- [ ] **Scrollable charts (#10).** The Next up chart is fixed at 14 days, and the Gantt fits the full width without scrolling sideways. Let both scroll through time, which also changes what `gantt.rs` and `DESIGN.md` promise.
-- [ ] **Time spent on the Next up chart (#14).** The chart starts at today and only shows planned remaining effort, though check-ins already record the time logged. Extend it to past days, scrolling back as in #10, and show the time logged on each day, with today's next to its plan.
+- [x] **Lighter "more than you have" hatch (#3).** The cross-hatch is a dense 6 px pattern of ink lines that hides what's behind it. Make it lighter while keeping it distinct without colour, and update the rule in `DESIGN.md`.
+- [x] **Scrollable charts (#10).** The Next up chart is fixed at 14 days, and the Gantt fits the full width without scrolling sideways. Let both scroll through time, which also changes what `gantt.rs` and `DESIGN.md` promise.
+- [x] **Time spent on the Next up chart (#14).** The chart starts at today and only shows planned remaining effort, though check-ins already record the time logged. Extend it to past days, scrolling back as in #10, and show the time logged on each day, with today's under its plan.
 
 ## Brand
 

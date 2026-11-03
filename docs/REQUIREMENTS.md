@@ -97,7 +97,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 
 - **V1.** Tasks can be shown as a **list** (the sections from C4), a **table** and a **Gantt chart**.
 - **V2.** Every view is available for a single category, for a parent category's subtree, and for Next up and Whenever.
-- **V3.** The Gantt chart shows each task with a deadline as a bar from its start date (or its creation date, if it has none) to its deadline, with sub-tasks under their parent and, once dependencies exist, the dependencies between them. Tasks without a deadline are listed next to the chart.
+- **V3.** The Gantt chart shows each task with a deadline as a bar from its start date (or its creation date, if it has none) to its deadline, with sub-tasks under their parent and, once dependencies exist, the dependencies between them. It opens on today and scrolls through time, and can also fit everything into the width. Tasks without a deadline are listed next to the chart.
 
 ### 3.6 Prioritization
 
@@ -132,6 +132,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
   *Example: with too much due by Friday, a task due two weeks later gets no time until Saturday.*
 - **F9.** Each user sets the smallest part a task is split into on a day (by default 30 minutes, 0 for no limit). A task that would get less than that a day takes fewer days instead, the soonest ones.
   *Example: 1 h over 5 days becomes two 30-minute parts, today and tomorrow, not 12 minutes a day.*
+- **F10.** A check-in records who made it. The time a user logs today uses up that much of today's free time, so their plan, hours per day, statuses and tightest stretch count only what is left of it, whichever task it was logged on. Next up's chart shows the time they logged on each day, today's under today's plan, and scrolls through time, from their first day with time logged to the last with anything planned.
 
 ### 3.8 Personal safety margin
 
