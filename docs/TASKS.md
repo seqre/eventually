@@ -16,6 +16,7 @@ The asks from [TODO.md](TODO.md), grouped by area. The `#` is the item's number 
 - [x] **More precise "left" (#13).** `effort::rounded` shows whole hours from 45 minutes up, so 1 h 20 reads as 1 h. Round to the nearest 15 minutes instead.
 - [x] **Unranked in the Whenever rail (#8).** The rail beside Next up lists only the first six ordered tasks and reduces Unranked to a "waiting" link. Show the Unranked tasks too, with room for them under that limit.
 - [x] **Hide sub-tasks of a future parent (#12).** The list filters check only a task's own start date (`lists.rs:247`, `tasks.rs:78`), so sub-tasks can show while their parent is hidden. Count the parent's start date as well.
+- [x] **Not started yet below the list (#18).** In the list layout a category page reduces the tasks that haven't started to a "Not started yet (N)" link under the open tasks, which opens `?show=upcoming` in place of them (`category.rs:204`). Show them as their own section below the open list instead, with the Starts column of that view. The table and the Gantt already include them, so they stay as they are.
 
 ## Pacing
 
@@ -29,6 +30,8 @@ Both items change `plan` in `crates/core/src/pacing.rs`, so they are best done t
 - [x] **Lighter "more than you have" hatch (#3).** The cross-hatch is a dense 6 px pattern of ink lines that hides what's behind it. Make it lighter while keeping it distinct without colour, and update the rule in `DESIGN.md`.
 - [x] **Scrollable charts (#10).** The Next up chart is fixed at 14 days, and the Gantt fits the full width without scrolling sideways. Let both scroll through time, which also changes what `gantt.rs` and `DESIGN.md` promise.
 - [x] **Time spent on the Next up chart (#14).** The chart starts at today and only shows planned remaining effort, though check-ins already record the time logged. Extend it to past days, scrolling back as in #10, and show the time logged on each day, with today's under its plan.
+- [x] **Quieter time logged (#16).** The time logged on the Next up chart is filled in solid `--ink` (`.profile-logged` in `pacing.css`), which outweighs everything else on the chart. Give it a softer colour that still stands apart from the grey planned load and stays off pink, which the One Pink Rule keeps for selection and preview. Add it as a token, then update the key, the Near-Black Ink entry and the Grey Load Rule in `DESIGN.md`.
+- [x] **Hovering the chart lights up the task (#17).** Hover only goes one way today: a row under the pointer sets `hovered` (`task_list.rs:1112`) and the chart previews that task's share, but the bands and logged blocks in `profile.rs` have no pointer handlers and the row has no previewed look. Hovering a block should light up its task in the list. A block can belong to a sub-task whose parent is folded (light up the parent's row) or to a task that's closed and no longer listed.
 
 ## Brand
 
