@@ -197,11 +197,14 @@ pub struct PacingDay {
 }
 
 /// The hours of a task on a day.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct PlannedTask {
     /// The task.
     pub task_id: i64,
+    /// Its title, to name a task that isn't in Next up, such as one closed since; `null` for a
+    /// task in a category the user no longer sees.
+    pub title: Option<String>,
     /// Its hours on the day.
     pub hours: f64,
 }

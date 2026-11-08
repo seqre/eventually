@@ -24,6 +24,7 @@ use crate::api::error::ApiError;
 use crate::events::{self, Change};
 use crate::models::{MarginCategory, MarginRange};
 use crate::ranking;
+use crate::tree::Tree;
 use crate::viewer::{self, MarginSettings, Viewer, own_share};
 
 /// Returns how all of the user's open tasks with a deadline are paced together, with their
@@ -134,7 +135,14 @@ pub(crate) async fn of_user(
 
     let logged = logged_days(db, user_id, &viewer).await?;
     let last = today.saturating_add((PLANNED_DAYS - 1).days());
-    let days = day_views(today, last, &mine.deadline, &viewer, &logged);
+    let days = day_views(
+        today,
+        last,
+        &mine.deadline,
+        &titles(&trees),
+        &viewer,
+        &logged,
+    );
     Ok(api::PacingSummary {
         tightest: tightest.map(|stretch| stretch_view(&stretch)),
         unestimated,
@@ -183,6 +191,7 @@ pub(super) async fn days(
             query.from.max(earliest),
             query.to.min(latest),
             &mine.deadline,
+            &titles(&trees),
             &viewer,
             &logged,
         ),
@@ -216,12 +225,21 @@ async fn logged_days(
     Ok(days)
 }
 
+/// The title of every task the user sees, to name the tasks of each day by.
+fn titles(trees: &[Tree]) -> HashMap<i64, &str> {
+    trees
+        .iter()
+        .flat_map(|tree| tree.ids().map(move |id| (id, tree.task(id).title.as_str())))
+        .collect()
+}
+
 /// The days from `from` through `to`, with the tasks of each day in the order of `list`, the
-/// tasks ranked by a deadline as in Next up.
+/// tasks ranked by a deadline as in Next up, and named by `titles`.
 fn day_views(
     from: Date,
     to: Date,
     list: &[api::Task],
+    titles: &HashMap<i64, &str>,
     viewer: &Viewer,
     logged: &BTreeMap<Date, BTreeMap<i64, i64>>,
 ) -> Vec<api::PacingDay> {
@@ -236,6 +254,7 @@ fn day_views(
             .iter()
             .map(|&(task_id, minutes)| api::PlannedTask {
                 task_id,
+                title: titles.get(&task_id).map(|&title| title.to_owned()),
                 hours: hours_from_minutes(minutes),
             })
             .collect()

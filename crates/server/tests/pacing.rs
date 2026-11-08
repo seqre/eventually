@@ -194,7 +194,7 @@ async fn scenario() {
     assert_eq!(days[0]["free"], 4.0);
     assert_eq!(
         days[0]["tasks"],
-        json!([{ "task_id": exam["id"], "hours": 5.0 }])
+        json!([{ "task_id": exam["id"], "title": "Exam", "hours": 5.0 }])
     );
     assert_eq!(days[0]["planned"], 5.0);
     assert_eq!(days[5]["tasks"].as_array().unwrap().len(), 1);
@@ -661,8 +661,8 @@ async fn time_logged_today_uses_up_its_free_time() {
     assert_eq!(today["logged"], 3.0);
     assert_eq!(
         today["logged_tasks"],
-        json!([{ "task_id": report["id"], "hours": 1.0 },
-               { "task_id": other["id"], "hours": 2.0 }])
+        json!([{ "task_id": report["id"], "title": "Report", "hours": 1.0 },
+               { "task_id": other["id"], "title": "Reading", "hours": 2.0 }])
     );
     assert!(today["planned"].as_f64().unwrap() <= 1.0);
     assert_eq!(summary["days"][1]["logged"], 0.0);
@@ -756,6 +756,21 @@ async fn days_go_from_the_first_logged_through_the_last_planned() {
         .map(|day| day["date"].as_str().unwrap())
         .collect();
     assert_eq!(dates, ["2026-10-29", "2026-10-30"]);
+
+    // once it is done, its time logged is still there, named by its title
+    send(
+        &mut server,
+        &mut bob,
+        "POST",
+        &format!("/api/v1/tasks/{}/complete", thesis["id"]),
+        json!({}),
+    )
+    .await;
+    let done = get(&mut server, &mut bob, days).await;
+    assert_eq!(
+        done["days"][0]["logged_tasks"],
+        json!([{ "task_id": thesis["id"], "title": "Thesis", "hours": 1.5 }])
+    );
 
     // a range that ends before it starts is an error
     let (status, _) = bob

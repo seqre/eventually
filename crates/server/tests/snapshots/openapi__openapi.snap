@@ -1335,6 +1335,11 @@ expression: spec
             "description": "The task.",
             "format": "int64",
             "type": "integer"
+          },
+          "title": {
+            "description": "Its title, to name a task that isn't in Next up, such as one closed since; `null` for a\ntask in a category the user no longer sees.",
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
