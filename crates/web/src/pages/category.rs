@@ -30,11 +30,11 @@ pub(crate) fn CategoryPage() -> impl IntoView {
     view! { <CategoryView id /> }
 }
 
-/// The tasks of one category, with a field to add more. `?show=closed` shows the closed ones,
-/// `?show=upcoming` the ones that haven't started yet (T8), and `?show=subtree` a parent
-/// category's open tasks merged with those of its sub-categories (C5). `?view=table` and
-/// `?view=gantt` show them as a table or a Gantt chart, which bring in the open tasks that
-/// haven't started yet too (V1–V3).
+/// The tasks of one category, with a field to add more, and under them the ones that haven't
+/// started yet (T8). `?show=closed` shows the closed ones, `?show=upcoming` only the ones that
+/// haven't started, and `?show=subtree` a parent category's open tasks merged with those of its
+/// sub-categories (C5). `?view=table` and `?view=gantt` show them as a table or a Gantt chart,
+/// which bring in the open tasks that haven't started yet too (V1–V3).
 #[component]
 fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
     let i18n = use_i18n();
@@ -75,7 +75,7 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             ListView::Open | ListView::Ranked(_) => fetch(TaskStateFilter::Open, false, upcoming),
         }
     });
-    // only counted, for the link under the open tasks
+    // the section under the open tasks, and the way to them on their own
     let upcoming = LocalResource::new(move || fetch(TaskStateFilter::Upcoming, false, false));
     // only a parent category has a subtree to merge
     let has_children = move || {
@@ -89,13 +89,16 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             .flatten()
             .unwrap_or_default()
     });
-    let upcoming_count = move || {
+    let upcoming_list = Signal::derive(move || {
         upcoming
             .get()
             .and_then(Result::ok)
             .flatten()
-            .map_or(0, |tasks| Family::of(tasks).roots.len())
-    };
+            .unwrap_or_default()
+    });
+    let has_upcoming = move || upcoming_list.with(|tasks| !tasks.is_empty());
+    // one task selected across the open list and the section under it
+    let selected = RwSignal::new(None::<i64>);
 
     let name = Signal::derive(move || {
         category
@@ -166,6 +169,7 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
         }
     };
     let show_merged = Callback::new(show(ListView::Merged));
+    let show_upcoming = Callback::new(show(ListView::Upcoming));
     let add_label = Signal::derive(move || {
         let name = name.get();
         t_string!(i18n, category_page.add_to, name)
@@ -193,23 +197,18 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
             .into_any(),
         )
     };
-    // under the list: the way to the tasks that haven't started, and back
+    // under the list: the tasks that haven't started, or the way back from them
     let more = move || match view_kind.get() {
         // the table and the Gantt chart show them already
         ListView::Open if layout.get() != Layout::List => None,
-        ListView::Open => {
-            let count = upcoming_count();
-            (count > 0).then(|| {
-                view! {
-                    <p class="task-list-more">
-                        <a class="action" href=url(ListView::Upcoming)>
-                            {t!(i18n, category_page.upcoming_link, count)}
-                        </a>
-                    </p>
-                }
-                .into_any()
-            })
-        }
+        ListView::Open => Some(
+            view! {
+                <Show when=has_upcoming>
+                    <TaskList tasks=upcoming_list view=ListView::Upcoming selected section=true />
+                </Show>
+            }
+            .into_any(),
+        ),
         ListView::Upcoming => Some(
             view! {
                 <p class="task-list-more">
@@ -257,9 +256,13 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
                             {t!(i18n, category_page.subtree)}
                         </button>
                     </Show>
-                    // only while it's on screen; the way in is the link under the open tasks
-                    <Show when=move || view_kind.get() == ListView::Upcoming>
-                        <button type="button" class="filters-button" aria-pressed="true">
+                    <Show when=move || view_kind.get() == ListView::Upcoming || has_upcoming()>
+                        <button
+                            type="button"
+                            class="filters-button"
+                            aria-pressed=move || (view_kind.get() == ListView::Upcoming).to_string()
+                            on:click=move |event| show_upcoming.run(event)
+                        >
                             {t!(i18n, category_page.upcoming)}
                         </button>
                     </Show>
@@ -281,7 +284,7 @@ fn CategoryView(#[prop(into)] id: Signal<Option<i64>>) -> impl IntoView {
                 </div>
             </Show>
             {move || match layout.get() {
-                Layout::List => view! { <TaskList tasks=task_list view=view_kind /> }.into_any(),
+                Layout::List => view! { <TaskList tasks=task_list view=view_kind selected /> }.into_any(),
                 Layout::Table => view! {
                     <TaskTable tasks=task_list across=view_kind.get() == ListView::Merged />
                 }

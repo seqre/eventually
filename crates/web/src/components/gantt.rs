@@ -463,6 +463,7 @@ fn gantt_row(
             class:is-sub=sub
             class:is-upcoming=upcoming
             class:is-closed=!open
+            class:is-previewed=move || hovered.is_some_and(|hovered| hovered.get() == Some(id))
             style:--depth=row.depth.to_string()
             on:click=click
             on:pointerenter=move |_| { if let Some(hovered) = hovered { hovered.set(Some(id)); } }

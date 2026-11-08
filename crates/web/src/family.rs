@@ -42,6 +42,20 @@ impl Family {
     pub(crate) fn task(&self, id: i64) -> Option<&Task> {
         self.all().find(|task| task.id == id)
     }
+
+    /// The row that shows `id`: its own, or that of the outermost parent with `folded` sub-tasks
+    /// above it. `None` for a task that isn't in the list.
+    pub(crate) fn shown(&self, id: i64, folded: &HashSet<i64>) -> Option<i64> {
+        let mut row = self.task(id)?;
+        let mut above = row;
+        while let Some(parent) = above.parent_id.and_then(|parent| self.task(parent)) {
+            if folded.contains(&parent.id) {
+                row = parent;
+            }
+            above = parent;
+        }
+        Some(row.id)
+    }
 }
 
 /// How deep each task of a list is under the tasks the list ranks: 0 for those, 1 for their
@@ -152,6 +166,17 @@ mod tests {
         assert_eq!(ids(family.children(2)), [3]);
         assert!(family.children(3).is_empty());
         assert_eq!(family.task(3).map(|task| task.id), Some(3));
+    }
+
+    #[test]
+    fn a_task_folded_away_shows_in_its_outermost_folded_parent() {
+        let family = Family::of(vec![task(1, None), task(2, Some(1)), task(3, Some(2))]);
+        let shown = |id, folded: &[i64]| family.shown(id, &folded.iter().copied().collect());
+        assert_eq!(shown(3, &[]), Some(3));
+        assert_eq!(shown(3, &[2]), Some(2));
+        assert_eq!(shown(3, &[1, 2]), Some(1));
+        assert_eq!(shown(2, &[2]), Some(2));
+        assert_eq!(shown(9, &[]), None);
     }
 
     #[test]

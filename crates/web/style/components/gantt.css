@@ -28,7 +28,8 @@
   .gantt-rows { list-style: none; margin: 0; padding: 0; }
   .gantt-row {
     min-height: 52px; border-bottom: 1px solid var(--rule); cursor: pointer;
-    &:hover, &:hover .gantt-label { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+    /* under the pointer, here or in Next up's profile */
+    &:is(:hover, .is-previewed), &:is(:hover, .is-previewed) .gantt-label { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
     &:has(.gantt-title:focus-visible) { outline: 2px solid var(--pink); outline-offset: -2px; }
   }
   .gantt-label {
@@ -64,8 +65,8 @@
   .gantt-done { position: absolute; inset: 0 auto 0 0; background: var(--ink); }
   /* no estimate: no share to fill, so the bar is only its dashed outline (T3) */
   .gantt-bar.is-unestimated { background: none; border: 1px dashed var(--ink-2); }
-  .gantt-row:hover .gantt-bar:not(.is-unestimated) { background: var(--pink-soft); }
-  .gantt-row:hover .gantt-bar.is-unestimated { border-color: var(--pink-ink); }
+  .gantt-row:is(:hover, .is-previewed) .gantt-bar:not(.is-unestimated) { background: var(--pink-soft); }
+  .gantt-row:is(:hover, .is-previewed) .gantt-bar.is-unestimated { border-color: var(--pink-ink); }
   .gantt-row.is-selected { background: var(--pink-wash); & .gantt-label { background: var(--pink-wash); } & .gantt-bar:not(.is-unestimated) { background: var(--pink); } }
   /* the reader's margin: dash-dot from their own date on to the real deadline, which ends in a tick */
   .gantt-tail {
@@ -84,7 +85,7 @@
   .gantt-row.is-selected .gantt-date { color: var(--pink-ink); }
   .gantt-nodate { position: absolute; top: 50%; translate: 0 -50%; left: var(--gap-3); padding: 0 4px; font-size: var(--text-s); color: var(--ink-2); background: var(--paper); }
   /* labels lie over the chart's lines on the row's own background */
-  .gantt-row:hover :is(.gantt-date, .gantt-nodate) { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+  .gantt-row:is(:hover, .is-previewed) :is(.gantt-date, .gantt-nodate) { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
 
   .gantt-key { display: flex; flex-wrap: wrap; gap: var(--gap-2) var(--gap-5); margin-top: var(--gap-3); font-size: var(--text-s); color: var(--ink-2); }
   .gantt-key-item { display: inline-flex; align-items: center; gap: 6px; }

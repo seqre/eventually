@@ -78,8 +78,10 @@ struct Rows {
     view: Signal<ListView>,
     sections: Memo<Sections>,
     selected: RwSignal<Option<i64>>,
-    /// The task under the pointer.
+    /// The task under the pointer, in the list or elsewhere, such as Next up's profile.
     hovered: RwSignal<Option<i64>>,
+    /// The row that shows the task under the pointer, which lights up when it is elsewhere.
+    previewed: Memo<Option<i64>>,
     choosing: RwSignal<Option<i64>>,
     logged: RwSignal<Option<Logged>>,
     busy: RwSignal<bool>,
@@ -142,6 +144,10 @@ pub(crate) fn TaskList(
     /// The task under the pointer, for the same.
     #[prop(optional)]
     hovered: Option<RwSignal<Option<i64>>>,
+    /// Whether the list of tasks that haven't started is a section under the open ones, headed
+    /// by its name.
+    #[prop(optional)]
+    section: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let family = Memo::new(move |_| Family::of(tasks.get()));
@@ -150,11 +156,17 @@ pub(crate) fn TaskList(
     let sections = Memo::new(move |_| Sections::of(roots.get()));
     let announcement = RwSignal::new(None);
     let cancelled = Callback::new(move |()| announcement.set(Some(Announcement::Cancelled)));
+    let hovered = hovered.unwrap_or_else(|| RwSignal::new(None));
+    let folded = RwSignal::new(family::folded());
     let rows = Rows {
         view,
         sections,
         selected: selected.unwrap_or_else(|| RwSignal::new(None)),
-        hovered: hovered.unwrap_or_else(|| RwSignal::new(None)),
+        hovered,
+        previewed: Memo::new(move |_| {
+            let id = hovered.get()?;
+            family.with(|family| folded.with(|folded| family.shown(id, folded)))
+        }),
         choosing: RwSignal::new(None),
         logged: RwSignal::new(None),
         busy: RwSignal::new(false),
@@ -173,7 +185,7 @@ pub(crate) fn TaskList(
         }),
         why_open: RwSignal::new(None),
         family,
-        folded: RwSignal::new(family::folded()),
+        folded,
         adding: RwSignal::new(None),
         asking: RwSignal::new(None),
     };
@@ -189,7 +201,7 @@ pub(crate) fn TaskList(
 
     let body = move || match view.get() {
         ListView::Open | ListView::Merged => view! { <OpenSections rows /> }.into_any(),
-        ListView::Upcoming | ListView::Closed => view! { <FlatList rows /> }.into_any(),
+        ListView::Upcoming | ListView::Closed => view! { <FlatList rows section /> }.into_any(),
         ListView::Ranked(ranking) => view! { <RankedSections ranking rows /> }.into_any(),
     };
     let order_news = move || {
@@ -210,9 +222,10 @@ pub(crate) fn TaskList(
     }
 }
 
-/// Tasks that haven't started yet or are closed: one list, with no order to change.
+/// Tasks that haven't started yet or are closed: one list, with no order to change. As a
+/// `section` under another list, its head names it.
 #[component]
-fn FlatList(rows: Rows) -> impl IntoView {
+fn FlatList(rows: Rows, section: bool) -> impl IntoView {
     let i18n = use_i18n();
     let view = rows.view;
     let tasks = rows.tasks;
@@ -232,11 +245,26 @@ fn FlatList(rows: Rows) -> impl IntoView {
         ListView::Closed => t!(i18n, tasks.column_spent).into_any(),
         _ => t!(i18n, tasks.column_left).into_any(),
     };
+    let label = move || {
+        if section {
+            t_string!(i18n, tasks.upcoming_section)
+        } else {
+            t_string!(i18n, tasks.label)
+        }
+    };
+    let task_column = move || {
+        if section {
+            view! { <span class="task-list-section">{t!(i18n, tasks.upcoming_section)}</span> }
+                .into_any()
+        } else {
+            view! { <span>{t!(i18n, tasks.column_task)}</span> }.into_any()
+        }
+    };
     view! {
-        <section class="task-list is-flat" aria-label=move || t_string!(i18n, tasks.label)>
+        <section class="task-list is-flat" class:is-section=section aria-label=label>
             <div class="task-list-head" aria-hidden="true">
                 <span></span>
-                <span>{t!(i18n, tasks.column_task)}</span>
+                {task_column}
                 <span>{when_column}</span>
                 <span class="is-num">{effort_column}</span>
             </div>
@@ -1106,6 +1134,7 @@ fn TaskRow(
             class:is-pace-over=paced
                 && task.pacing.is_some_and(|pacing| pacing.status == Some(eventually_api::PacingStatus::Over))
             class:is-selected=move || rows.selected.get() == Some(id)
+            class:is-previewed=move || rows.previewed.get() == Some(id)
             class:is-sub={depth > 0}
             style:--depth=(depth > 0).then(|| depth.to_string())
             data-root=sub.map(|(root, _)| root)

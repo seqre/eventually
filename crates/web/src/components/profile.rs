@@ -665,13 +665,13 @@ impl Timeline {
 
 /// The profile, opening with `days` from `GET /me/pacing` until it has fetched the days around
 /// them, with markers for the deadlines of `tasks`, Next up's list. `selected` and `hovered` pick
-/// out a task's share.
+/// out a task's share; the pointer over a share sets `hovered`, so the list lights up its row.
 #[component]
 pub(crate) fn Profile(
     #[prop(into)] days: Signal<Vec<PacingDay>>,
     #[prop(into)] tasks: Signal<Vec<Task>>,
     #[prop(into)] selected: Signal<Option<i64>>,
-    #[prop(into)] hovered: Signal<Option<i64>>,
+    hovered: RwSignal<Option<i64>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let today = use_app().today();
@@ -686,6 +686,22 @@ pub(crate) fn Profile(
         }
     };
 
+    // the task whose share is under the pointer, which the key names
+    let pointed = RwSignal::new(None::<i64>);
+    let point = Callback::new(move |(id, over): (i64, bool)| {
+        if over {
+            pointed.set(Some(id));
+            hovered.set(Some(id));
+        } else {
+            if pointed.get_untracked() == Some(id) {
+                pointed.set(None);
+            }
+            if hovered.get_untracked() == Some(id) {
+                hovered.set(None);
+            }
+        }
+    });
+
     let timeline = Timeline::new(days, today);
     let shown = timeline.shown;
     let resize = window_event_listener(leptos::ev::resize, move |_| timeline.keep_place());
@@ -699,8 +715,8 @@ pub(crate) fn Profile(
         let words = words();
         let drawing = lists.with(|(list, _)| draw(frame, &days, list, today, &words));
         Some(
-            view! { <Svg drawing words picked=Callback::new(move |(ids, hover): (Vec<i64>, bool)| {
-                let signal = if hover { hovered } else { selected };
+            view! { <Svg drawing words point picked=Callback::new(move |(ids, hover): (Vec<i64>, bool)| {
+                let signal = if hover { hovered.into() } else { selected };
                 picked(ids, signal)()
             }) /> },
         )
@@ -734,15 +750,6 @@ pub(crate) fn Profile(
                 })
         })
     };
-    let selected_title = move || {
-        let id = selected.get()?;
-        tasks.with(|tasks| {
-            tasks
-                .iter()
-                .find(|task| task.id == id)
-                .map(|task| task.title.clone())
-        })
-    };
     view! {
         <section class="profile" aria-label=move || t_string!(i18n, profile.label)>
             <p id="profile-summary" class="sr-only">{summary}" "{logged_today}</p>
@@ -753,26 +760,62 @@ pub(crate) fn Profile(
                 role="group"
                 aria-label=move || t_string!(i18n, profile.days)
                 on:scroll=move |_| timeline.scrolled()
+                // a share redrawn under the pointer never hears it leave
+                on:pointerleave=move |_| {
+                    if let Some(id) = pointed.get_untracked() {
+                        point.run((id, false));
+                    }
+                }
             >
                 {move || drawing(WIDE)}
                 {move || drawing(COMPACT)}
             </div>
         </section>
-        <Key timeline selected_title=Signal::derive(selected_title) />
+        <Key timeline tasks selected pointed=pointed.into() />
     }
 }
 
-/// What the drawing's parts mean, and the way back to today from wherever it has scrolled to.
+/// What the drawing's parts mean, naming the `selected` task and the one whose share is
+/// `pointed` at, and the way back to today from wherever it has scrolled to.
 #[component]
-fn Key(timeline: Timeline, selected_title: Signal<Option<String>>) -> impl IntoView {
+fn Key(
+    timeline: Timeline,
+    tasks: Signal<Vec<Task>>,
+    selected: Signal<Option<i64>>,
+    pointed: Signal<Option<i64>>,
+) -> impl IntoView {
     let i18n = use_i18n();
     let shown = timeline.shown;
+    let title_of = move |id: i64| {
+        tasks.with(|tasks| {
+            tasks
+                .iter()
+                .find(|task| task.id == id)
+                .map(|task| task.title.clone())
+        })
+    };
+    let selected_title = move || title_of(selected.get()?);
+    // a share can belong to a task that isn't in the list, such as one closed since
+    let pointed_title = move || {
+        let id = pointed.get().filter(|&id| selected.get() != Some(id))?;
+        title_of(id).or_else(|| {
+            shown.with(|days| {
+                days.iter()
+                    .flat_map(|day| day.logged_tasks.iter().chain(&day.tasks))
+                    .find(|task| task.task_id == id)
+                    .and_then(|task| task.title.clone())
+            })
+        })
+    };
     let has_free = move || shown.with(|days| days.first().is_some_and(|day| day.free.is_some()));
     let has_logged = move || shown.with(|days| days.iter().any(|day| day.logged > 0.0));
     view! {
         <p class="profile-key">
-            {move || selected_title.get().map(|title| view! {
+            {move || selected_title().map(|title| view! {
                 <span class="profile-key-selected"><i class="profile-key-chip"></i>{title}</span>
+            })}
+            {move || pointed_title().map(|title| view! {
+                <span class="profile-key-pointed"><i></i>{title}</span>
             })}
             <Show when=has_logged>
                 <span class="profile-key-logged"><i></i>{t!(i18n, profile.key_logged)}</span>
@@ -791,9 +834,14 @@ fn Key(timeline: Timeline, selected_title: Signal<Option<String>>) -> impl IntoV
     }
 }
 
-/// One drawing of the profile.
+/// One drawing of the profile. `point` hears when the pointer goes over a task's share and off it.
 #[component]
-fn Svg(drawing: Drawing, words: Words, picked: Callback<(Vec<i64>, bool), bool>) -> impl IntoView {
+fn Svg(
+    drawing: Drawing,
+    words: Words,
+    picked: Callback<(Vec<i64>, bool), bool>,
+    point: Callback<(i64, bool)>,
+) -> impl IntoView {
     let frame = drawing.frame;
     let hatch = if frame.compact {
         "profile-hatch-compact"
@@ -813,6 +861,8 @@ fn Svg(drawing: Drawing, words: Words, picked: Callback<(Vec<i64>, bool), bool>)
                     class:is-preview=move || {
                         picked.run((vec![id], true)) && !picked.run((vec![id], false))
                     }
+                    on:pointerenter=move |_| point.run((id, true))
+                    on:pointerleave=move |_| point.run((id, false))
                     points=band.points
                 />
             }
@@ -830,6 +880,8 @@ fn Svg(drawing: Drawing, words: Words, picked: Callback<(Vec<i64>, bool), bool>)
                     class:is-preview=move || {
                         picked.run((vec![id], true)) && !picked.run((vec![id], false))
                     }
+                    on:pointerenter=move |_| point.run((id, true))
+                    on:pointerleave=move |_| point.run((id, false))
                     x=format!("{:.1}", logged.x)
                     y=format!("{:.1}", logged.y)
                     width=format!("{:.1}", logged.width)

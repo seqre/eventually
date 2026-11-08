@@ -23,10 +23,12 @@
     &.is-preview { fill: var(--pink-soft); }
     &.is-selected { fill: var(--pink); }
   }
+  /* only the shares hear the pointer, through whatever is drawn over them */
+  .profile-scroll svg :not(.profile-band, .profile-logged) { pointer-events: none; }
   .profile-sep { stroke: var(--paper); stroke-width: 1.5; }
   .profile-free { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; }
   .profile-logged {
-    fill: var(--ink); stroke: var(--paper); stroke-width: .75; transition: fill var(--ease);
+    fill: var(--logged); stroke: var(--paper); stroke-width: .75; transition: fill var(--ease);
     &.is-preview { fill: var(--pink-soft); }
     &.is-selected { fill: var(--pink); }
   }
@@ -51,7 +53,8 @@
     display: flex; flex-wrap: wrap; gap: var(--gap-2) var(--gap-5); margin-top: var(--gap-2); font-size: var(--text-s); color: var(--ink-2);
     & i { display: inline-block; width: 14px; height: 10px; vertical-align: -1px; margin-right: 6px; }
     & .profile-key-selected { color: var(--ink); font-weight: 600; & i { background: var(--pink); } }
-    & .profile-key-logged i { background: var(--ink); }
+    & .profile-key-pointed { color: var(--ink); & i { background: var(--pink-soft); } }
+    & .profile-key-logged i { background: var(--logged); }
     & .profile-key-load i { background: var(--load); }
     & .profile-key-free i { height: 0; border-top: 1.5px dashed var(--ink); vertical-align: 3px; }
     & .profile-key-over i {

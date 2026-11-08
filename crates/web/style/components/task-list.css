@@ -5,6 +5,8 @@
   .task-list { --lead: 62px; position: relative; margin-top: var(--gap-4); }
   .task-list.is-flat { --lead: 32px; }
   .task-list + .task-list { margin-top: var(--gap-6); }
+  /* the tasks that haven't started, as a section under the open ones: titles stay in line with theirs */
+  .task-list.is-flat.is-section { --lead: 62px; margin-top: var(--gap-6); }
   .task-list-rows, .task-list-tie > ol { list-style: none; margin: 0; padding: 0; }
   .task-list-head, .task-list-row {
     display: grid; grid-template-columns: var(--lead) minmax(0, 1fr) 176px 88px; column-gap: var(--gap-3); align-items: baseline; padding: 0 var(--gap-3);
@@ -17,7 +19,8 @@
     position: relative; padding-block: 10px; border-bottom: 1px solid var(--rule); cursor: pointer;
     /* square, or a browser's round radio leaves the row's corners unclickable */
     & > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; appearance: none; border-radius: 0; }
-    &:hover { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
+    /* under the pointer, here or in Next up's profile */
+    &:hover, &.is-previewed { background: color-mix(in srgb, var(--pink-wash) 50%, var(--paper)); }
     &:has(> input:focus-visible) { outline: 2px solid var(--pink); outline-offset: -2px; }
     &.is-selected { background: var(--pink-wash); }
     /* closed tasks are told apart by weight, and rejected ones also by a line through them */
@@ -115,7 +118,7 @@
     margin-right: var(--gap-1); font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
   }
 
-  /* the way to the tasks that haven't started yet, under the list */
+  /* the way back from the tasks that haven't started yet, under the list */
   .task-list-more { margin-top: var(--gap-3); }
   .task-list-status {
     margin-top: var(--gap-3); color: var(--ink-2); & b { color: var(--ink); font-weight: 650; } &:empty { display: none; }
@@ -127,6 +130,7 @@
     .task-list { --lead: 56px; }
     .task-list.is-flat { --lead: 28px; }
     .task-list + .task-list { margin-top: var(--gap-5); }
+    .task-list.is-flat.is-section { --lead: 56px; margin-top: var(--gap-5); }
     /* a section's head names the section and nothing else; a plain list has no head */
     .task-list-head { display: none; }
     .task-list-head:has(.task-list-section) {
