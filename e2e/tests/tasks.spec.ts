@@ -186,7 +186,7 @@ test("screenshots for review", async ({ page, request }, testInfo) => {
   await page.getByPlaceholder("Add a task to Numerical Methods…").fill("Problem set 5 ~3h next week");
   await expect(page.getByText("Enter adds it")).toBeVisible();
   await shoot("quick-add");
-  await page.getByRole("link", { name: "Not started yet (1)" }).click();
+  await page.getByRole("button", { name: "Not started yet" }).click();
   await expect(page.getByText("1 task that starts later.")).toBeVisible();
   await selectTask(page, "Start the final project");
   await shoot("upcoming");

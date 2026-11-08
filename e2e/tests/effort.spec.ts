@@ -96,14 +96,17 @@ test("a user estimates work and logs it in the browser", async ({ page, request 
   });
 
   await test.step("a task that starts later waits under Not started yet", async () => {
+    const later = page.getByRole("region", { name: "Not started yet" });
     const quickAdd = page.getByPlaceholder("Add a task to Thesis…");
     await quickAdd.fill("Plan the defence ~2h from next month");
     await expect(page.locator(".category-add .quick-add-preview")).toContainText("Starts");
     await quickAdd.press("Enter");
-    await expect(page.getByRole("link", { name: "Not started yet (1)" })).toBeVisible();
-    await expect(row("Plan the defence")).toHaveCount(0);
+    await expect(later.getByRole("listitem").filter({ hasText: "Plan the defence" })).toContainText("starts");
+    await expect(page.locator("main .task-list:not(.is-section) .task-list-row", { hasText: "Plan the defence" })).toHaveCount(0);
+    await expect(page.getByText("1 open task.")).toBeVisible();
 
-    await page.getByRole("link", { name: "Not started yet (1)" }).click();
+    // and on its own too
+    await page.getByRole("button", { name: "Not started yet" }).click();
     await expect(page).toHaveURL(/\?show=upcoming$/);
     await expect(page.getByText("1 task that starts later.")).toBeVisible();
     await expect(row("Plan the defence")).toContainText("starts");

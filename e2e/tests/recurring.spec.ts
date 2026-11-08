@@ -39,7 +39,6 @@ test("a recurring task is added, skipped and comes back a week later", async ({ 
   const monday = firstMonday();
   const nextMonday = new Date(monday);
   nextMonday.setUTCDate(monday.getUTCDate() + 7);
-  const waits = monday.getTime() !== today().getTime();
 
   await test.step("quick add shows the schedule it understood", async () => {
     await logIn(page, username, `/categories/${house.id}`);
@@ -54,8 +53,7 @@ test("a recurring task is added, skipped and comes back a week later", async ({ 
   });
 
   await test.step("the row shows its schedule", async () => {
-    // on any day but Monday, the first one waits for its day
-    if (waits) await page.getByRole("link", { name: "Not started yet (1)" }).click();
+    // on any day but Monday, the first one waits for its day, under Not started yet
     const row = page.locator("main .task-list-row", { hasText: "vacuum" });
     await expect(row.locator(".repeat-mark")).toHaveText("every Mon");
     await selectTask(page, "vacuum");

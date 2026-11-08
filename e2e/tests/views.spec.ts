@@ -47,14 +47,17 @@ test("a category opens as list, table and Gantt chart", async ({ page, request }
   };
   const views = page.getByRole("group", { name: "View", exact: true });
 
-  await test.step("the list leaves out the chapter that hasn't started", async () => {
+  await test.step("the list shows the chapter that hasn't started under the open tasks", async () => {
     await logIn(page, username);
     await expect(page.getByRole("heading", { level: 1, name: "Next up" })).toBeVisible();
     await openCategory(page, "University");
     await expect(views.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("radio", { name: "Select Chapter 1" })).toBeAttached();
-    await expect(page.getByRole("radio", { name: "Select Chapter 2" })).not.toBeAttached();
-    await expect(page.getByRole("link", { name: "Not started yet (1)" })).toBeVisible();
+    const open = page.locator("main .task-list:not(.is-section)");
+    const later = page.getByRole("region", { name: "Not started yet" });
+    await expect(open.getByRole("radio", { name: "Select Chapter 1" })).toBeAttached();
+    await expect(open.getByRole("radio", { name: "Select Chapter 2" })).not.toBeAttached();
+    await expect(later.getByRole("radio", { name: "Select Chapter 2" })).toBeAttached();
+    await expect(later.getByRole("listitem").filter({ hasText: "Chapter 2" })).toContainText(shown(inDays(10)));
   });
 
   await test.step("the table brings it in and sorts by any column", async () => {
