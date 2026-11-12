@@ -64,13 +64,25 @@
     "noted": "<b>Noted,</b> without a time, so still {{ left }} left.",
     "noted_unestimated": "<b>Noted,</b> without a time.",
     "set_left": "Set what’s left",
-    "undo": "Undo"
+    "undo": "Undo",
+    "on": "On",
+    "day_label": "The day the work was done"
+  },
+  "day": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "other": "Other day…",
+    "date_label": "The day",
+    "counts_yesterday": "It counts for <b>yesterday</b>.",
+    "counts_on": "It counts for <b>{{ day }}</b>."
   },
   "closed_line": {
     "how_long": "How long did it take?",
     "logged": "Logged <b>{{ amount }}</b>.",
     "undo": "Undo",
     "undone": "<b>{{ title }}</b> is open again.",
+    "earlier": "Earlier?",
+    "day_label": "The day it was closed",
     "dismiss": "Dismiss"
   },
   "quick_add": {
@@ -1090,6 +1102,7 @@
     "task_unassigned": "<b>{{ who }}</b> put <a>{{ title }}</a> up for grabs.",
     "task_checked_in": "<b>{{ who }}</b> worked on <a>{{ title }}</a>.",
     "task_check_in_undone": "<b>{{ who }}</b> took back time logged on <a>{{ title }}</a>.",
+    "task_close_moved": "<b>{{ who }}</b> moved the day <a>{{ title }}</a> was closed.",
     "task_deadline_moved": "<a>{{ title }}</a> slid on: its soft deadline went by.",
     "task_recurred": "<a>{{ title }}</a> came round again.",
     "category_created": "<b>{{ who }}</b> made the category <a>{{ title }}</a>.",
@@ -1135,6 +1148,7 @@
     "field_part_of": "Part of",
     "field_state": "State",
     "field_repeats": "Repeats",
+    "field_closed": "Closed",
     "field_inside": "Inside",
     "field_owner": "Owner",
     "field_role": "Role",

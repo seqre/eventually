@@ -1,9 +1,9 @@
-//! The line after a task was closed: what happened to it, Undo (K8), and after completing it, how
-//! long it took (T5). It belongs to the page it was closed for, stays in sight while the page
+//! The line after a task was closed: what happened to it, Undo (K8), the day it was really closed
+//! (K9), and after completing it, how long it took (T5). It belongs to the page it was closed for, stays in sight while the page
 //! scrolls, and ends when the reader dismisses it or leaves the page. Styles:
 //! `style/components/check-in.css`.
 
-use eventually_api::{CheckIn, Task};
+use eventually_api::{CheckIn, ClosedOn, Task};
 use jiff::civil::Date;
 use leptos::html::Button;
 use leptos::prelude::*;
@@ -13,9 +13,10 @@ use leptos_router::hooks::{use_location, use_navigate};
 
 use crate::api::{self, ApiError};
 use crate::components::ErrorLine;
-use crate::components::check_in::{CheckInChooser, log_work};
+use crate::components::check_in::{CheckInChooser, DayRow, Work, counts_for, log_work};
+use crate::effort;
 use crate::format;
-use crate::i18n::{t, use_i18n};
+use crate::i18n::{t, t_string, use_i18n};
 use crate::state::{AppState, date_locale, use_app};
 use crate::words;
 
@@ -38,6 +39,8 @@ pub(crate) struct Closed {
     path: String,
     /// The occurrence that replaced it, and its day (T13).
     next: Option<(i64, Date)>,
+    /// The day it was closed on, today unless the reader moved it (K9).
+    on: Date,
     /// How long it took, once the reader said.
     logged: Option<CheckIn>,
     /// Whether closing it was taken back.
@@ -52,26 +55,24 @@ pub(crate) async fn announce(
     with_sub_tasks: bool,
     path: String,
 ) {
-    let next = match task
-        .recurrence
-        .as_ref()
-        .and_then(|recurrence| recurrence.next_id)
-    {
-        Some(next) => api::task(next)
-            .await
-            .ok()
-            .and_then(|task| Some((task.id, task.recurrence?.occurrence))),
-        None => None,
-    };
+    let next = next_of(&task).await;
     app.closed.set(Some(Closed {
         task,
         closing,
         with_sub_tasks,
         path,
         next,
+        on: app.today(),
         logged: None,
         undone: false,
     }));
+}
+
+/// The occurrence that closing `task` made, and its day (T13).
+async fn next_of(task: &Task) -> Option<(i64, Date)> {
+    let next = task.recurrence.as_ref()?.next_id?;
+    let next = api::task(next).await.ok()?;
+    Some((next.id, next.recurrence?.occurrence))
 }
 
 /// At the bottom of the main column, whichever page closed the task.
@@ -148,7 +149,8 @@ fn ClosedNews() -> impl IntoView {
                     let amount = words::exact(i18n, hours);
                     view! { " " {t!(i18n, closed_line.logged, <b> = <b />, amount)} }
                 });
-            view! { {what} {logged} {next} }.into_any()
+            let counts = counts_for(closed.on).map(|counts| view! { " " {counts} });
+            view! { {what} {counts} {logged} {next} }.into_any()
         })
     }
 }
@@ -192,7 +194,46 @@ async fn take_back(
     }
 }
 
-/// Undo, how long it took after completing it, and a way to dismiss the line.
+/// Moves the day the task was closed to `on`, and the time logged in the line with it, then has
+/// the line say so.
+async fn move_closed_day(app: AppState, closed: Closed, on: Date) -> Result<(), ApiError> {
+    let id = closed.task.id;
+    let task = api::move_closed_day(id, &ClosedOn { on }).await?;
+    let next = next_of(&task).await;
+    app.closed.update(|closed| {
+        if let Some(closed) = closed {
+            closed.task = task;
+            closed.next = next;
+            closed.on = on;
+        }
+    });
+    app.tasks_changed();
+    let Some(check_in) = closed.logged else {
+        return Ok(());
+    };
+    api::undo_check_in(id, check_in.id).await?;
+    app.closed.update(|closed| {
+        if let Some(closed) = closed {
+            closed.logged = None;
+        }
+    });
+    let work = Work {
+        minutes: check_in.duration.map(effort::minutes),
+        on: Some(on).filter(|&on| on != app.today()),
+    };
+    let logged = log_work(id, work).await?;
+    app.closed.update(|closed| {
+        if let Some(closed) = closed {
+            closed.logged = Some(logged.check_in);
+            closed.task = logged.task;
+        }
+    });
+    app.tasks_changed();
+    Ok(())
+}
+
+/// Undo, the day it was closed, how long it took after completing it, and a way to dismiss the
+/// line.
 #[component]
 fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
     let i18n = use_i18n();
@@ -211,16 +252,21 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
             busy.set(false);
         });
     };
-    let log = Callback::new(move |minutes: Option<i64>| {
-        let Some(id) = app
+    let log = Callback::new(move |work: Work| {
+        let Some((id, on)) = app
             .closed
-            .with_untracked(|closed| closed.as_ref().map(|closed| closed.task.id))
+            .with_untracked(|closed| closed.as_ref().map(|closed| (closed.task.id, closed.on)))
         else {
             return;
         };
+        // it took that long on the day it was closed
+        let work = Work {
+            on: Some(on).filter(|&on| on != app.today()),
+            ..work
+        };
         busy.set(true);
         spawn_local(async move {
-            match log_work(id, minutes).await {
+            match log_work(id, work).await {
                 Ok(logged) => {
                     error.set(None);
                     app.closed.update(|closed| {
@@ -231,6 +277,19 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
                     });
                     app.tasks_changed();
                 }
+                Err(failure) => error.set(Some(failure)),
+            }
+            busy.set(false);
+        });
+    });
+    let move_day = Callback::new(move |on: Date| {
+        let Some(closed) = app.closed.get_untracked() else {
+            return;
+        };
+        busy.set(true);
+        spawn_local(async move {
+            match move_closed_day(app, closed, on).await {
+                Ok(()) => error.set(None),
                 Err(failure) => error.set(Some(failure)),
             }
             busy.set(false);
@@ -272,6 +331,16 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
                 <button type="button" class="action" node_ref=first disabled=busy on:click=undo>
                     {t!(i18n, closed_line.undo)}
                 </button>
+                <DayRow
+                    day=Signal::derive(move || {
+                        app.closed.with(|closed| closed.as_ref().map_or(app.today(), |closed| closed.on))
+                    })
+                    on_pick=move_day
+                    lead=t_string!(i18n, closed_line.earlier)
+                    label=t_string!(i18n, closed_line.day_label)
+                    earlier=true
+                    busy
+                />
                 {asks
                     .then(|| {
                         view! {

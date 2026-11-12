@@ -2,6 +2,7 @@
 //! fields it changed underneath, a day at a time. Styles: `style/components/history.css`.
 
 use eventually_api::{Deadline, FieldChange, HistoryEntry, Recurrence, TaskState};
+use jiff::Timestamp;
 use jiff::civil::Date;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -289,6 +290,9 @@ fn task_sentence(
         "task.check_in_undone" => {
             t!(i18n, history.task_check_in_undone, <b> = <b />, <a> = a, who, title).into_any()
         }
+        "task.close_moved" => {
+            t!(i18n, history.task_close_moved, <b> = <b />, <a> = a, who, title).into_any()
+        }
         "task.deadline_moved" => t!(i18n, history.task_deadline_moved, <a> = a, title).into_any(),
         "task.recurred" => t!(i18n, history.task_recurred, <a> = a, title).into_any(),
         _ => t!(i18n, history.task_updated, <b> = <b />, <a> = a, who, title).into_any(),
@@ -424,6 +428,7 @@ const TASK_FIELDS: &[&str] = &[
     "parent_id",
     "state",
     "recurrence",
+    "closed",
 ];
 
 /// Fields no one needs to read: IDs, timestamps, and what a sentence says already.
@@ -461,10 +466,12 @@ fn shown(entry: &HistoryEntry) -> Vec<&FieldChange> {
                                     | "category_id"
                                     | "remaining_effort"
                                     | "time_spent"
+                                    | "closed"
                             ),
                             "completed" | "rejected" | "skipped" | "reopened" | "deleted"
                             | "recurred" | "claimed" => false,
                             "checked_in" | "check_in_undone" => field == "time_spent",
+                            "close_moved" => field == "closed",
                             "assigned" | "unassigned" => field == "assignee_id",
                             _ => field != "time_spent",
                         }
@@ -532,6 +539,7 @@ fn field_label(i18n: I18nContext<Locale>, entity: &str, field: &str) -> String {
         ("task", "parent_id") => t_string!(i18n, history.field_part_of),
         ("task", "state") => t_string!(i18n, history.field_state),
         ("task", "recurrence") => t_string!(i18n, history.field_repeats),
+        ("task", "closed") => t_string!(i18n, history.field_closed),
         ("category", "parent_id") => t_string!(i18n, history.field_inside),
         ("category", "owner_id") => t_string!(i18n, history.field_owner),
         (_, "role") => t_string!(i18n, history.field_role),
@@ -608,6 +616,14 @@ fn show_value(
         },
         ("task", "start_date") => match serde_json::from_value::<Date>(value.clone()) {
             Ok(date) => text(format::date(date, today, locale)),
+            Err(_) => none(t_string!(i18n, history.changed)),
+        },
+        ("task", "closed") => match serde_json::from_value::<Timestamp>(value.clone()) {
+            Ok(at) => text(format::date(
+                format::date_in(at, &app.time_zone()),
+                today,
+                locale,
+            )),
             Err(_) => none(t_string!(i18n, history.changed)),
         },
         ("task", "effort" | "own_effort" | "remaining_effort" | "time_spent") => text(

@@ -4,14 +4,14 @@
 //! ended; logging in itself is the exception.
 
 use eventually_api::{
-    Account, Category, CategoryNotifications, CheckIn, CreatedInvitation, CreatedPasswordReset,
-    CreatedWebhook, DeleteCategoryQuery, FreeTime, Handover, HistoryFilter, HistoryPage,
-    Invitation, InvitationCheck, Join, LoginRequest, Margin, MarkRead, Member, NewCategory,
-    NewCheckIn, NewInvitation, NewMember, NewPassword, NewPushDevice, NewTask, NewWebhook,
-    NotificationChoices, NotificationFeed, NotificationSettings, PacingDays, PacingSummary,
-    PasswordResetCheck, Person, Place, Problem, PushDevice, PushKey, QuickAdd, RankedListQuery,
-    RankingWeights, ScheduleDates, SchedulePreview, SearchQuery, SearchResults, Task,
-    TaskStateFilter, TestPush, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile,
+    Account, Category, CategoryNotifications, CheckIn, ClosedOn, CreatedInvitation,
+    CreatedPasswordReset, CreatedWebhook, DeleteCategoryQuery, FreeTime, Handover, HistoryFilter,
+    HistoryPage, Invitation, InvitationCheck, Join, LoginRequest, Margin, MarkRead, Member,
+    NewCategory, NewCheckIn, NewInvitation, NewMember, NewPassword, NewPushDevice, NewTask,
+    NewWebhook, NotificationChoices, NotificationFeed, NotificationSettings, PacingDays,
+    PacingSummary, PasswordResetCheck, Person, Place, Problem, PushDevice, PushKey, QuickAdd,
+    RankedListQuery, RankingWeights, ScheduleDates, SchedulePreview, SearchQuery, SearchResults,
+    Task, TaskStateFilter, TestPush, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile,
     UpdatePushDevice, UpdateTask, UpdateWebhook, User, Webhook, WebhookDelivery, WebhookSecret,
 };
 use gloo_net::http::{Request, Response};
@@ -356,6 +356,12 @@ pub(crate) async fn skip_task(id: i64) -> ApiResult<Task> {
 pub(crate) async fn reopen_task(id: i64) -> ApiResult<Task> {
     let url = format!("/api/v1/tasks/{id}/reopen");
     json(send(Request::post(&url).build(), true).await?).await
+}
+
+/// Moves the day a closed task was closed, with what closed together with it (K9).
+pub(crate) async fn move_closed_day(id: i64, closed_on: &ClosedOn) -> ApiResult<Task> {
+    let url = format!("/api/v1/tasks/{id}/closed-on");
+    json(send(Request::post(&url).json(closed_on), true).await?).await
 }
 
 /// When a schedule's occurrences would land, before it is saved (T12, T14).

@@ -7,7 +7,7 @@ use leptos::task::spawn_local;
 use leptos_router::hooks::use_location;
 
 use crate::api::{self, ApiError};
-use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, log_work};
+use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, Work, log_work};
 use crate::components::closed_line::{self, Closing};
 use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
@@ -788,10 +788,10 @@ fn TaskRow(
         });
     };
 
-    let log = Callback::new(move |minutes: Option<i64>| {
+    let log = Callback::new(move |work: Work| {
         rows.busy.set(true);
         spawn_local(async move {
-            match log_work(id, minutes).await {
+            match log_work(id, work).await {
                 Ok(logged) => {
                     rows.error.set(None);
                     rows.logged.set(Some(logged));

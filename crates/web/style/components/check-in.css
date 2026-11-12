@@ -24,3 +24,10 @@
   @media (max-width: 1100px) { .closed-line { bottom: calc(59px + env(safe-area-inset-bottom)); } }
   .check-in-logged { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); & b { font-weight: 650; } }
 }
+
+/* On which day: text tabs after the durations, on a line of their own; in the line after closing, beside Undo (K9). */
+@layer components {
+  .check-in-day { flex-basis: 100%; gap: 0 var(--gap-1); }
+  .check-in-date { height: 32px; padding: 0 6px; border: 1px solid var(--rule); background: var(--paper-raised); font-size: 14px; &:focus { border-color: var(--ink); outline: none; } }
+  .closed-line .check-in-day { flex-basis: auto; }
+}
