@@ -164,6 +164,27 @@ pub(crate) fn today(profile: &Profile, clock: &dyn Clock) -> Date {
     eventually_core::today(clock, &time_zone_of(profile))
 }
 
+/// The moment something the user did on `day` is stamped with: now for today, and the same time
+/// of day on an earlier day, in the user's time zone. A day still to come is refused.
+pub(crate) fn moment_on(
+    profile: &Profile,
+    clock: &dyn Clock,
+    day: Date,
+) -> Result<Timestamp, ApiError> {
+    let now = clock.now().to_zoned(time_zone_of(profile));
+    if day > now.date() {
+        return Err(ApiError::invalid("the day can't be in the future"));
+    }
+    if day == now.date() {
+        return Ok(now.timestamp());
+    }
+    let moment = day
+        .to_datetime(now.time())
+        .to_zoned(now.time_zone().clone())
+        .map_err(|error| ApiError::invalid(error.to_string()))?;
+    Ok(moment.timestamp())
+}
+
 /// The name others see: the one the user chose, or else their username.
 pub(crate) fn display_name(user: &DatabaseUser, profile: &Profile) -> String {
     if profile.display_name.is_empty() {

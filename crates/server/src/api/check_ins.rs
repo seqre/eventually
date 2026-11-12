@@ -11,6 +11,7 @@ use super::responses::{Created, NoContent};
 use super::tasks::{self, minutes};
 use super::{ClockState, user_id};
 use crate::access::{self, foreign_key_id};
+use crate::accounts;
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
 use crate::models::{CheckIn, Task};
@@ -37,8 +38,8 @@ pub(super) async fn list(
     Ok(Json(check_ins.iter().map(view).collect()))
 }
 
-/// Logs work on an open task, or on a completed one, for how long it took. A duration is added to
-/// the time spent and taken off the remaining effort, down to zero (T5).
+/// Logs work on an open task, or on a completed one, for how long it took, on the day it was done.
+/// A duration is added to the time spent and taken off the remaining effort, down to zero (T5).
 pub(super) async fn create(
     auth: Auth,
     db: Database,
@@ -62,6 +63,13 @@ pub(super) async fn create(
     let now = clock.now();
 
     let mut transaction = db.begin().await?;
+    let at = match request.on {
+        Some(day) => {
+            let (_, profile) = accounts::get(&mut transaction, user_id).await?;
+            accounts::moment_on(&profile, clock.as_ref(), day)?
+        }
+        None => now,
+    };
     let (mut task, _) = access::task(&mut transaction, user_id, task_id).await?;
     check_not_rejected(&task)?;
     let before = tasks::load_view(&mut transaction, &task).await?;
@@ -80,7 +88,7 @@ pub(super) async fn create(
         id: Auto::auto(),
         task: ForeignKey::from(&task),
         user: Some(ForeignKey::PrimaryKey(Auto::fixed(user_id))),
-        at: now,
+        at,
         minutes: duration,
         remaining_taken,
     };

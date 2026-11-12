@@ -526,15 +526,7 @@ pub(super) async fn reopen(
     }
     remove_next_occurrence(&mut transaction, user_id, now, &task).await?;
 
-    let mut reopened = vec![task_id];
-    for id in before.subtree(task_id).into_iter().skip(1) {
-        let below = before.task(id);
-        let closed_together = below.completed == task.completed && below.rejected == task.rejected;
-        let parent = below.parent.as_ref().map(foreign_key_id);
-        if closed_together && parent.is_some_and(|parent| reopened.contains(&parent)) {
-            reopened.push(id);
-        }
-    }
+    let reopened = closed_with(&before, &task);
     for &id in &reopened {
         let mut task = before.task(id).clone();
         task.completed = None;
@@ -569,6 +561,128 @@ pub(super) async fn reopen(
     transaction.commit().await?;
 
     Ok(Json(view))
+}
+
+/// The closed `task` and the sub-tasks that closed together with it, parents first.
+fn closed_with(tree: &Tree, task: &Task) -> Vec<i64> {
+    let mut closed = vec![id_of(task)];
+    for id in tree.subtree(id_of(task)).into_iter().skip(1) {
+        let below = tree.task(id);
+        let closed_together = below.completed == task.completed && below.rejected == task.rejected;
+        let parent = below.parent.as_ref().map(foreign_key_id);
+        if closed_together && parent.is_some_and(|parent| closed.contains(&parent)) {
+            closed.push(id);
+        }
+    }
+    closed
+}
+
+/// Moves the day a closed task was closed to an earlier one, or back to today, with the sub-tasks
+/// that closed together with it (K9). A completed or skipped occurrence of a recurring task takes
+/// its next occurrence along, which is made again for the new day unless it has changed since. A
+/// sub-task of a closed task moves with its parent.
+pub(super) async fn closed_on(
+    auth: Auth,
+    db: Database,
+    State(clock): ClockState,
+    Path(task_id): Path<i64>,
+    Json(request): Json<api::ClosedOn>,
+) -> cot::Result<Json<api::Task>> {
+    let user_id = user_id(&auth)?;
+    let now = clock.now();
+    let mut transaction = db.begin().await?;
+    let (_, profile) = accounts::get(&mut transaction, user_id).await?;
+    let moment = accounts::moment_on(&profile, clock.as_ref(), request.on)?;
+    let (task, category) = access::task(&mut transaction, user_id, task_id).await?;
+    let before = Tree::around(&mut transaction, &task).await?;
+    let Some(closed) = task.completed.or(task.rejected) else {
+        return Err(ApiError::conflict("the task is open").into());
+    };
+    if task
+        .parent
+        .as_ref()
+        .is_some_and(|parent| !before.is_open(foreign_key_id(parent)))
+    {
+        return Err(ApiError::conflict("the task's parent is closed: move that one's day").into());
+    }
+    let time_zone = accounts::time_zone_of(&profile);
+    if closed.to_zoned(time_zone).date() == request.on {
+        let view = personal_view(&mut transaction, user_id, clock.as_ref(), &task).await?;
+        return Ok(Json(view));
+    }
+
+    let moved = closed_with(&before, &task);
+    for &id in &moved {
+        let mut task = before.task(id).clone();
+        if task.completed.is_some() {
+            task.completed = Some(moment);
+        } else {
+            task.rejected = Some(moment);
+        }
+        task.update(&mut transaction).await?;
+    }
+    let after = Tree::around(&mut transaction, &task).await?;
+    for &id in &moved {
+        events::record(
+            &mut transaction,
+            Some(user_id),
+            now,
+            Change::updated(
+                "task.close_moved",
+                "task",
+                id,
+                &before.view(id),
+                &after.view(id),
+            ),
+        )
+        .await?;
+    }
+    if task.recurrence.is_some() && (task.completed.is_some() || task.skipped) {
+        let sharing = Sharing::around(&mut transaction, &category).await?;
+        let day = request.on;
+        move_next_occurrence(
+            &mut transaction,
+            user_id,
+            now,
+            &after,
+            &sharing,
+            task_id,
+            day,
+        )
+        .await?;
+    }
+    let task = query!(Task, $id == task_id)
+        .get(&mut transaction)
+        .await?
+        .expect("the task was just stored");
+    let view = personal_view(&mut transaction, user_id, clock.as_ref(), &task).await?;
+    transaction.commit().await?;
+
+    Ok(Json(view))
+}
+
+/// Makes the next occurrence of the closed occurrence `id` again, for having been closed on `day`,
+/// unless it would land on the same day as it does.
+async fn move_next_occurrence<DB: DatabaseBackend>(
+    mut db: DB,
+    user_id: i64,
+    now: Timestamp,
+    tree: &Tree,
+    sharing: &Sharing,
+    id: i64,
+    day: Date,
+) -> cot::Result<()> {
+    let task = tree.task(id);
+    let schedule = recurrence::schedule(task).expect("only recurring tasks recur");
+    let occurrence = task.occurrence.expect("recurring tasks have an occurrence");
+    let previous = Some(ForeignKey::from(task));
+    let next = query!(Task, $previous == previous).get(&mut db).await?;
+    if next.is_some_and(|next| next.occurrence == Some(schedule.next(occurrence, day))) {
+        return Ok(());
+    }
+    remove_next_occurrence(&mut db, user_id, now, task).await?;
+    recurrence::next_occurrence(&mut db, user_id, now, day, tree, id, sharing).await?;
+    Ok(())
 }
 
 /// Deletes the occurrence that closing `task` made, if it did, as part of reopening it, unless

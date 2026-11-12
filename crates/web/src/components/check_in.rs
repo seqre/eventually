@@ -19,6 +19,7 @@ pub(crate) struct Logged {
 pub(crate) async fn log_work(task_id: i64, minutes: Option<i64>) -> ApiResult<Logged> {
     let new = NewCheckIn {
         duration: minutes.map(effort::hours),
+        on: None,
     };
     let check_in = api::check_in(task_id, &new).await?;
     let task = api::task(task_id).await?;

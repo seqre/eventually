@@ -49,8 +49,8 @@ pub use crate::recurrence::{
     Weekday,
 };
 pub use crate::tasks::{
-    CheckIn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow, SubTaskListQuery,
-    SubTasksQuery, Task, TaskListQuery, TaskState, TaskStateFilter, UpdateTask,
+    CheckIn, ClosedOn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow,
+    SubTaskListQuery, SubTasksQuery, Task, TaskListQuery, TaskState, TaskStateFilter, UpdateTask,
 };
 pub use crate::update::Update;
 pub use crate::webhooks::{

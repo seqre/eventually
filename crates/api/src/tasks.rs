@@ -348,6 +348,23 @@ pub struct NewCheckIn {
     /// effort, down to zero. Left out, the check-in only logs that the task was worked on.
     #[serde(default)]
     pub duration: Option<f64>,
+    /// The day the work was done, in the user's time zone, today or earlier. Left out, it was
+    /// done today.
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(with = "Option<String>", extend("format" = "date"))
+    )]
+    pub on: Option<Date>,
+}
+
+/// Request of `POST /api/v1/tasks/{id}/closed-on`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct ClosedOn {
+    /// The day the task was closed, in the user's time zone, today or earlier.
+    #[cfg_attr(feature = "schemars", schemars(with = "String", extend("format" = "date")))]
+    pub on: Date,
 }
 
 /// Request of `POST /api/v1/tasks/parse`: a line of quick-add text (A5).
