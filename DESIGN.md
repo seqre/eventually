@@ -455,14 +455,16 @@ A small inline box: 1px dashed graphite border, 12px graphite text at 500 weight
 "Worked on it" (an action led by the clock icon) opens a one-tap chooser in its place, on the selected row's note or on the task page.
 
 - **Chooser:** the question "How long?" in graphite, then the durations as underlined-word actions (15 min, 30 min, 1 h, 2 h), "Other…", "Didn't time it", and a quiet dotted Cancel. The first duration takes the focus; Escape cancels. Items wrap with 16px between them.
+- **Day:** on a line of its own under the durations, the label ON, then text tabs Today (pressed at first), Yesterday and "Other day…", which opens a 32px date field with no day after today. A duration logs the work for the day pressed.
 - **Other:** "Other…" turns into an hours box (36px, raised paper, hairline border, figures right-aligned at 600, ink border on focus) with an "h" suffix and a "Log it" action. Text it can't read gives the box a dashed ink border and a line in ink under the chooser saying how to write it.
-- **After:** a line in ink says what the check-in did, with a bold lead-in ("**Logged 30 min.** 7 h 30 min left."), then Undo, which takes the focus. When the check-in uses the estimate up, a "Set what's left" action comes before Undo.
+- **After:** a line in ink says what the check-in did, with a bold lead-in ("**Logged 30 min.** 7 h 30 min left."), then Undo, which takes the focus. When the check-in uses the estimate up, a "Set what's left" action comes before Undo. Work logged for another day adds "It counts for **yesterday**." (or the date).
 
 ### After closing a task
 
 Whichever page closed the task, a line follows at the bottom of the main column, opened by the 2px ink rule on paper, stuck to the bottom of the window while the page scrolls (above the tab bar on a phone). It says what happened in ink with the title in bold ("Completed **Essay**.", "Rejected **Essay**. It stays in the closed list."), and for a recurring task where the routine went ("The next one is for **Mon 9 Nov**." with "Show it"). Then Undo, which takes the focus, and a quiet dotted Dismiss. Leaving the page ends the line.
 
 - **How long it took:** after completing a task without sub-tasks, between Undo and Dismiss: "How long did it take?" in graphite, the chooser's durations and "Other…". Answering is optional. Once answered the line adds "Logged **30 min**." and the durations go.
+- **Earlier:** right after Undo, the label EARLIER? and text tabs Yesterday and "Other day…", as in the chooser's day. Picking one moves the task to that day, with the sub-tasks closed with it and a routine's next occurrence, and the line adds "It counts for **yesterday**."; Today then joins the tabs to move it back. Time logged in the line moves with it, and time logged after goes on the same day.
 - **Undo:** the task opens again with what closing it brought along, and what was logged in the line goes too. The line says "**Essay** is open again." with Dismiss, which takes the focus. It only covers the latest task closed. A next occurrence that has changed since can't be taken back, and the line says so in ink.
 
 ### Task effort and check-in log

@@ -9,6 +9,7 @@ The asks from [TODO.md](TODO.md), grouped by area. The `#` is the item's number 
 - [x] **Hours worked when completing (#7).** After completing, offer the "Worked on it" durations next to Undo, and log the choice as a check-in. It's optional and comes after the task is closed, so #1 stays one click.
 - [x] **Undo (#5).** Only the latest check-in can be undone today, and a closed task can't be reopened at all. Add undo for complete, reject and skip, including what they brought along: closed sub-tasks and the next occurrence of a recurring task. Other changes are listed under Later.
 - [x] **Save without a button (#15).** Save settings and edit forms on change, using the existing "Saved." lines as confirmation. This needs debouncing and clear handling of invalid values. Login, join and create forms keep their buttons.
+- [x] **When the work happened (#19).** A check-in is stamped with the moment it's sent (`check_ins.rs:83`), and `NewCheckIn` carries only a duration. Work started at 23:00 and logged at 1:00 therefore lands on the next day: Next up's chart shows it there, and it uses up that day's free time (F10). Completing, rejecting and skipping likewise stamp `closed` with the current time, and a recurring task's next occurrence counts from that day (`recurrence.rs:283`). Let a check-in and a close take an earlier date when they're made.
 
 ## Dates and lists
 
@@ -17,6 +18,8 @@ The asks from [TODO.md](TODO.md), grouped by area. The `#` is the item's number 
 - [x] **Unranked in the Whenever rail (#8).** The rail beside Next up lists only the first six ordered tasks and reduces Unranked to a "waiting" link. Show the Unranked tasks too, with room for them under that limit.
 - [x] **Hide sub-tasks of a future parent (#12).** The list filters check only a task's own start date (`lists.rs:247`, `tasks.rs:78`), so sub-tasks can show while their parent is hidden. Count the parent's start date as well.
 - [x] **Not started yet below the list (#18).** In the list layout a category page reduces the tasks that haven't started to a "Not started yet (N)" link under the open tasks, which opens `?show=upcoming` in place of them (`category.rs:204`). Show them as their own section below the open list instead, with the Starts column of that view. The table and the Gantt already include them, so they stay as they are.
+- [ ] **A soft deadline in a chosen month (#20).** The soft deadlines on the task page are only phrases relative to today (`SoftChoice` in `deadline.rs`), so This month and Next month are the only months on offer. A month further out has to be entered as a single day. Add a month picker that saves a `SoftWindow::Month` window. `Phrase::Month` already shows such a window, and `SoftChoice::matching` has to recognise it when the form opens. Quick-add could understand the month's name as well (`window` in `quick_add.rs`).
+- [ ] **Leave far deadlines out of Next up (#21).** Next up lists every open task with a deadline, however distant (`next_up` in `lists.rs`). Leave out the tasks whose deadline is more than two months away.
 
 ## Pacing
 

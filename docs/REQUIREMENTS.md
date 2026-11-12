@@ -56,7 +56,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **T3.** Effort is optional. An unestimated task is clearly marked, and it is left out of pacing and Quick wins until it gets an estimate. Check-ins on it still count towards its time spent.
 - **T4.** Remaining effort is tracked separately from the original estimate.
 - **T5.** On a task without sub-tasks, progress is reported in two ways:
-  - a one-tap "worked on it" check-in, which logs activity and can carry a duration; the duration is added to the task's time spent and subtracted from its remaining effort
+  - a one-tap "worked on it" check-in, which logs activity and can carry a duration; the duration is added to the task's time spent and subtracted from its remaining effort. It counts on the day the work was done, today unless the user picks an earlier day
   - updating remaining effort directly, which overrides whatever it was before and doesn't change time spent.
 
   Every task shows its time spent so far. On a task with sub-tasks, that includes the time spent on all of them.
@@ -85,6 +85,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **K6.** Tasks can still be deleted. Deleting a task that blocks others asks the same question as K5.
 - **K7.** Deleting a category that contains tasks asks whether to delete them or move them to another category (e.g. the Inbox).
 - **K8.** Completing, rejecting or skipping a task can be undone. The task opens again with the sub-tasks that closed with it, and the next occurrence that closing it made is removed, unless that occurrence has changed since.
+- **K9.** The user can say a task was closed on an earlier day, as offered right after closing it. The sub-tasks that closed with it move to that day too, and so does the next occurrence of a recurring task, unless it has changed since.
 
 ### 3.4 Ordering
 
