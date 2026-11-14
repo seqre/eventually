@@ -200,6 +200,17 @@
     "shared_with": "Shared with <b>{{ names }}</b>.",
     "shared_by": "<b>{{ name }}</b> shares it with you."
   },
+  "description": {
+    "heading": "Description",
+    "label": "Description",
+    "add": "Add a description",
+    "edit": "Edit",
+    "done": "Done",
+    "hint": "Markdown works: <code>**bold**</code>, <code>_italic_</code>, <code>- lists</code>, <code>[links](https://…)</code>, tables and <code>- [ ]</code> task lists. It saves as you type.",
+    "field_hint": "Optional. Markdown works: <code>**bold**</code>, <code>- lists</code>, <code>[links](https://…)</code>.",
+    "next_hint": "Optional. It goes with the task you add next. Markdown works: <code>**bold**</code>, <code>- lists</code>, <code>[links](https://…)</code>.",
+    "mark": "Has a description"
+  },
   "task_page": {
     "new_title": "Add a task",
     "new_lede": "It goes to the Inbox unless you pick a category.",
@@ -1043,7 +1054,7 @@
   "add": {
     "title": "Add a task",
     "just_added": "Just added",
-    "more": "Need a description, sub-tasks or an assignee?",
+    "more": "Need sub-tasks or an assignee?",
     "full_form": "Open the full form",
     "in_category": "In {{ category }}"
   },
@@ -1137,6 +1148,9 @@
     "webhook_secret": "<b>{{ who }}</b> made a new secret for the webhook <b>{{ name }}</b>.",
     "other": "<b>{{ who }}</b> made a change: {{ action }}.",
     "field_title": "Title",
+    "field_description": "Description",
+    "description_added": "added",
+    "description_removed": "removed",
     "field_deadline": "Deadline",
     "field_start": "Starts",
     "field_effort": "Estimate",
@@ -1299,8 +1313,8 @@
     "category_label": "In",
     "everywhere": "in every category",
     "in_category": "in {{ name }}",
-    "start": "Type a few letters of a task’s title. Open tasks come first, then the ones closed, however long ago.",
-    "nothing": "Nothing has <b>{{ words }}</b> in its title. Every word has to be there; the last one can be the start of a word.",
+    "start": "Type a few letters of a task’s title or description. Open tasks come first, then the ones closed, however long ago.",
+    "nothing": "Nothing has <b>{{ words }}</b> in its title or description. Every word has to be there; the last one can be the start of a word.",
     "count_one": "<b>1 task</b> with “{{ words }}”.",
     "count_other": "<b>{{ count }} tasks</b> with “{{ words }}”, open ones first.",
     "first_one": "The first <b>task</b> with “{{ words }}”.",

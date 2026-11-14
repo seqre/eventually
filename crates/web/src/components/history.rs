@@ -417,6 +417,7 @@ fn settings_sentence(
 /// where it's listed.
 const TASK_FIELDS: &[&str] = &[
     "title",
+    "description",
     "deadline",
     "start_date",
     "effort",
@@ -504,7 +505,15 @@ fn ChangeLine(change: FieldChange, entity: String, today: Date) -> impl IntoView
     let readable = matches!(change.field.as_str(), "deadline" | "recurrence" | "actions");
     let complex = |value: &Value| !readable && (value.is_object() || value.is_array());
     let value = |value: &Value| show_value(i18n, app, &entity, &change.field, value, today);
-    let detail = if complex(&change.before) || complex(&change.after) {
+    let detail = if change.field == "description" {
+        // the text itself is on the task's page
+        let word = match (change.before.is_null(), change.after.is_null()) {
+            (true, _) => t_string!(i18n, history.description_added),
+            (_, true) => t_string!(i18n, history.description_removed),
+            _ => t_string!(i18n, history.changed),
+        };
+        view! { <span class="none">{word}</span> }.into_any()
+    } else if complex(&change.before) || complex(&change.after) {
         // a whole week of free time or a list of ranges reads better on its own page
         view! { <span class="none">{t!(i18n, history.changed)}</span> }.into_any()
     } else if change.before.is_null() {
@@ -528,6 +537,7 @@ fn ChangeLine(change: FieldChange, entity: String, today: Date) -> impl IntoView
 fn field_label(i18n: I18nContext<Locale>, entity: &str, field: &str) -> String {
     let label = match (entity, field) {
         ("task", "title") => t_string!(i18n, history.field_title),
+        ("task", "description") => t_string!(i18n, history.field_description),
         ("task", "deadline") => t_string!(i18n, history.field_deadline),
         ("task", "start_date") => t_string!(i18n, history.field_start),
         ("task", "effort") => t_string!(i18n, history.field_effort),

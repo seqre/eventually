@@ -11,5 +11,6 @@
   }
   .added-title { font-weight: 600; overflow-wrap: anywhere; }
   .added-meta { display: block; font-size: var(--text-s); color: var(--ink-2); }
+  .add-description { margin-top: var(--gap-4); & .description-input { font-size: 16px; } }
   .add-more { margin-top: var(--gap-4); font-size: var(--text-s); color: var(--ink-2); }
 }

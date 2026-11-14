@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::{self, ApiError};
-use crate::components::{ErrorLine, Icon, IconName};
+use crate::components::{ErrorLine, Icon, IconName, tidy_description};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
 use crate::state::{category_name, date_locale, use_app};
@@ -41,6 +41,9 @@ pub(crate) fn QuickAdd(
     /// Called with each task added.
     #[prop(optional)]
     on_added: Option<Callback<Task>>,
+    /// A description written beside the line, which goes with the task added (T17).
+    #[prop(optional)]
+    description: Option<RwSignal<String>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -110,7 +113,7 @@ pub(crate) fn QuickAdd(
                 .await
                 .and_then(|task| as_sub_task(task, parent_id, sub_task_category, not_here));
             let created = match parsed {
-                Ok(task) => api::create_task(&task).await,
+                Ok(task) => api::create_task(&with_description(task, description)).await,
                 Err(failure) => Err(failure),
             };
             if sequence.get_value() != n {
@@ -184,6 +187,14 @@ fn Field(
                 on:focus=move |_| on_focus.run(())
             />
         </label>
+    }
+}
+
+/// The task a line describes, with the description written beside the line.
+fn with_description(task: NewTask, description: Option<RwSignal<String>>) -> NewTask {
+    NewTask {
+        description: description.and_then(|text| tidy_description(&text.get_untracked())),
+        ..task
     }
 }
 

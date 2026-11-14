@@ -12,8 +12,8 @@ use crate::components::closed_line::{self, Closing};
 use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
 use crate::components::{
-    DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, PersonMark, QuickAdd, RepeatMark,
-    WhyLine, WhyMath,
+    DescriptionMark, DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, PersonMark,
+    QuickAdd, RepeatMark, WhyLine, WhyMath,
 };
 use crate::family::{self, Family};
 use crate::format;
@@ -1164,6 +1164,7 @@ fn TaskRow(
             {done_box}
             <span class="task-list-title">
                 {task.title.clone()}
+                {task.description.clone().map(|text| view! { <DescriptionMark text /> })}
                 {unestimated_tag}
                 {person}
                 {repeat_mark}

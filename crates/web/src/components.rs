@@ -4,6 +4,7 @@ mod category_select;
 pub(crate) mod check_in;
 pub(crate) mod closed_line;
 mod deadline_field;
+mod description;
 mod drag;
 mod effort_field;
 mod gantt;
@@ -28,6 +29,9 @@ mod why;
 pub(crate) use category_select::CategorySelect;
 pub(crate) use closed_line::ClosedLine;
 pub(crate) use deadline_field::DeadlineField;
+pub(crate) use description::{
+    DescriptionField, DescriptionMark, DescriptionSection, tidy as tidy_description,
+};
 pub(crate) use effort_field::EffortField;
 pub(crate) use gantt::Gantt;
 pub(crate) use history::{History, Place as HistoryPlace};

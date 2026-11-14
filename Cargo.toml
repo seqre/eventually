@@ -36,6 +36,9 @@ hex = "0.4"
 hmac = "0.12"
 insta = "1"
 p256 = { version = "0.13", features = ["ecdsa"] }
+# a task's description (T17), rendered in the browser
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+pulldown-cmark-escape = "0.11"
 proptest = { version = "1", default-features = false, features = ["std"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
 jiff = { version = "0.2", default-features = false, features = ["std"] }

@@ -15,6 +15,7 @@ mod effort;
 mod family;
 mod format;
 mod install;
+mod markdown;
 mod order;
 mod pages;
 mod push;

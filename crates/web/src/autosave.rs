@@ -116,7 +116,7 @@ impl Autosave {
 
     /// Saves now what the form holds, and looks again once it has settled. Saving right away
     /// matters when the page is about to go, as it is when a click on a link ends the typing.
-    fn commit(self) {
+    pub(crate) fn commit(self) {
         self.clear_timer();
         self.save.with_value(|save| save());
         self.save_after(SETTLING);

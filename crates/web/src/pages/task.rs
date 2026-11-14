@@ -17,8 +17,9 @@ use crate::autosave::{Autosave, AutosaveForm};
 use crate::components::check_in::{CheckInChooser, CheckInLogged, Logged, Work, log_work};
 use crate::components::closed_line::{self, Closing};
 use crate::components::{
-    CategorySelect, DeadlineField, EffortField, ErrorLine, History, HistoryPlace, Icon, IconName,
-    PacingSection, PageHead, RepeatsField, ServerError,
+    CategorySelect, DeadlineField, DescriptionField, DescriptionSection, EffortField, ErrorLine,
+    History, HistoryPlace, Icon, IconName, PacingSection, PageHead, RepeatsField, ServerError,
+    tidy_description,
 };
 use crate::effort;
 use crate::format;
@@ -47,6 +48,8 @@ struct Fields {
     recurrence: RwSignal<Option<NewRecurrence>>,
     /// Set while the Repeats field holds a number it can't read.
     recurrence_problem: RwSignal<bool>,
+    /// The description, in Markdown (T17); only the add form has it as a field.
+    description: RwSignal<String>,
 }
 
 impl Fields {
@@ -67,6 +70,7 @@ impl Fields {
             assignee: RwSignal::new(task.and_then(|t| t.assignee_id)),
             recurrence: RwSignal::new(task.and_then(recurrence_of)),
             recurrence_problem: RwSignal::new(false),
+            description: RwSignal::new(String::new()),
         }
     }
 
@@ -143,6 +147,7 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
         let parent_id = fields.part_of.get_untracked().map(|parent| parent.id);
         let task = NewTask {
             title: fields.title.get_untracked().trim().to_owned(),
+            description: tidy_description(&fields.description.get_untracked()),
             // a sub-task goes where its parent is
             category_id: fields
                 .category
@@ -185,7 +190,14 @@ pub(crate) fn NewTaskPage() -> impl IntoView {
             {t!(i18n, task_page.new_lede)}
         </PageHead>
         <form class="form" on:submit=add>
-            <TaskFields fields estimate_hint left=None excluded=HashSet::new() repeats=true />
+            <TaskFields
+                fields
+                estimate_hint
+                left=None
+                excluded=HashSet::new()
+                repeats=true
+                description=true
+            />
             <ErrorLine error />
             <p class="form-actions">
                 <button type="submit" class="action">
@@ -336,6 +348,8 @@ fn TaskEditor(task: Task) -> impl IntoView {
             let start = fields.start_date();
             let update = UpdateTask {
                 title: (new_title != original.title).then_some(new_title),
+                // the description saves itself in its own section
+                description: Update::Keep,
                 // a sub-task goes where its parent is
                 category_id: fields
                     .category
@@ -611,6 +625,13 @@ fn TaskEditor(task: Task) -> impl IntoView {
         <Show when=move || is_open && live.with(|task| task.sub_tasks == 0)>
             <WorkedOnIt live refreshed=Callback::new(refreshed) />
         </Show>
+        <DescriptionSection
+            live
+            saved_task=Callback::new(move |task: Task| {
+                live.set(task);
+                app.tasks_changed();
+            })
+        />
         {move || {
             let task = live.get();
             view! { <PacingSection pacing=task.pacing due=task.due effective_due=task.effective_due /> }
@@ -1052,6 +1073,10 @@ fn TaskFields(
     /// The day of the task's current occurrence, for a task that already recurs.
     #[prop(default = None)]
     occurrence: Option<Date>,
+    /// Whether the Description field is offered: on the add form, since the task page has a
+    /// section of its own for it.
+    #[prop(optional)]
+    description: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
@@ -1093,6 +1118,7 @@ fn TaskFields(
             <span class="form-label">{t!(i18n, task_page.title_label)}</span>
             <input class="form-input" type="text" required bind:value=fields.title />
         </label>
+        {description.then(|| view! { <DescriptionField value=fields.description /> })}
         <PartOfField value=fields.part_of excluded />
         // a sub-task is always in its parent's category (T7)
         <Show

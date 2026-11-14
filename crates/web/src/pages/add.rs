@@ -7,7 +7,7 @@ use eventually_api::Task;
 use leptos::prelude::*;
 use leptos_router::hooks::use_query_map;
 
-use crate::components::{PageHead, QuickAdd};
+use crate::components::{DescriptionField, PageHead, QuickAdd};
 use crate::i18n::{t, t_string, use_i18n};
 use crate::state::{category_name, use_app};
 use crate::words::DeadlineText;
@@ -39,6 +39,7 @@ pub(crate) fn AddPage() -> impl IntoView {
     };
     // newest first
     let added = RwSignal::new(Vec::<Task>::new());
+    let description = RwSignal::new(String::new());
 
     view! {
         <div class="add-page">
@@ -47,8 +48,15 @@ pub(crate) fn AddPage() -> impl IntoView {
                 category=category
                 label
                 autofocus=true
-                on_added=Callback::new(move |task| added.update(|added| added.insert(0, task)))
+                on_added=Callback::new(move |task| {
+                    added.update(|added| added.insert(0, task));
+                    description.set(String::new());
+                })
+                description
             />
+            <div class="add-description">
+                <DescriptionField value=description with_next=true />
+            </div>
             <Show when=move || added.with(|added| !added.is_empty())>
                 <h2 class="sr-only">{t!(i18n, add.just_added)}</h2>
                 <ul class="added">

@@ -93,6 +93,7 @@ mod tests {
         Task {
             id,
             title: format!("task {id}"),
+            description: None,
             category_id,
             assignee_id: None,
             parent_id: None,

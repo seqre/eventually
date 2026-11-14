@@ -10,7 +10,7 @@ use jiff::civil::Date;
 use leptos::prelude::*;
 use leptos_i18n::I18nContext;
 
-use crate::components::{DueText, Icon, IconName, PaceMarks, opens};
+use crate::components::{DescriptionMark, DueText, Icon, IconName, PaceMarks, opens};
 use crate::family;
 use crate::format;
 use crate::i18n::{Locale, t, t_string, use_i18n};
@@ -380,6 +380,7 @@ fn cell(column: Column, task: &Task, part_of: Option<&str>) -> AnyView {
             view! {
                 <td class="task-table-task">
                     <a class="task-table-title" href=format!("/tasks/{}", task.id)>{task.title.clone()}</a>
+                    {task.description.clone().map(|text| view! { <DescriptionMark text /> })}
                     {tag}
                     {part_of}
                 </td>
