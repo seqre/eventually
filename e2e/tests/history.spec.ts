@@ -91,7 +91,7 @@ test("a search finds a task that was rejected", async ({ page }, testInfo) => {
   await expect(rows).toHaveCount(1);
   await expect(page).toHaveURL(/state=closed/);
   await page.getByRole("main").getByRole("searchbox", { name: "Search tasks" }).fill("dentsit");
-  await expect(page.locator(".search-empty")).toContainText("Nothing has dentsit in its title.");
+  await expect(page.locator(".search-empty")).toContainText("Nothing has dentsit in its title or description.");
   await page.getByRole("main").getByRole("searchbox", { name: "Search tasks" }).fill("book dent");
   await rows.first().getByRole("link").click();
   await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
