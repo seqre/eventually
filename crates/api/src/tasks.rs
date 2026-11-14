@@ -14,6 +14,8 @@ pub struct Task {
     pub id: i64,
     /// The title.
     pub title: String,
+    /// Notes on the task in Markdown (T17); `null` when it has none.
+    pub description: Option<String>,
     /// The category the task belongs to (C1).
     pub category_id: i64,
     /// Who the task is assigned to (S6); `null` for an unassigned task in a shared category, up
@@ -194,6 +196,9 @@ pub enum Place {
 pub struct NewTask {
     /// The title.
     pub title: String,
+    /// Notes on the task in Markdown (T17); none when left out or blank.
+    #[serde(default)]
+    pub description: Option<String>,
     /// The category; the user's Inbox when left out (C2), or the parent's category for a
     /// sub-task.
     #[serde(default)]
@@ -231,6 +236,10 @@ pub struct UpdateTask {
     /// New title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// New notes in Markdown (T17), or `null` or a blank text to remove them.
+    #[serde(default, skip_serializing_if = "Update::is_keep")]
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<String>"))]
+    pub description: Update<String>,
     /// The category to move the task to, with its sub-tasks (T16). A sub-task moves only with
     /// its parent, or when it is taken out of it with `parent_id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

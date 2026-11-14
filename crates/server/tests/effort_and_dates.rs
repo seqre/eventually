@@ -58,6 +58,7 @@ async fn scenario() {
         parsed,
         json!({
             "title": "read chapter 3",
+            "description": null,
             "category_id": course["id"],
             "parent_id": null,
             "deadline": { "type": "soft", "window": "week", "start": "2026-11-02" },

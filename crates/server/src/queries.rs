@@ -139,7 +139,7 @@ pub(crate) async fn events(db: &Database, filter: &EventFilter<'_>) -> cot::Resu
 /// What [`search_tasks`] looks for (H3).
 #[derive(Debug)]
 pub(crate) struct TaskSearch<'a> {
-    /// An FTS5 query over the titles.
+    /// An FTS5 query over the titles and descriptions.
     pub(crate) words: &'a str,
     /// Only tasks in these categories.
     pub(crate) categories: &'a [i64],
@@ -150,9 +150,9 @@ pub(crate) struct TaskSearch<'a> {
     pub(crate) offset: u32,
 }
 
-/// The tasks whose titles match, in the FTS5 index `eventually__task_search` (migration
-/// `m_0011_history`): open ones first, newest first, then closed ones, the most recently closed
-/// first. A sub-task waits with a task above it that hasn't started (T8).
+/// The tasks whose titles and descriptions match, in the FTS5 index `eventually__task_search`
+/// (migrations `m_0011_history` and `m_0014_description`): open ones first, newest first, then
+/// closed ones, the most recently closed first. A sub-task waits with a task above it that hasn't started (T8).
 pub(crate) async fn search_tasks(db: &Database, search: &TaskSearch<'_>) -> cot::Result<Vec<Task>> {
     let state = match search.state {
         TaskStateFilter::Open => "open",
@@ -168,7 +168,7 @@ pub(crate) async fn search_tasks(db: &Database, search: &TaskSearch<'_>) -> cot:
                 SELECT sub_task.id FROM eventually__task AS sub_task
                 JOIN waiting ON sub_task.parent = waiting.id
             )
-            SELECT task.id, task.category, task.parent, task.title, task.deadline,
+            SELECT task.id, task.category, task.parent, task.title, task.description, task.deadline,
                 task.deadline_window, task.start_date, task.effort, task.remaining_effort,
                 task.position, task.unranked_since, task.assignee, task.created, task.completed,
                 task.rejected, task.skipped, task.recurrence, task.occurrence, task.keep_assignee,

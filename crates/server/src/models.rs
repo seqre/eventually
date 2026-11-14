@@ -209,6 +209,9 @@ pub(crate) struct Task {
     /// deleted before their parent.
     pub(crate) parent: Option<ForeignKey<Task>>,
     pub(crate) title: String,
+    /// Notes on the task in Markdown (T17); empty for none.
+    #[model(default = "")]
+    pub(crate) description: String,
     /// The day that counts as the deadline: the hard date, or a soft window's last day (T9).
     pub(crate) deadline: Option<Date>,
     /// The window of a soft deadline, by its `eventually_core` name; `None` for a hard one.

@@ -172,6 +172,7 @@ pub(super) async fn create(
 ) -> cot::Result<Created<api::Task>> {
     let user_id = user_id(&auth)?;
     let title = title(&request.title)?;
+    let description = description(request.description.as_deref().unwrap_or_default())?;
     let effort = match request.effort {
         Some(hours) => Effort::estimated(estimate(hours)?),
         None => Effort::default(),
@@ -204,6 +205,7 @@ pub(super) async fn create(
         category: ForeignKey::from(&category),
         parent,
         title,
+        description,
         deadline: None,
         deadline_window: None,
         start_date: request.start_date,
@@ -279,6 +281,11 @@ pub(super) async fn update(
 
     if let Some(new_title) = &request.title {
         task.title = title(new_title)?;
+    }
+    match &request.description {
+        api::Update::Set(text) => task.description = description(text)?,
+        api::Update::Clear => task.description = String::new(),
+        api::Update::Keep => {}
     }
     match &request.deadline {
         api::Update::Set(deadline) => set_deadline(&mut task, Some(deadline))?,
@@ -816,6 +823,7 @@ pub(super) async fn parse(
 
     Ok(Json(api::NewTask {
         title: parsed.title,
+        description: None,
         category_id,
         deadline: parsed.deadline.map(deadline_view),
         parent_id: None,
@@ -1273,6 +1281,28 @@ fn title(title: &str) -> Result<String, ApiError> {
         Err(ApiError::invalid("the title can't be empty"))
     } else {
         Ok(title.to_owned())
+    }
+}
+
+/// The most characters a task's description can have (T17).
+const MAX_DESCRIPTION_LENGTH: usize = 20_000;
+
+/// The notes of a task (T17): the Markdown as written, without the blank lines around it, which
+/// keeps the indent of its first line; empty for none.
+fn description(text: &str) -> Result<String, ApiError> {
+    let text = text.trim_end();
+    let blank_lines = text
+        .split_inclusive('\n')
+        .take_while(|line| line.trim().is_empty())
+        .map(str::len)
+        .sum::<usize>();
+    let text = &text[blank_lines..];
+    if text.chars().count() > MAX_DESCRIPTION_LENGTH {
+        Err(ApiError::invalid(format!(
+            "a description can be at most {MAX_DESCRIPTION_LENGTH} characters long"
+        )))
+    } else {
+        Ok(text.to_owned())
     }
 }
 

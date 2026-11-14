@@ -99,8 +99,9 @@ pub struct HistoryFilter {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct SearchQuery {
-    /// The words to look for in the tasks' titles, in any order. Accents and case don't matter,
-    /// and the last word can be the start of one: `dent` finds "Dentist".
+    /// The words to look for in the tasks' titles and descriptions (T17), in any order, each in
+    /// either. Accents and case don't matter, and the last word can be the start of one: `dent`
+    /// finds "Dentist".
     pub q: String,
     /// Only tasks in this category and the categories nested in it.
     #[serde(default)]

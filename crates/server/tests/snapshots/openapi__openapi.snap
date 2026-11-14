@@ -1926,6 +1926,11 @@ expression: spec
             ],
             "description": "The deadline, if the task has one (T9)."
           },
+          "description": {
+            "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+            "nullable": true,
+            "type": "string"
+          },
           "due": {
             "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
             "format": "date",
@@ -5668,7 +5673,7 @@ expression: spec
             "name": "q",
             "required": true,
             "schema": {
-              "description": "The words to look for in the tasks' titles, in any order. Accents and case don't matter,\nand the last word can be the start of one: `dent` finds \"Dentist\".",
+              "description": "The words to look for in the tasks' titles and descriptions (T17), in any order, each in\neither. Accents and case don't matter, and the last word can be the start of one: `dent`\nfinds \"Dentist\".",
               "type": "string"
             },
             "style": "form"
@@ -5856,6 +5861,14 @@ expression: spec
                     "default": null,
                     "description": "The deadline, if any."
                   },
+                  "description": {
+                    "default": null,
+                    "description": "Notes on the task in Markdown (T17); none when left out or blank.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "effort": {
                     "default": null,
                     "description": "The estimated effort in hours; unestimated when left out (T1, T3).",
@@ -5952,6 +5965,13 @@ expression: spec
                         }
                       ],
                       "description": "The deadline, if the task has one (T9)."
+                    },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
@@ -6180,6 +6200,14 @@ expression: spec
                       "default": null,
                       "description": "The deadline, if any."
                     },
+                    "description": {
+                      "default": null,
+                      "description": "Notes on the task in Markdown (T17); none when left out or blank.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "effort": {
                       "default": null,
                       "description": "The estimated effort in hours; unestimated when left out (T1, T3).",
@@ -6323,6 +6351,13 @@ expression: spec
                         }
                       ],
                       "description": "The deadline, if the task has one (T9)."
+                    },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
@@ -6528,6 +6563,13 @@ expression: spec
                     ],
                     "description": "New deadline, or `null` to remove it."
                   },
+                  "description": {
+                    "description": "New notes in Markdown (T17), or `null` or a blank text to remove them.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "effort": {
                     "description": "New estimate in hours, or `null` to make the task unestimated. A first estimate is all\nstill to do; a changed one moves the remaining effort by the same amount, down to zero.",
                     "format": "double",
@@ -6628,6 +6670,13 @@ expression: spec
                         }
                       ],
                       "description": "The deadline, if the task has one (T9)."
+                    },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
@@ -6996,6 +7045,13 @@ expression: spec
                       ],
                       "description": "The deadline, if the task has one (T9)."
                     },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
                       "format": "date",
@@ -7234,6 +7290,13 @@ expression: spec
                       ],
                       "description": "The deadline, if the task has one (T9)."
                     },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
                       "format": "date",
@@ -7461,6 +7524,13 @@ expression: spec
                         }
                       ],
                       "description": "The deadline, if the task has one (T9)."
+                    },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
@@ -7849,6 +7919,13 @@ expression: spec
                       ],
                       "description": "The deadline, if the task has one (T9)."
                     },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
                       "format": "date",
@@ -8077,6 +8154,13 @@ expression: spec
                       ],
                       "description": "The deadline, if the task has one (T9)."
                     },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
                       "format": "date",
@@ -8294,6 +8378,13 @@ expression: spec
                       ],
                       "description": "The deadline, if the task has one (T9)."
                     },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",
                       "format": "date",
@@ -8510,6 +8601,13 @@ expression: spec
                         }
                       ],
                       "description": "The deadline, if the task has one (T9)."
+                    },
+                    "description": {
+                      "description": "Notes on the task in Markdown (T17); `null` when it has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "due": {
                       "description": "The day that counts as the deadline: the hard date, or a soft window's last day (T9).",

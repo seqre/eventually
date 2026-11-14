@@ -113,6 +113,7 @@ pub(crate) async fn next_occurrence<DB: DatabaseBackend>(
             category: old.category.clone(),
             parent,
             title: old.title.clone(),
+            description: old.description.clone(),
             deadline: None,
             deadline_window: None,
             start_date,

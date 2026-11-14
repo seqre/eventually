@@ -308,6 +308,7 @@ impl Tree {
         api::Task {
             id,
             title: task.title.clone(),
+            description: (!task.description.is_empty()).then(|| task.description.clone()),
             category_id: foreign_key_id(&task.category),
             assignee_id: task.assignee.as_ref().map(foreign_key_id),
             parent_id,

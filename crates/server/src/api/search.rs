@@ -20,8 +20,8 @@ use crate::viewer::Viewer;
 const MAX_PAGE: u32 = 200;
 const DEFAULT_PAGE: u32 = 50;
 
-/// Finds the tasks whose titles have all the words searched for, the last one maybe only begun,
-/// in the categories the user can see: open ones first, newest first, then closed ones, the most
+/// Finds the tasks that have all the words searched for in their titles and descriptions (T17), the
+/// last one maybe only begun, in the categories the user can see: open ones first, newest first, then closed ones, the most
 /// recently closed first.
 pub(super) async fn search(
     auth: Auth,
