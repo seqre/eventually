@@ -9,6 +9,7 @@ The asks from [TODO.md](TODO.md), grouped by area. The `#` is the item's number 
 - [x] **Hours worked when completing (#7).** After completing, offer the "Worked on it" durations next to Undo, and log the choice as a check-in. It's optional and comes after the task is closed, so #1 stays one click.
 - [x] **Undo (#5).** Only the latest check-in can be undone today, and a closed task can't be reopened at all. Add undo for complete, reject and skip, including what they brought along: closed sub-tasks and the next occurrence of a recurring task. Other changes are listed under Later.
 - [x] **Save without a button (#15).** Save settings and edit forms on change, using the existing "Saved." lines as confirmation. This needs debouncing and clear handling of invalid values. Login, join and create forms keep their buttons.
+- [x] **A description on the task page (#23).** A task has only a title: there's no description field in the model, the API's `Task` or the forms, and search indexes titles alone (`queries.rs:153`). Add an optional description, edited on the task page and saved on change like the other fields (#15), and render it there as full Markdown. The rendered HTML has to be sanitised, since it can come from other members of a shared category or from the API. Search and the history of changes should probably cover it too.
 - [x] **When the work happened (#19).** A check-in is stamped with the moment it's sent (`check_ins.rs:83`), and `NewCheckIn` carries only a duration. Work started at 23:00 and logged at 1:00 therefore lands on the next day: Next up's chart shows it there, and it uses up that day's free time (F10). Completing, rejecting and skipping likewise stamp `closed` with the current time, and a recurring task's next occurrence counts from that day (`recurrence.rs:283`). Let a check-in and a close take an earlier date when they're made.
 
 ## Dates and lists
@@ -35,6 +36,10 @@ Both items change `plan` in `crates/core/src/pacing.rs`, so they are best done t
 - [x] **Time spent on the Next up chart (#14).** The chart starts at today and only shows planned remaining effort, though check-ins already record the time logged. Extend it to past days, scrolling back as in #10, and show the time logged on each day, with today's under its plan.
 - [x] **Quieter time logged (#16).** The time logged on the Next up chart is filled in solid `--ink` (`.profile-logged` in `pacing.css`), which outweighs everything else on the chart. Give it a softer colour that still stands apart from the grey planned load and stays off pink, which the One Pink Rule keeps for selection and preview. Add it as a token, then update the key, the Near-Black Ink entry and the Grey Load Rule in `DESIGN.md`.
 - [x] **Hovering the chart lights up the task (#17).** Hover only goes one way today: a row under the pointer sets `hovered` (`task_list.rs:1112`) and the chart previews that task's share, but the bands and logged blocks in `profile.rs` have no pointer handlers and the row has no previewed look. Hovering a block should light up its task in the list. A block can belong to a sub-task whose parent is folded (light up the parent's row) or to a task that's closed and no longer listed.
+
+## API
+
+- [ ] **Swagger UI grouped by area (#22).** Every route in `/api/docs` sits in one flat list: the spec is built from the router (`openapi` in `api/mod.rs`) and no operation has tags, because Cot's `api_get`/`api_post` builders have no way to set them. Tag each route by area (tasks, categories, check-ins, lists, notifications, accounts, admin…) so Swagger UI groups them. Setting tags belongs in the Cot fork, and the OpenAPI snapshot will change with it.
 
 ## Brand
 

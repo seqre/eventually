@@ -74,6 +74,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **T14.** The next occurrence of a recurring task appears only after the current one is closed, so missed occurrences never pile up. On a fixed schedule, it lands on the first scheduled date after both the current occurrence's date and the day it was closed, so closing an occurrence early never brings the next one forward.
 - **T15.** When a recurring task is completed, its next occurrence is unassigned, unless the task has the "keep assignee" flag set.
 - **T16.** A task can be moved to another category, and its sub-tasks always move with it. Moving a task into a private category clears its assignee unless that is the category's owner. Dependencies stay as they are and are shown as opaque where needed (T11).
+- **T17.** A task can have a description in Markdown, with GitHub's extras: tables, task lists, strikethrough, footnotes and web addresses linked as written. It is read formatted on the task's page and written there; HTML in it shows as text, and links can't run anything. A row in a list shows that the task has one, search finds its words, and the next occurrence of a recurring task keeps it.
 
 ### 3.3 Closing tasks
 
@@ -172,7 +173,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 
 - **H1.** Every change is recorded in an **audit log**: who did what and when, covering tasks, categories, sharing and settings.
 - **H2.** Members of a shared category can see its full history. Each user can see the history of their own private categories and settings.
-- **H3.** Full-text search covers all tasks a user can see, including closed ones.
+- **H3.** Full-text search covers the titles and descriptions of all tasks a user can see, including closed ones.
 
 ### 3.12 Platform
 
