@@ -134,8 +134,7 @@ fn Tabs(current: AdminPage) -> impl IntoView {
 
 /// A day the way the admin sees it.
 fn day(app: AppState, timestamp: Timestamp, locale: &str) -> String {
-    let zone = app.time_zone();
-    format::date(format::date_in(timestamp, &zone), app.today(), locale)
+    format::date(app.date_of(timestamp), app.today(), locale)
 }
 
 /// A one-time link to copy and send (S2), with what it does.

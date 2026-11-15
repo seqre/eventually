@@ -143,7 +143,7 @@ pub(crate) fn WhyLine(
         }
         (Some(Why::Unranked { since, .. }), _) => {
             let locale = date_locale(i18n.get_locale_untracked());
-            let date = format::date(format::date_in(since, &app.time_zone()), today, locale);
+            let date = format::date(app.date_of(since), today, locale);
             match parent {
                 Some(parent) => t!(i18n, why.unranked_sub, parent, date).into_any(),
                 None => t!(i18n, why.unranked, category, date).into_any(),
@@ -209,7 +209,7 @@ pub(crate) fn WhyMath(
             let category = category_of(task.category_id);
             let today = app.today();
             let date = format::date(
-                format::date_in(since, &app.time_zone()),
+                app.date_of(since),
                 today,
                 date_locale(i18n.get_locale_untracked()),
             );

@@ -55,12 +55,14 @@ struct Filter {
 
 impl Filter {
     /// The list's query; `upcoming` brings in the tasks that haven't started yet, as the table
-    /// and the Gantt chart show them (T8).
+    /// and the Gantt chart show them (T8). Next up's tasks due later come too: the list shows
+    /// them under the others when asked, and the table and the Gantt chart among them (P7).
     fn query(self, upcoming: bool) -> RankedListQuery {
         RankedListQuery {
             available: self.available.map(effort::hours),
             category_id: self.category,
             upcoming,
+            later: true,
         }
     }
 

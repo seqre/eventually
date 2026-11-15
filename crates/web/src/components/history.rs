@@ -124,12 +124,12 @@ pub(crate) fn History(#[prop(into)] source: Signal<api::History>, place: Place) 
     }
 }
 
-/// The changes grouped by the day they were made on, in the user's time zone.
+/// The changes grouped by the day they were made on, as the user's days fall (S8).
 fn days(entries: Vec<HistoryEntry>) -> Vec<(Date, Vec<HistoryEntry>)> {
-    let time_zone = use_app().time_zone();
+    let app = use_app();
     let mut days: Vec<(Date, Vec<HistoryEntry>)> = Vec::new();
     for entry in entries {
-        let day = format::date_in(entry.at, &time_zone);
+        let day = app.date_of(entry.at);
         match days.last_mut() {
             Some((last, entries)) if *last == day => entries.push(entry),
             _ => days.push((day, vec![entry])),
@@ -174,7 +174,7 @@ fn EntryRow(entry: HistoryEntry, place: Place) -> impl IntoView {
     let time = format::time(entry.at, &time_zone, locale);
     // on a task's page the rows aren't grouped by day, so each says its day
     let when = if place == Place::Task {
-        let day = format::date(format::date_in(entry.at, &time_zone), today, locale);
+        let day = format::date(app.date_of(entry.at), today, locale);
         view! { <span class="history-time"><span>{day}</span>" "<span>{time}</span></span> }
             .into_any()
     } else {
@@ -629,11 +629,7 @@ fn show_value(
             Err(_) => none(t_string!(i18n, history.changed)),
         },
         ("task", "closed") => match serde_json::from_value::<Timestamp>(value.clone()) {
-            Ok(at) => text(format::date(
-                format::date_in(at, &app.time_zone()),
-                today,
-                locale,
-            )),
+            Ok(at) => text(format::date(app.date_of(at), today, locale)),
             Err(_) => none(t_string!(i18n, history.changed)),
         },
         ("task", "effort" | "own_effort" | "remaining_effort" | "time_spent") => text(

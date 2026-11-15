@@ -126,7 +126,7 @@ fn sends(i18n: leptos_i18n::I18nContext<crate::i18n::Locale>, actions: &[String]
 /// A moment the way the list and the deliveries show it: "Today 14:02", "Wed 28 Oct 09:15".
 fn when(app: AppState, at: Timestamp, locale: &str) -> String {
     let zone = app.time_zone();
-    let day = format::date(format::date_in(at, &zone), app.today(), locale);
+    let day = format::date(app.date_of(at), app.today(), locale);
     format!("{day} {}", format::time(at, &zone, locale))
 }
 

@@ -514,14 +514,10 @@ fn TaskEditor(task: Task) -> impl IntoView {
             " "
         })
     };
-    let added = format::date(
-        format::date_in(task.created, &app.time_zone()),
-        today,
-        locale,
-    );
+    let added = format::date(app.date_of(task.created), today, locale);
     let closed_on = task
         .closed
-        .map(|closed| format::date(format::date_in(closed, &app.time_zone()), today, locale));
+        .map(|closed| format::date(app.date_of(closed), today, locale));
     let state_line = match (task.state, closed_on) {
         (TaskState::Completed, Some(on)) => t!(i18n, task_page.completed_on, on).into_any(),
         (TaskState::Rejected, Some(on)) => t!(i18n, task_page.rejected_on, on).into_any(),
@@ -1008,7 +1004,7 @@ fn CheckIns(task_id: i64, version: RwSignal<u64>, refreshed: Callback<Task>) -> 
             .map(|(i, check_in)| {
                 let when = format!(
                     "{}, {}",
-                    format::date(format::date_in(check_in.at, &time_zone), today, locale),
+                    format::date(app.date_of(check_in.at), today, locale),
                     format::time(check_in.at, &time_zone, locale)
                 );
                 let how_long = match check_in.duration {

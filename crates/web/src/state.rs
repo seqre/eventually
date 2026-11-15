@@ -1,6 +1,7 @@
 //! State shared by the pages of the logged-in app.
 
 use eventually_api::{Category, Person, RankedListQuery, Task, User};
+use jiff::Timestamp;
 use jiff::civil::Date;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -159,9 +160,22 @@ impl AppState {
             .unwrap_or_else(|| "UTC".to_owned())
     }
 
-    /// Today in the user's time zone.
+    /// The hour the user's day ends at, 0 for midnight (S8).
+    pub(crate) fn day_end(&self) -> u8 {
+        self.user
+            .with(|user| user.as_ref().map(|user| user.day_end))
+            .unwrap_or(0)
+    }
+
+    /// Today for the user: in their time zone, until their day ends.
     pub(crate) fn today(&self) -> Date {
-        format::today(&self.time_zone())
+        format::today(&self.time_zone(), self.day_end())
+    }
+
+    /// The day `at` counts for: its date in the user's time zone, or the day before until their
+    /// day ends.
+    pub(crate) fn date_of(&self, at: Timestamp) -> Date {
+        format::date_in(at, &self.time_zone(), self.day_end())
     }
 }
 

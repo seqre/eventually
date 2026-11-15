@@ -1,7 +1,7 @@
 //! Dates and time zones, through the browser's `Intl`, so they follow the locale's conventions.
 
-use jiff::Timestamp;
 use jiff::civil::Date;
+use jiff::{Timestamp, ToSpan};
 use js_sys::{Array, Function, Intl, Object, Reflect};
 use wasm_bindgen::{JsCast, JsValue};
 
@@ -154,8 +154,9 @@ fn noon(date: Date) -> js_sys::Date {
     )
 }
 
-/// The date of `timestamp` in `time_zone`.
-pub(crate) fn date_in(timestamp: Timestamp, time_zone: &str) -> Date {
+/// The day `timestamp` counts for in `time_zone` when days end at `day_end` o'clock (S8): its
+/// date there, or the day before when it falls after midnight but before the day ends.
+pub(crate) fn date_in(timestamp: Timestamp, time_zone: &str, day_end: u8) -> Date {
     let millis = timestamp.as_millisecond();
     #[expect(
         clippy::cast_precision_loss,
@@ -167,6 +168,8 @@ pub(crate) fn date_in(timestamp: Timestamp, time_zone: &str) -> Date {
         ("year", "numeric"),
         ("month", "numeric"),
         ("day", "numeric"),
+        ("hour", "numeric"),
+        ("hourCycle", "h23"),
     ];
     // constructed through `Reflect`, since an unknown time zone throws
     let format = intl("DateTimeFormat")
@@ -180,12 +183,14 @@ pub(crate) fn date_in(timestamp: Timestamp, time_zone: &str) -> Date {
         .and_then(|format| format.dyn_into::<Intl::DateTimeFormat>().ok());
     // a time zone the browser doesn't know falls back to UTC
     let Some(format) = format else {
-        return timestamp.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let zoned = timestamp.to_zoned(jiff::tz::TimeZone::UTC);
+        return before_day_end(zoned.date(), zoned.hour(), day_end);
     };
 
     let mut year = 1970;
     let mut month = 1;
     let mut day = 1;
+    let mut hour = 12;
     for part in format.format_to_parts(&instant).iter() {
         let get = |key: &str| {
             Reflect::get(&part, &key.into())
@@ -198,20 +203,34 @@ pub(crate) fn date_in(timestamp: Timestamp, time_zone: &str) -> Date {
             "year" => year = value.parse().unwrap_or(year),
             "month" => month = value.parse().unwrap_or(month),
             "day" => day = value.parse().unwrap_or(day),
+            "hour" => hour = value.parse().unwrap_or(hour),
             _ => {}
         }
     }
-    Date::new(year, month, day).unwrap_or_default()
+    before_day_end(
+        Date::new(year, month, day).unwrap_or_default(),
+        hour,
+        day_end,
+    )
 }
 
-/// Today's date in `time_zone`.
-pub(crate) fn today(time_zone: &str) -> Date {
+/// The day an hour of `date` counts for: the day before until the day ends at `day_end`.
+fn before_day_end(date: Date, hour: i8, day_end: u8) -> Date {
+    if i16::from(hour) < i16::from(day_end) {
+        date.saturating_sub(1.day())
+    } else {
+        date
+    }
+}
+
+/// Today in `time_zone`, when days end at `day_end` o'clock.
+pub(crate) fn today(time_zone: &str, day_end: u8) -> Date {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "the clock is in whole milliseconds"
     )]
     let now = Timestamp::from_millisecond(js_sys::Date::now() as i64).unwrap_or_default();
-    date_in(now, time_zone)
+    date_in(now, time_zone, day_end)
 }
 
 /// The IANA time zone the browser is set to, such as `Europe/Warsaw`.

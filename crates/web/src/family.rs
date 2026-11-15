@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use eventually_api::Task;
+use jiff::civil::Date;
 
 /// A list's tasks: the ones it ranks, and under each the sub-tasks that follow it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -36,6 +37,15 @@ impl Family {
     /// Every task in the list.
     pub(crate) fn all(&self) -> impl Iterator<Item = &Task> {
         self.roots.iter().chain(self.children.values().flatten())
+    }
+
+    /// The soonest of the own dates (`effective_due`) of `task` and the sub-tasks that follow it.
+    pub(crate) fn soonest_due(&self, task: &Task) -> Option<Date> {
+        self.children(task.id)
+            .iter()
+            .filter_map(|child| self.soonest_due(child))
+            .chain(task.effective_due)
+            .min()
     }
 
     /// The task with `id`, anywhere in the list.

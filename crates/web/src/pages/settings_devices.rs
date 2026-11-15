@@ -186,7 +186,7 @@ fn DeviceRow(
     let error = RwSignal::new(None::<ApiError>);
 
     let date = {
-        let added = format::date_in(created, &app.time_zone());
+        let added = app.date_of(created);
         format::date(added, app.today(), date_locale(i18n.get_locale_untracked()))
     };
     let remove = {

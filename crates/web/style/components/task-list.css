@@ -120,6 +120,8 @@
 
   /* the way back from the tasks that haven't started yet, under the list */
   .task-list-more { margin-top: var(--gap-3); }
+  /* Next up's tasks due later: how many, quieter than the words */
+  .task-list-later span { color: var(--ink-2); font-weight: 400; }
   .task-list-status {
     margin-top: var(--gap-3); color: var(--ink-2); & b { color: var(--ink); font-weight: 650; } &:empty { display: none; }
     /* only something for screen readers: no room taken, but still in the page, so it's read out */

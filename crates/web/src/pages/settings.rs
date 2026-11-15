@@ -1,4 +1,5 @@
 use eventually_api::UpdateProfile;
+use jiff::Timestamp;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -12,9 +13,12 @@ use crate::pages::settings_pacing::PacingSettings;
 use crate::pages::settings_ranking::{FreeTimeSection, QuickWinsSection};
 use crate::pages::webhooks::WebhooksSection;
 use crate::push;
-use crate::state::use_app;
+use crate::state::{date_locale, use_app};
 
-/// The user's settings: the time zone their days follow (S8), their free time (F1, F2), Quick
+/// The latest hour a day can end at, as on the server.
+const LATEST_DAY_END: u8 = 6;
+
+/// The user's settings: the time zone their days follow and the hour they end (S8), their free time (F1, F2), Quick
 /// wins (P12), installing the app (A4), notifications, webhooks (A3), and the user's history
 /// (H2) and logging out.
 #[component]
@@ -23,6 +27,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
     let app = use_app();
 
     let zone = RwSignal::new(app.time_zone());
+    let day_end = RwSignal::new(app.day_end());
     let device_zone = format::browser_time_zone();
     let error = RwSignal::new(None::<ApiError>);
     let saved = RwSignal::new(false);
@@ -33,6 +38,7 @@ pub(crate) fn SettingsPage() -> impl IntoView {
         move || {
             Some(UpdateProfile {
                 time_zone: Some(zone.get_untracked()),
+                day_end: Some(day_end.get_untracked()),
                 ..UpdateProfile::default()
             })
         },
@@ -85,14 +91,10 @@ pub(crate) fn SettingsPage() -> impl IntoView {
                 </select>
                 <span class="form-hint">{t!(i18n, settings.time_zone_hint)}</span>
             </div>
+            <DayEndField day_end saved />
             <ErrorLine error />
             <p class="form-message" role="status">
-                {move || {
-                    saved.get().then(|| {
-                        let zone = app.time_zone();
-                        t!(i18n, settings.saved, <b> = <b />, zone)
-                    })
-                }}
+                {move || saved.get().then(saved_line)}
             </p>
             <p class="form-actions">
                 <Show when={
@@ -135,6 +137,72 @@ fn zone_options(zone: RwSignal<String>) -> impl IntoView {
             }
         })
         .collect_view()
+}
+
+/// The hour the user's day ends at (S8), saved with the time zone.
+#[component]
+fn DayEndField(day_end: RwSignal<u8>, saved: RwSignal<bool>) -> impl IntoView {
+    let i18n = use_i18n();
+    view! {
+        <div class="form-field">
+            <label class="form-label" for="settings-day-end">
+                {t!(i18n, settings.day_end_label)}
+            </label>
+            <select
+                class="form-input form-hour"
+                id="settings-day-end"
+                on:change=move |event| {
+                    if let Ok(hour) = event_target_value(&event).parse() {
+                        day_end.set(hour);
+                        saved.set(false);
+                    }
+                }
+            >
+                {day_end_options(day_end)}
+            </select>
+            <span class="form-hint">{t!(i18n, settings.day_end_hint)}</span>
+        </div>
+    }
+}
+
+/// What the "Saved." line says: the time zone the days follow, and when they end unless at
+/// midnight.
+fn saved_line() -> AnyView {
+    let i18n = use_i18n();
+    let app = use_app();
+    let zone = app.time_zone();
+    match app.day_end() {
+        0 => t!(i18n, settings.saved, <b> = <b />, zone).into_any(),
+        hour => {
+            let end = hour_label(hour);
+            t!(i18n, settings.saved_day_end, <b> = <b />, zone, end).into_any()
+        }
+    }
+}
+
+/// The hours a day can end at: midnight, then each hour to 6:00.
+fn day_end_options(day_end: RwSignal<u8>) -> impl IntoView {
+    (0..=LATEST_DAY_END)
+        .map(|hour| {
+            view! {
+                <option value=hour.to_string() selected=move || day_end.get() == hour>
+                    {hour_label(hour)}
+                </option>
+            }
+        })
+        .collect_view()
+}
+
+/// An hour the day can end at, such as "03:00", or "midnight" for 0.
+fn hour_label(hour: u8) -> String {
+    let i18n = use_i18n();
+    if hour == 0 {
+        return t_string!(i18n, settings.midnight).to_owned();
+    }
+    let locale = date_locale(i18n.get_locale_untracked());
+    // that hour on the first day of 1970, in UTC
+    let at = Timestamp::from_second(i64::from(hour) * 3600).unwrap_or(Timestamp::UNIX_EPOCH);
+    format::time(at, "UTC", locale)
 }
 
 #[component]

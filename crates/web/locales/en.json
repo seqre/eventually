@@ -46,6 +46,7 @@
     "week_of": "week of {{ day }}",
     "this_month": "this month",
     "next_month": "next month",
+    "in_a_month": "in a month…",
     "in_month": "in {{ month }}"
   },
   "check_in": {
@@ -242,6 +243,7 @@
     "deadline_hard_hint": "A date that doesn’t move.",
     "soft_label": "When, roughly",
     "soft_day_label": "Day",
+    "soft_month_label": "Month",
     "soft_resolved_day": "<i>{{ phrase }}</i>: {{ first }}.",
     "soft_resolved": "<i>{{ phrase }}</i>: {{ first }} – {{ last }}. Counts as due {{ last }}.",
     "soft_pick": "Pick one of these.",
@@ -327,7 +329,11 @@
     "lede": "Logged in as <b>{{ name }}</b>.",
     "time_zone_label": "Time zone",
     "time_zone_hint": "Your days start and end in this time zone, deadlines included.",
+    "day_end_label": "Your day ends at",
+    "day_end_hint": "For late nights. Until then it’s still the day before: time logged and tasks closed count for it, and today hasn’t moved on.",
+    "midnight": "midnight",
     "saved": "Saved. Your days now follow <b>{{ zone }}</b>.",
+    "saved_day_end": "Saved. Your days now follow <b>{{ zone }}</b> and end at <b>{{ end }}</b>.",
     "use_device": "Use this device’s ({{ zone }})",
     "account_heading": "Account",
     "log_out": "Log out",
@@ -465,6 +471,8 @@
   },
   "lists": {
     "next_up_label": "Next up, ranked by deadline pressure",
+    "due_later": "Due later",
+    "due_later_count": "Due later <span>({{ n }})</span>",
     "whenever_label": "Whenever, in your categories’ orders",
     "quick_wins_label": "Quick wins",
     "next_up_count_one": "{{ count }} task with a deadline, ranked by how much of your free time it needs.",

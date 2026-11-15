@@ -30,6 +30,8 @@ struct Picker {
     hard_text: RwSignal<String>,
     /// The day for "on a day…", `YYYY-MM-DD`.
     day_text: RwSignal<String>,
+    /// The first day of the month for "in a month…", `YYYY-MM-DD`.
+    month_text: RwSignal<String>,
     soft: RwSignal<Option<SoftPick>>,
     /// A saved soft window none of the phrases means today, offered as one more choice.
     saved: Option<(SoftWindow, Date)>,
@@ -38,14 +40,17 @@ struct Picker {
 impl Picker {
     fn new(initial: Option<Deadline>, today: Date) -> Self {
         let mut day_text = String::new();
+        let mut month_text = String::new();
         let (kind, hard_text, soft) = match initial {
             None => (Kind::None, String::new(), None),
             Some(Deadline::Hard { date }) => (Kind::Hard, date.to_string(), None),
             Some(Deadline::Soft { window, start }) => {
                 let pick = match SoftChoice::matching(window, start, today) {
                     Some(choice) => {
-                        if choice == SoftChoice::OnDay {
-                            day_text = start.to_string();
+                        match choice {
+                            SoftChoice::OnDay => day_text = start.to_string(),
+                            SoftChoice::InMonth => month_text = start.to_string(),
+                            _ => {}
                         }
                         SoftPick::Choice(choice)
                     }
@@ -62,6 +67,7 @@ impl Picker {
             kind: RwSignal::new(kind),
             hard_text: RwSignal::new(hard_text),
             day_text: RwSignal::new(day_text),
+            month_text: RwSignal::new(month_text),
             soft: RwSignal::new(soft),
             saved,
         }
@@ -79,7 +85,11 @@ impl Picker {
                 .map(|date| Deadline::Hard { date }),
             Kind::Soft => match self.soft.get()? {
                 SoftPick::Choice(choice) => choice
-                    .resolve(today, self.day_text.get().parse().ok())
+                    .resolve(
+                        today,
+                        self.day_text.get().parse().ok(),
+                        self.month_text.get().parse().ok(),
+                    )
                     .map(|(window, start)| Deadline::Soft { window, start }),
                 SoftPick::Saved(window, start) => Some(Deadline::Soft { window, start }),
             },
@@ -165,10 +175,23 @@ fn SoftPicker(picker: Picker, deadline: RwSignal<Option<Deadline>>, today: Date)
     let Picker {
         kind,
         day_text,
+        month_text,
         soft,
         saved,
         ..
     } = picker;
+    let months = {
+        let mut months = deadline::later_months(today);
+        // a month saved further out than the list goes
+        if let Ok(saved) = month_text.get_untracked().parse::<Date>()
+            && !months.contains(&saved)
+        {
+            months.push(saved);
+            months.sort_unstable();
+        }
+        months
+    };
+    let first_month = months[0];
 
     let soft_option = move |pick: SoftPick, label: String| {
         view! {
@@ -177,11 +200,36 @@ fn SoftPicker(picker: Picker, deadline: RwSignal<Option<Deadline>>, today: Date)
                     type="radio"
                     name="deadline-soft"
                     prop:checked=move || soft.get() == Some(pick)
-                    on:change=move |_| soft.set(Some(pick))
+                    on:change=move |_| {
+                        // "in a month…" means the first month it offers until another is picked
+                        if pick == SoftPick::Choice(SoftChoice::InMonth)
+                            && month_text.get_untracked().is_empty()
+                        {
+                            month_text.set(first_month.to_string());
+                        }
+                        soft.set(Some(pick));
+                    }
                 />
                 {label}
             </label>
         }
+    };
+    let month_options = move || {
+        months
+            .iter()
+            .map(|&month| {
+                let value = month.to_string();
+                let selected = {
+                    let value = value.clone();
+                    move || month_text.get() == value
+                };
+                view! {
+                    <option value=value selected=selected>
+                        {format::month(month, today, locale)}
+                    </option>
+                }
+            })
+            .collect_view()
     };
     let soft_options = SoftChoice::ALL
         .into_iter()
@@ -230,6 +278,15 @@ fn SoftPicker(picker: Picker, deadline: RwSignal<Option<Deadline>>, today: Date)
                     aria-label=move || t_string!(i18n, task_page.soft_day_label)
                     bind:value=day_text
                 />
+            </Show>
+            <Show when=move || soft.get() == Some(SoftPick::Choice(SoftChoice::InMonth))>
+                <select
+                    class="form-input form-month"
+                    aria-label=move || t_string!(i18n, task_page.soft_month_label)
+                    on:change=move |event| month_text.set(event_target_value(&event))
+                >
+                    {month_options.clone()}
+                </select>
             </Show>
             <span class="form-resolved">{resolved}</span>
         </div>

@@ -348,7 +348,7 @@ pub(crate) fn CheckInLogged(
             t!(i18n, check_in.logged, <b> = <b />, amount, left).into_any()
         }
     };
-    let counts = counts_for(format::date_in(check_in.at, &use_app().time_zone()));
+    let counts = counts_for(use_app().date_of(check_in.at));
     let set_left = set_left_href.filter(|_| used_up).map(|href| {
         view! { <a class="action" href=href>{t!(i18n, check_in.set_left)}</a> }
     });

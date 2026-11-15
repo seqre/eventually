@@ -15,6 +15,21 @@ pub(crate) fn end(window: SoftWindow, start: Date) -> Date {
     }
 }
 
+/// Whether a task whose own date is `due` is due later than Next up looks ahead (P7): more than
+/// two months after `today`, as on the server.
+pub(crate) fn is_due_later(due: Date, today: Date) -> bool {
+    due > today.saturating_add(2.months())
+}
+
+/// The months "in a month…" offers: from the one after next, which the phrases don't cover, to
+/// two years from now.
+pub(crate) fn later_months(today: Date) -> Vec<Date> {
+    let this_month = today.first_of_month();
+    (2..=24)
+        .map(|months| this_month.saturating_add(months.months()))
+        .collect()
+}
+
 fn monday(date: Date) -> Date {
     date.saturating_sub(i64::from(date.weekday().to_monday_zero_offset()).days())
 }
@@ -72,10 +87,12 @@ pub(crate) enum SoftChoice {
     NextWeek,
     ThisMonth,
     NextMonth,
+    /// A month picked from a list.
+    InMonth,
 }
 
 impl SoftChoice {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Today,
         Self::Tomorrow,
         Self::OnDay,
@@ -84,10 +101,17 @@ impl SoftChoice {
         Self::NextWeek,
         Self::ThisMonth,
         Self::NextMonth,
+        Self::InMonth,
     ];
 
-    /// The window this choice means today; `day` is the date picked for [`SoftChoice::OnDay`].
-    pub(crate) fn resolve(self, today: Date, day: Option<Date>) -> Option<(SoftWindow, Date)> {
+    /// The window this choice means today; `day` is the date picked for [`SoftChoice::OnDay`],
+    /// and `month` the first day of the month picked for [`SoftChoice::InMonth`].
+    pub(crate) fn resolve(
+        self,
+        today: Date,
+        day: Option<Date>,
+        month: Option<Date>,
+    ) -> Option<(SoftWindow, Date)> {
         let this_week = monday(today);
         let this_month = today.first_of_month();
         Some(match self {
@@ -99,15 +123,17 @@ impl SoftChoice {
             Self::NextWeek => (SoftWindow::Week, this_week.saturating_add(1.week())),
             Self::ThisMonth => (SoftWindow::Month, this_month),
             Self::NextMonth => (SoftWindow::Month, this_month.saturating_add(1.month())),
+            Self::InMonth => (SoftWindow::Month, month?.first_of_month()),
         })
     }
 
     /// The choice a saved soft deadline is shown as, if one of the phrases means it today. A
-    /// single day that isn't today or tomorrow is [`SoftChoice::OnDay`].
+    /// single day that isn't today or tomorrow is [`SoftChoice::OnDay`], and a month that isn't
+    /// this one or the next [`SoftChoice::InMonth`].
     pub(crate) fn matching(window: SoftWindow, start: Date, today: Date) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .find(|choice| choice.resolve(today, Some(start)) == Some((window, start)))
+            .find(|choice| choice.resolve(today, Some(start), Some(start)) == Some((window, start)))
     }
 }
 
@@ -161,14 +187,19 @@ mod tests {
     #[test]
     fn choices_resolve_to_calendar_windows() {
         assert_eq!(
-            SoftChoice::NextWeek.resolve(TODAY, None),
+            SoftChoice::NextWeek.resolve(TODAY, None, None),
             Some((SoftWindow::Week, date(2026, 11, 2)))
         );
         assert_eq!(
-            SoftChoice::NextMonth.resolve(date(2026, 12, 31), None),
+            SoftChoice::NextMonth.resolve(date(2026, 12, 31), None, None),
             Some((SoftWindow::Month, date(2027, 1, 1)))
         );
-        assert_eq!(SoftChoice::OnDay.resolve(TODAY, None), None);
+        assert_eq!(SoftChoice::OnDay.resolve(TODAY, None, None), None);
+        assert_eq!(SoftChoice::InMonth.resolve(TODAY, None, None), None);
+        assert_eq!(
+            SoftChoice::InMonth.resolve(TODAY, None, Some(date(2027, 3, 1))),
+            Some((SoftWindow::Month, date(2027, 3, 1)))
+        );
         assert_eq!(end(SoftWindow::Month, date(2026, 2, 1)), date(2026, 2, 28));
     }
 
@@ -186,5 +217,22 @@ mod tests {
             SoftChoice::matching(SoftWindow::Week, date(2026, 11, 16), TODAY),
             None
         );
+        assert_eq!(
+            SoftChoice::matching(SoftWindow::Month, date(2026, 11, 1), TODAY),
+            Some(SoftChoice::NextMonth)
+        );
+        assert_eq!(
+            SoftChoice::matching(SoftWindow::Month, date(2027, 3, 1), TODAY),
+            Some(SoftChoice::InMonth)
+        );
+    }
+
+    #[test]
+    fn later_months_start_after_next_month() {
+        let months = later_months(TODAY);
+        assert_eq!(months.first(), Some(&date(2026, 12, 1)));
+        assert_eq!(months.last(), Some(&date(2028, 10, 1)));
+        assert!(!is_due_later(date(2026, 12, 27), TODAY));
+        assert!(is_due_later(date(2026, 12, 28), TODAY));
     }
 }

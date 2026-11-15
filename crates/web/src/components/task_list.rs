@@ -15,6 +15,7 @@ use crate::components::{
     DescriptionMark, DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, PersonMark,
     QuickAdd, RepeatMark, WhyLine, WhyMath,
 };
+use crate::deadline;
 use crate::family::{self, Family};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
@@ -97,6 +98,8 @@ struct Rows {
     tasks: Signal<Vec<Task>>,
     /// The numbers in a ranked list's rank column.
     places: Memo<HashMap<i64, ListPlace>>,
+    /// The tasks Next up ranks that are due later (P7), under the list once asked for.
+    later: Memo<HashSet<i64>>,
     /// The task whose math is open under its note.
     why_open: RwSignal<Option<i64>>,
     /// The list's tasks, each followed by its sub-tasks (T6).
@@ -158,6 +161,25 @@ pub(crate) fn TaskList(
     let cancelled = Callback::new(move |()| announcement.set(Some(Announcement::Cancelled)));
     let hovered = hovered.unwrap_or_else(|| RwSignal::new(None));
     let folded = RwSignal::new(family::folded());
+    let app = use_app();
+    let later = Memo::new(move |_| {
+        if view.get() != ListView::Ranked(Ranking::NextUp) {
+            return HashSet::new();
+        }
+        let today = app.today();
+        family.with(|family| {
+            family
+                .roots
+                .iter()
+                .filter(|task| {
+                    family
+                        .soonest_due(task)
+                        .is_some_and(|due| deadline::is_due_later(due, today))
+                })
+                .map(|task| task.id)
+                .collect()
+        })
+    });
     let rows = Rows {
         view,
         sections,
@@ -181,8 +203,17 @@ pub(crate) fn TaskList(
         tasks: roots,
         places: Memo::new(move |_| {
             let number_unranked = view.get() == ListView::Ranked(Ranking::QuickWins);
-            roots.with(|tasks| ranking::places(tasks, number_unranked))
+            // the tasks due later are numbered on from the others, under which they come
+            let later = later.get();
+            roots.with(|tasks| {
+                let (soon, due_later): (Vec<Task>, Vec<Task>) = tasks
+                    .iter()
+                    .cloned()
+                    .partition(|task| !later.contains(&task.id));
+                ranking::places(&[soon, due_later].concat(), number_unranked)
+            })
         }),
+        later,
         why_open: RwSignal::new(None),
         family,
         folded,
@@ -409,26 +440,32 @@ fn MergedOrder(sections: Memo<Sections>) -> impl IntoView {
     }
 }
 
-/// A list across categories (P7, P8, P12): one numbered list for Next up, and for Whenever and
-/// Quick wins the two parts the server sends them in, each under its own head.
+/// A list across categories (P7, P8, P12): one numbered list for Next up, with the tasks due
+/// later under it once asked for, and for Whenever and Quick wins the two parts the server sends
+/// them in, each under its own head.
 #[component]
 fn RankedSections(ranking: Ranking, rows: Rows) -> impl IntoView {
     let i18n = use_i18n();
     let tasks = rows.tasks;
+    let later = rows.later;
+    let in_part = move |first: bool, task: &Task| match ranking {
+        Ranking::NextUp => first != later.with(|later| later.contains(&task.id)),
+        Ranking::Whenever => first == matches!(task.why, Some(Why::Ordered { .. })),
+        Ranking::QuickWins => first == matches!(task.why, Some(Why::Deadline { .. })),
+    };
     let part = move |first: bool| {
         move || {
             tasks.with(|tasks| {
-                let in_part = |task: &&Task| match ranking {
-                    Ranking::NextUp => first,
-                    Ranking::Whenever => first == matches!(task.why, Some(Why::Ordered { .. })),
-                    Ranking::QuickWins => first == matches!(task.why, Some(Why::Deadline { .. })),
-                };
+                let in_part = |task: &&Task| in_part(first, task);
                 grouped(tasks.iter().filter(in_part).cloned().collect(), &rows)
             })
         }
     };
     let (first_label, second_label) = match ranking {
-        Ranking::NextUp => (t_string!(i18n, lists.task), ""),
+        Ranking::NextUp => (
+            t_string!(i18n, lists.task),
+            t_string!(i18n, lists.due_later),
+        ),
         Ranking::Whenever => (
             t_string!(i18n, lists.in_order),
             t_string!(i18n, lists.unranked),
@@ -443,10 +480,32 @@ fn RankedSections(ranking: Ranking, rows: Rows) -> impl IntoView {
         Ranking::Whenever => t_string!(i18n, lists.whenever_label),
         Ranking::QuickWins => t_string!(i18n, lists.quick_wins_label),
     };
-    let has_second = move || ranking != Ranking::NextUp && !part(false)().is_empty();
-    let has_first = move || !part(true)().is_empty();
-    let due = ranking != Ranking::Whenever;
     let paced = ranking == Ranking::NextUp;
+    // Next up's tasks due later wait under a line that says how many there are
+    let later_count = move || later.with(HashSet::len);
+    let show_later = RwSignal::new(false);
+    // a task picked elsewhere, such as in a nudge, brings them out when it is one of them
+    Effect::new(move || {
+        let Some(id) = rows.selected.get() else {
+            return;
+        };
+        let root = rows.family.with(|family| {
+            let mut task = family.task(id)?;
+            while let Some(parent) = task.parent_id.and_then(|parent| family.task(parent)) {
+                task = parent;
+            }
+            Some(task.id)
+        });
+        if root.is_some_and(|root| later.with(|later| later.contains(&root))) {
+            show_later.set(true);
+        }
+    });
+    let has_part =
+        move |first: bool| tasks.with(|tasks| tasks.iter().any(|task| in_part(first, task)));
+    let has_second = move || has_part(false) && (ranking != Ranking::NextUp || show_later.get());
+    let has_first = move || has_part(true);
+    let has_later = move || paced && later_count() > 0;
+    let due = ranking != Ranking::Whenever;
     view! {
         <Show when=has_first>
             <section class="task-list" class:is-paced=paced aria-label=label>
@@ -460,14 +519,32 @@ fn RankedSections(ranking: Ranking, rows: Rows) -> impl IntoView {
                 <ol class="task-list-rows">{part(true)}</ol>
             </section>
         </Show>
+        <Show when=has_later>
+            <p class="task-list-more">
+                <button
+                    type="button"
+                    class="action task-list-later"
+                    aria-expanded=move || show_later.get().to_string()
+                    aria-controls="due-later"
+                    on:click=move |_| show_later.update(|shown| *shown = !*shown)
+                >
+                    {t!(i18n, lists.due_later_count, <span> = <span />, n = later_count)}
+                </button>
+            </p>
+        </Show>
         <Show when=has_second>
-            <section class="task-list" aria-label=second_label id="unranked">
+            <section
+                class="task-list"
+                class:is-paced=paced
+                aria-label=second_label
+                id=if paced { "due-later" } else { "unranked" }
+            >
                 <RankedHead
                     label=second_label
-                    due=ranking == Ranking::QuickWins
+                    due=ranking != Ranking::Whenever
                     section=true
-                    numbered=ranking == Ranking::QuickWins
-                    per_day=false
+                    numbered=ranking != Ranking::Whenever
+                    per_day=paced
                 />
                 <ol class="task-list-rows">{part(false)}</ol>
             </section>
@@ -636,7 +713,6 @@ fn TaskRow(
     let i18n = use_i18n();
     let app = use_app();
     let today = app.today();
-    let time_zone = app.time_zone();
     let locale = date_locale(i18n.get_locale_untracked());
     let id = task.id;
     let view_kind = rows.view.get_untracked();
@@ -650,7 +726,7 @@ fn TaskRow(
 
     let closed_on = task
         .closed
-        .map(|closed| format::date(format::date_in(closed, &time_zone), today, locale));
+        .map(|closed| format::date(app.date_of(closed), today, locale));
     let when = match (view_kind, task.state, closed_on) {
         (_, TaskState::Completed, Some(on)) => Some(t!(i18n, tasks.completed_on, on).into_any()),
         (_, TaskState::Rejected, Some(on)) => Some(t!(i18n, tasks.rejected_on, on).into_any()),

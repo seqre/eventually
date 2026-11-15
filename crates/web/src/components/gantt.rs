@@ -228,11 +228,7 @@ fn chart(charted: Vec<Task>, options: Options) -> AnyView {
     let i18n = use_i18n();
     let app = use_app();
     let today = app.today();
-    let time_zone = app.time_zone();
-    let start_of = |task: &Task| {
-        task.start_date
-            .unwrap_or_else(|| format::date_in(task.created, &time_zone))
-    };
+    let start_of = |task: &Task| task.start_date.unwrap_or_else(|| app.date_of(task.created));
     let bars: Vec<(Date, Date)> = charted
         .iter()
         .filter_map(|task| Some((start_of(task), task.due?)))

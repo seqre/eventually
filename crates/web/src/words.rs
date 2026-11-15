@@ -100,6 +100,7 @@ pub(crate) fn soft_choice(i18n: I18nContext<Locale>, choice: SoftChoice) -> &'st
         SoftChoice::NextWeek => t_string!(i18n, deadline.next_week),
         SoftChoice::ThisMonth => t_string!(i18n, deadline.this_month),
         SoftChoice::NextMonth => t_string!(i18n, deadline.next_month),
+        SoftChoice::InMonth => t_string!(i18n, deadline.in_a_month),
     }
 }
 

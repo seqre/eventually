@@ -173,7 +173,7 @@ fn DigestSection(digest: Digest) -> impl IntoView {
     let locale = date_locale(i18n.get_locale_untracked());
     let time_zone = app.time_zone();
     let today = app.today();
-    let day = format::date_in(digest.sent, &time_zone);
+    let day = app.date_of(digest.sent);
     let date = format::date(day, today, locale);
     let time = format::time(digest.sent, &time_zone, locale);
     let count = digest.notices.len();

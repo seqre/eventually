@@ -312,10 +312,9 @@ fn ResultRow(task: Task, typed: String) -> impl IntoView {
     let app = use_app();
     let locale = date_locale(i18n.get_locale_untracked());
     let today = app.today();
-    let zone = app.time_zone();
     let closed_on = task
         .closed
-        .map(|closed| format::date(format::date_in(closed, &zone), today, locale))
+        .map(|closed| format::date(app.date_of(closed), today, locale))
         .unwrap_or_default();
     let when = match task.state {
         TaskState::Completed => t!(i18n, search.completed, date = closed_on).into_any(),

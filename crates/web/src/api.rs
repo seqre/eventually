@@ -246,6 +246,9 @@ pub(crate) async fn ranked_list(list: RankedList, query: &RankedListQuery) -> Ap
     if query.upcoming {
         pairs.push(("upcoming", "true".to_owned()));
     }
+    if query.later && list == RankedList::NextUp {
+        pairs.push(("later", "true".to_owned()));
+    }
     json(send(Request::get(url).query(pairs).build(), true).await?).await
 }
 

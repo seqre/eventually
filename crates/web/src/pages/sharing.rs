@@ -201,8 +201,7 @@ fn MemberRow(member: Member, page: Page) -> impl IntoView {
     };
     let username = member.username.clone();
     let meta = if direct {
-        let zone = app.time_zone();
-        let date = format::date(format::date_in(member.joined, &zone), app.today(), locale);
+        let date = format::date(app.date_of(member.joined), app.today(), locale);
         view! { {t!(i18n, sharing.username, username)}" · "{t!(i18n, sharing.since, date)} }
             .into_any()
     } else {

@@ -49,8 +49,8 @@ fn token() -> Memo<String> {
 fn link_date(timestamp: Timestamp, locale: &str) -> String {
     let zone = format::browser_time_zone();
     format::date(
-        format::date_in(timestamp, &zone),
-        format::today(&zone),
+        format::date_in(timestamp, &zone, 0),
+        format::today(&zone, 0),
         locale,
     )
 }

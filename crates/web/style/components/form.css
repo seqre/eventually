@@ -46,6 +46,10 @@
     &.is-set { color: var(--ink); font-weight: 700; & input { border-color: var(--ink); } }
   }
   .form-reveal { display: grid; gap: 6px; padding-top: 2px; &[hidden] { display: none; } }
+  /* the month for "in a month…": a name, so no wider than one */
+  .form-month { max-width: 16rem; }
+  /* the hour a day ends: a few characters */
+  .form-hour { max-width: 10rem; }
   .form-resolved { font-size: var(--text-s); color: var(--ink-2); & i { font-weight: 600; color: var(--ink); } }
 }
 
