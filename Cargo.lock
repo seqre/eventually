@@ -788,8 +788,8 @@ dependencies = [
 
 [[package]]
 name = "cot"
-version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#480090f7734e58e2db70bf6eda95296288de1bdf"
+version = "0.8.0"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#ff1a940bf0bbf4c772e4c42aba3563a114652553"
 dependencies = [
  "ahash",
  "aide",
@@ -818,6 +818,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "indexmap",
+ "ipnet",
  "is_terminal_polyfill",
  "jiff",
  "matchit",
@@ -847,8 +848,8 @@ dependencies = [
 
 [[package]]
 name = "cot_codegen"
-version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#480090f7734e58e2db70bf6eda95296288de1bdf"
+version = "0.8.0"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#ff1a940bf0bbf4c772e4c42aba3563a114652553"
 dependencies = [
  "darling 0.24.1",
  "heck",
@@ -859,8 +860,8 @@ dependencies = [
 
 [[package]]
 name = "cot_core"
-version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#480090f7734e58e2db70bf6eda95296288de1bdf"
+version = "0.8.0"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#ff1a940bf0bbf4c772e4c42aba3563a114652553"
 dependencies = [
  "askama",
  "backtrace",
@@ -887,8 +888,8 @@ dependencies = [
 
 [[package]]
 name = "cot_macros"
-version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#480090f7734e58e2db70bf6eda95296288de1bdf"
+version = "0.8.0"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#ff1a940bf0bbf4c772e4c42aba3563a114652553"
 dependencies = [
  "askama_derive",
  "cot_codegen",
@@ -2733,6 +2734,9 @@ name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "is_terminal_polyfill"

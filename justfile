@@ -37,7 +37,7 @@ dev-web:
 # Generate migrations for the models changed in crates/server
 [group('dev')]
 migrations:
-    cot migration make crates/server
+    cot -p eventually migration make crates/server
 
 # Run the release binary the way the container does, on :8000
 [group('dev')]
