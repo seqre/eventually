@@ -39,7 +39,7 @@ Both items change `plan` in `crates/core/src/pacing.rs`, so they are best done t
 
 ## API
 
-- [ ] **Swagger UI grouped by area (#22).** Every route in `/api/docs` sits in one flat list: the spec is built from the router (`openapi` in `api/mod.rs`) and no operation has tags, because Cot's `api_get`/`api_post` builders have no way to set them. Tag each route by area (tasks, categories, check-ins, lists, notifications, accounts, admin…) so Swagger UI groups them. Setting tags belongs in the Cot fork, and the OpenAPI snapshot will change with it.
+- [x] **Swagger UI grouped by area (#22).** Every route in `/api/docs` sits in one flat list: the spec is built from the router (`openapi` in `api/mod.rs`) and no operation has tags, because Cot's `api_get`/`api_post` builders have no way to set them. Tag each route by area (tasks, categories, check-ins, lists, notifications, accounts, admin…) so Swagger UI groups them. Setting tags belongs in the Cot fork, and the OpenAPI snapshot will change with it.
 
 ## Brand
 

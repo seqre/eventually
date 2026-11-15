@@ -92,6 +92,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 - Handlers are registered with Cot's `api_get`, `api_post`, … under `/api/v1`. Their request and response types come from `eventually-api` and derive `schemars::JsonSchema`.
 - The spec is served at `/api/openapi.json`, with Swagger UI next to it.
+- The routes are grouped by area: each area is a router tagged with its name (`Router::api_tags`, from the fork (6)), and the spec lists the areas in order with a description of each. Swagger UI shows a group per area: Accounts, Categories, Tasks (with check-ins and search), Lists (with free time, margin and pacing), History, Notifications, Webhooks, Admin and System.
 - A test snapshots the spec from `Router::as_api()` with insta, so every API change shows up in review (A2).
 - Errors under `/api` are JSON problem details (RFC 9457), produced by Cot's error handler.
 
@@ -210,6 +211,7 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | cot-cli sees a field whose type a migration writes over several lines as changed, and panics | new issue | `cot migration make` after a migration with long field types, such as `LimitedString<{ crate::models::MAX_WEBHOOK_STATE_LENGTH }>` | M12a |
 | SQLite transactions that take the write lock when they begin (`transaction_behavior = "immediate"`) | new issue | concurrent requests that read and then write, such as two logins at once (2.2) | M1b |
 | Default values for model fields (`#[model(default = ...)]`), so a migration can add a non-nullable field to a table that has rows | new issue | the Quick wins settings on the profile | M4a |
+| OpenAPI tags on API routes (`ApiMethodRouter::tags`) and on routers (`Router::api_tags`), kept when routers mounted at the same path are merged | new issue | Swagger UI grouped by area (2.7) | TASKS #22 |
 
 Anything else found missing later is added the same way.
 
