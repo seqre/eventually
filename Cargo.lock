@@ -789,7 +789,7 @@ dependencies = [
 [[package]]
 name = "cot"
 version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#21e139a48084b490266b1fe6ae0aeb89cf3f2fc4"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#480090f7734e58e2db70bf6eda95296288de1bdf"
 dependencies = [
  "ahash",
  "aide",
@@ -848,7 +848,7 @@ dependencies = [
 [[package]]
 name = "cot_codegen"
 version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#21e139a48084b490266b1fe6ae0aeb89cf3f2fc4"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#480090f7734e58e2db70bf6eda95296288de1bdf"
 dependencies = [
  "darling 0.24.1",
  "heck",
@@ -860,7 +860,7 @@ dependencies = [
 [[package]]
 name = "cot_core"
 version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#21e139a48084b490266b1fe6ae0aeb89cf3f2fc4"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#480090f7734e58e2db70bf6eda95296288de1bdf"
 dependencies = [
  "askama",
  "backtrace",
@@ -888,7 +888,7 @@ dependencies = [
 [[package]]
 name = "cot_macros"
 version = "0.7.0"
-source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#21e139a48084b490266b1fe6ae0aeb89cf3f2fc4"
+source = "git+https://github.com/seqre-contrib/cot-eventually?branch=eventually#480090f7734e58e2db70bf6eda95296288de1bdf"
 dependencies = [
  "askama_derive",
  "cot_codegen",

@@ -2810,7 +2810,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       },
       "post": {
         "requestBody": {
@@ -2898,7 +2901,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       }
     },
     "/api/v1/categories/{id}": {
@@ -2950,7 +2956,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       },
       "get": {
         "parameters": [
@@ -3021,7 +3030,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       },
       "patch": {
         "parameters": [
@@ -3120,7 +3132,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       }
     },
     "/api/v1/categories/{id}/history": {
@@ -3195,7 +3210,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "History"
+        ]
       }
     },
     "/api/v1/categories/{id}/members": {
@@ -3226,7 +3244,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       },
       "post": {
         "parameters": [
@@ -3322,7 +3343,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       }
     },
     "/api/v1/categories/{id}/members/{user_id}": {
@@ -3353,7 +3377,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       }
     },
     "/api/v1/categories/{id}/notifications": {
@@ -3402,7 +3429,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       },
       "get": {
         "parameters": [
@@ -3449,7 +3479,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       },
       "put": {
         "parameters": [
@@ -3536,7 +3569,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       }
     },
     "/api/v1/categories/{id}/owner": {
@@ -3588,7 +3624,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       }
     },
     "/api/v1/categories/{id}/tasks": {
@@ -3659,7 +3698,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/health": {
@@ -3685,7 +3727,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "System"
+        ]
       }
     },
     "/api/v1/hello": {
@@ -3729,7 +3774,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "System"
+        ]
       }
     },
     "/api/v1/history": {
@@ -3832,7 +3880,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "History"
+        ]
       }
     },
     "/api/v1/invitations": {
@@ -3851,7 +3902,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Admin"
+        ]
       },
       "post": {
         "requestBody": {
@@ -3901,7 +3955,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Admin"
+        ]
       }
     },
     "/api/v1/invitations/{id}": {
@@ -3922,7 +3979,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Admin"
+        ]
       }
     },
     "/api/v1/join/{token}": {
@@ -3960,7 +4020,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       },
       "post": {
         "parameters": [
@@ -4073,7 +4136,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       }
     },
     "/api/v1/me": {
@@ -4136,7 +4202,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       },
       "patch": {
         "requestBody": {
@@ -4250,7 +4319,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       }
     },
     "/api/v1/me/free-time": {
@@ -4288,7 +4360,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       },
       "put": {
         "requestBody": {
@@ -4356,7 +4431,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     },
     "/api/v1/me/history": {
@@ -4421,7 +4499,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "History"
+        ]
       }
     },
     "/api/v1/me/margin": {
@@ -4466,7 +4547,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       },
       "put": {
         "requestBody": {
@@ -4548,7 +4632,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     },
     "/api/v1/me/notifications": {
@@ -4598,7 +4685,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       }
     },
     "/api/v1/me/notifications/read": {
@@ -4647,7 +4737,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       }
     },
     "/api/v1/me/notifications/settings": {
@@ -4700,7 +4793,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       },
       "put": {
         "requestBody": {
@@ -4798,7 +4894,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       }
     },
     "/api/v1/me/pacing": {
@@ -4853,7 +4952,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     },
     "/api/v1/me/pacing/days": {
@@ -4918,7 +5020,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     },
     "/api/v1/me/push-devices": {
@@ -4937,7 +5042,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       },
       "post": {
         "requestBody": {
@@ -5007,7 +5115,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       }
     },
     "/api/v1/me/push-devices/test": {
@@ -5035,7 +5146,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       }
     },
     "/api/v1/me/push-devices/{id}": {
@@ -5056,7 +5170,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       },
       "patch": {
         "parameters": [
@@ -5128,7 +5245,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       }
     },
     "/api/v1/next-up": {
@@ -5186,7 +5306,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     },
     "/api/v1/password-reset/{token}": {
@@ -5229,7 +5352,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       },
       "post": {
         "parameters": [
@@ -5321,7 +5447,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       }
     },
     "/api/v1/people": {
@@ -5340,7 +5469,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Categories"
+        ]
       }
     },
     "/api/v1/push/key": {
@@ -5366,7 +5498,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Notifications"
+        ]
       }
     },
     "/api/v1/quick-wins": {
@@ -5424,7 +5559,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     },
     "/api/v1/ranking-weights": {
@@ -5463,7 +5601,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       },
       "put": {
         "requestBody": {
@@ -5533,7 +5674,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     },
     "/api/v1/schedules/preview": {
@@ -5621,7 +5765,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/search": {
@@ -5725,7 +5872,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/session": {
@@ -5734,7 +5884,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       },
       "post": {
         "requestBody": {
@@ -5820,7 +5973,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       }
     },
     "/api/v1/tasks": {
@@ -6129,7 +6285,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/parse": {
@@ -6261,7 +6420,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}": {
@@ -6293,7 +6455,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       },
       "get": {
         "parameters": [
@@ -6515,7 +6680,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       },
       "patch": {
         "parameters": [
@@ -6834,7 +7002,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/check-ins": {
@@ -6865,7 +7036,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       },
       "post": {
         "parameters": [
@@ -6953,7 +7127,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/check-ins/{check_in_id}": {
@@ -6984,7 +7161,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/claim": {
@@ -7208,7 +7388,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/closed-on": {
@@ -7453,7 +7636,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/complete": {
@@ -7688,7 +7874,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/history": {
@@ -7763,7 +7952,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "History"
+        ]
       }
     },
     "/api/v1/tasks/{id}/place": {
@@ -8082,7 +8274,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/reject": {
@@ -8317,7 +8512,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/reopen": {
@@ -8541,7 +8739,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/skip": {
@@ -8765,7 +8966,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tasks/{id}/sub-tasks": {
@@ -8814,7 +9018,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Tasks"
+        ]
       }
     },
     "/api/v1/tokens": {
@@ -8833,7 +9040,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       },
       "post": {
         "requestBody": {
@@ -8882,7 +9092,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       }
     },
     "/api/v1/tokens/{id}": {
@@ -8903,7 +9116,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Accounts"
+        ]
       }
     },
     "/api/v1/up-for-grabs": {
@@ -8961,7 +9177,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     },
     "/api/v1/users": {
@@ -8980,7 +9199,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Admin"
+        ]
       },
       "post": {
         "requestBody": {
@@ -9082,7 +9304,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Admin"
+        ]
       }
     },
     "/api/v1/users/{id}": {
@@ -9103,7 +9328,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Admin"
+        ]
       },
       "patch": {
         "parameters": [
@@ -9187,7 +9415,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Admin"
+        ]
       }
     },
     "/api/v1/users/{id}/password-reset": {
@@ -9237,7 +9468,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Admin"
+        ]
       }
     },
     "/api/v1/webhooks": {
@@ -9256,7 +9490,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       },
       "post": {
         "requestBody": {
@@ -9321,7 +9558,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       }
     },
     "/api/v1/webhooks/{id}": {
@@ -9342,7 +9582,10 @@ expression: spec
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       },
       "get": {
         "parameters": [
@@ -9427,7 +9670,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       },
       "patch": {
         "parameters": [
@@ -9553,7 +9799,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       }
     },
     "/api/v1/webhooks/{id}/deliveries": {
@@ -9584,7 +9833,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       }
     },
     "/api/v1/webhooks/{id}/secret": {
@@ -9621,7 +9873,10 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       }
     },
     "/api/v1/webhooks/{id}/test": {
@@ -9715,7 +9970,10 @@ expression: spec
             },
             "description": "Created"
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       }
     },
     "/api/v1/whenever": {
@@ -9773,8 +10031,49 @@ expression: spec
             },
             "description": "OK"
           }
-        }
+        },
+        "tags": [
+          "Lists"
+        ]
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "description": "Logging in, your own account and API tokens, joining by invitation and resetting a password.",
+      "name": "Accounts"
+    },
+    {
+      "description": "Categories, the people they're shared with and handing one over to a new owner.",
+      "name": "Categories"
+    },
+    {
+      "description": "Tasks with their sub-tasks and check-ins: adding, changing, closing and reopening them, and search.",
+      "name": "Tasks"
+    },
+    {
+      "description": "Next up, Whenever, Quick wins and Up for grabs, with the free time, safety margin and pacing behind them.",
+      "name": "Lists"
+    },
+    {
+      "description": "What happened to tasks, categories and settings, and who did it.",
+      "name": "History"
+    },
+    {
+      "description": "The notification feed, what to be notified about and the devices push notifications go to.",
+      "name": "Notifications"
+    },
+    {
+      "description": "Addresses that are sent each change as it happens.",
+      "name": "Webhooks"
+    },
+    {
+      "description": "Accounts and invitations, managed by an admin.",
+      "name": "Admin"
+    },
+    {
+      "description": "Whether the server is up, and its date in a given time zone.",
+      "name": "System"
+    }
+  ]
 }
