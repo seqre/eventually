@@ -66,7 +66,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
   *Example: "Thesis" is estimated at 20 h and has two sub-tasks of 6 h and 4 h. Its remaining effort is 6 + 4 + 10 = 20 h, and the 10 h stay counted until they are split into more sub-tasks or the estimate is lowered.*
 - **T7.** A sub-task is always in the same category as its parent. Otherwise it has no special limitations: it can have its own effort, start date, deadline, dependencies, recurrence and sub-tasks.
 - **T8.** A task can have a start date. Before that date, it doesn't appear among the open tasks in the list view of its category, which shows it in a section of its own under them, nor in Next up or Whenever, nor in Up for grabs, Quick wins or due-task reminders, but it can still be viewed, the table and Gantt chart show it (V1, V3), and pacing counts only the days from the start date to the deadline. A sub-task also waits for the start date of every task above it.
-- **T9.** Deadlines are optional. A **hard** deadline is a specific date, without a time of day. A **soft** deadline is a window of a day, 3 days, a week or a month (e.g. "sometime next week"), and its last day counts as the deadline for urgency and pacing. Weeks run from Monday to Sunday, and months are calendar months.
+- **T9.** Deadlines are optional. A **hard** deadline is a specific date, without a time of day. A **soft** deadline is a window of a day, 3 days, a week or a month (e.g. "sometime next week", "in March"), and its last day counts as the deadline for urgency and pacing. Weeks run from Monday to Sunday, and months are calendar months.
 - **T10.** A task can depend on other tasks ("B is blocked by A"), including tasks in other categories. Blocked tasks are hidden or dimmed in Next up and Whenever. Circular dependencies are rejected.
 - **T11.** If a task in a shared category is blocked by a task in a category the viewer can't see, the viewer sees only "blocked by a private task of <owner>", with no title or details. The app offers no way to ask the owner to unblock it.
 - **T12.** Tasks can recur on a fixed schedule ("vacuum every Monday") or relative to the last completion ("water the plants 5 days after the last time"). Fixed schedules repeat every few days, every few weeks on chosen weekdays, every few months on a day of the month or on a weekday such as the first Monday, or every few years on a date. Skipping a single occurrence is easy, and brings the next one as completing it would. Rejecting or deleting an occurrence ends the routine.
@@ -109,7 +109,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **P4.** Ranking uses a few named, tunable weights (deadline pressure, hard vs. soft deadlines, unblocking). Users cannot supply their own ranking code.
 - **P5.** The ranking weights are **global**: one set for the whole server, set by the admin.
 - **P6.** Every ranking can explain itself ("why is this on top?").
-- **P7.** **Next up** is a single list of tasks with a deadline across all categories, ranked by deadline pressure and how many tasks they unblock.
+- **P7.** **Next up** is a single list of tasks with a deadline across all categories, ranked by deadline pressure and how many tasks they unblock. Tasks whose own date is more than two months away are due later: they wait under the list until the user asks for them, unless one of their open sub-tasks is due sooner.
 - **P8.** **Whenever** is a single list of tasks without a deadline across all categories, to pick up when there's time. Tasks from the same category keep their category order, with Unranked tasks last. Between categories, the task that unblocks more tasks goes first, and otherwise the one with the better position in its own category.
 - **P9.** Next up and Whenever show only tasks assigned to the user. Tasks in a user's private categories count as assigned to that user.
 - **P10.** Next up is calculated with the viewing user's own settings (safety margin, free time). The same shared task can therefore rank differently for different members.
@@ -167,7 +167,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
   - The owner can also manage members and the category itself, and can hand ownership over to another member.
 - **S6.** A task has at most one assignee, or none. A new task in a shared category starts unassigned unless its creator picks a member. When a category is first shared, its owner chooses whether its open tasks stay assigned to them or become unassigned.
 - **S7.** When a member leaves or is removed from a shared category, their tasks in it become unassigned. If the owner leaves, ownership passes automatically to the longest-standing member. Deleting an account does the same in every shared category the user is in.
-- **S8.** Each user has a time zone setting. Days, deadlines and reminders follow it.
+- **S8.** Each user has a time zone setting and the hour their day ends, from midnight to 6:00. Days, deadlines and reminders follow them: what happens after midnight but before that hour counts for the day before, so work logged at 1:00 still belongs to the evening it was done.
 
 ### 3.11 History and search
 
@@ -181,7 +181,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **A2.** **Every action available in the UI is also possible through the API.** No feature exists only in the UI. This includes personal settings (free time, safety margin, Quick wins, notifications), sharing, and reading Next up, Whenever, Up for grabs and Quick wins together with their ranking explanations.
 - **A3.** The API offers webhooks/events.
 - **A4.** There is no separate mobile app. The web app is mobile-friendly and installable as a **PWA**, with fast capture and push notifications on the phone.
-- **A5.** Tasks can be quick-added with natural-language parsing, where `#name` picks the category and `@name` assigns the task to a member of a shared category, e.g. "vacuum every mon #house @ben ~30min".
+- **A5.** Tasks can be quick-added with natural-language parsing, where `#name` picks the category and `@name` assigns the task to a member of a shared category, e.g. "vacuum every mon #house @ben ~30min". A day can be written as `today`, `tomorrow`, a weekday, `tue in 3 weeks` (that weekday in the week three weeks on), `in 3 days`, `in 2 weeks`, `1 dec`, `dec 1st`, `1.12` (always day first) or `2026-12-01`, with an optional year where it's left out the next one to come, and a soft deadline in a month as `in march`.
 
 ---
 

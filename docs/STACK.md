@@ -77,7 +77,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 ### 2.6 Users and authentication
 
-- Users are Cot's `DatabaseUser` (username and password hash). A `Profile` model per user holds the display name, the time zone, the admin and active flags and all personal settings.
+- Users are Cot's `DatabaseUser` (username and password hash). A `Profile` model per user holds the display name, the time zone and the hour their day ends, the admin and active flags and all personal settings. `eventually_core::Days` is the one rule for which day a moment counts for (S8): the server asks it for today, the day of a check-in or close and the moment to stamp an earlier day with, and the web app mirrors it in `format::date_in`.
 - The project's auth backend wraps Cot's database user backend and turns away deactivated users, so their logins, sessions and tokens stop working without being deleted (S2).
 - Invitations and password resets are one-time links (`AccountLink`) with a random secret, stored as its BLAKE3 hash like API tokens, that work for 7 days. Setting a new password changes the password hash, which Cot's session auth hash is derived from, so it ends every session of the user.
 - Sharing (S3–S7) is a `Membership` per category and user. A category nested in another always has its parent's owner, so a category tree belongs to one owner; a user can see a category they own or are a member of, or that is nested in one they are a member of. `access::Sharing` loads the trees of the owners involved and the memberships and answers every access question in memory: a server has few categories and fewer members, so no visibility joins are needed.
