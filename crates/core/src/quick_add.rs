@@ -5,8 +5,8 @@
 //! - `#name` picks the category, and `#parent/name` a category inside another one
 //! - `@name` assigns the task to the member with that username, and `@me` to yourself
 //! - `~2h`, `~30min` or `~1h30m` is the effort
-//! - `today`, `tomorrow`, `on <day>`, `this week`, `next week`, `this month`, `next month` and
-//!   `next 3 days` are soft deadlines
+//! - `today`, `tomorrow`, `on <day>`, `this week`, `next week`, `this month`, `next month`,
+//!   `in <month>` (`in march`, `in march 2028`) and `next 3 days` are soft deadlines
 //! - `due <day>` is a hard deadline
 //! - `from <day>`, `from next week` or `from next month` is the start date
 //! - `every ...` is a schedule the task recurs on (T12): `every day`, `every 3 days`, `every mon`,
@@ -16,9 +16,11 @@
 //! - `5 days after the last time` or `every 2 weeks after last time` recurs relative to when
 //!   the task was last closed
 //!
-//! A `<day>` is `today`, `tomorrow`, a weekday (`fri` or `friday`, the next one after today) or a
-//! date such as `2026-11-03`. Words are matched regardless of case, and each part can be given
-//! once.
+//! A `<day>` is `today`, `tomorrow`, `in 3 days` (or weeks or months), a weekday (`fri` or
+//! `friday`, the next one after today), a weekday in a later week (`tue in 3 weeks`, the Tuesday
+//! of the week three weeks after this one), a day of the year (`1 dec`, `dec 1st` or `1.12`, day
+//! first, with an optional year; without one the next to come) or a date such as `2026-11-03`.
+//! Words are matched regardless of case, and each part can be given once.
 
 use jiff::civil::{Date, Weekday};
 use jiff::{SignedDuration, ToSpan};
@@ -257,21 +259,109 @@ fn relative_day<'i>(today: Date) -> impl Parser<&'i str, Date, ContextError> {
     ))
 }
 
-/// `today`, `tomorrow`, a weekday or a date.
+/// `today`, `tomorrow`, `in 3 days` (or weeks or months), a weekday, `tue in 3 weeks`, a day of
+/// the year such as `1 dec`, `dec 1st` or `1.12`, with an optional year, or `2026-12-01`.
 fn day<'i>(today: Date) -> impl Parser<&'i str, Date, ContextError> {
-    alt((
-        relative_day(today),
-        weekday.map(move |weekday| {
-            today
-                .nth_weekday(1, weekday)
-                .expect("next week is within jiff's range")
-        }),
-        terminated(
-            take_while(10, |c: char| c.is_ascii_digit() || c == '-'),
+    move |input: &mut &'i str| {
+        alt((
+            relative_day(today),
+            preceded((keyword("in"), multispace1), later(today)),
+            (
+                weekday,
+                winnow::combinator::opt(preceded(
+                    (multispace1, keyword("in"), multispace1),
+                    terminated(amount, (multispace1, plural("week"))),
+                )),
+            )
+                .map(move |(weekday, weeks)| match weeks {
+                    // that weekday in the week so many weeks after this one
+                    Some(weeks) => SoftWindow::Week
+                        .containing(today)
+                        .saturating_add(i64::from(weeks).weeks())
+                        .saturating_add(i64::from(weekday.to_monday_zero_offset()).days()),
+                    None => today
+                        .nth_weekday(1, weekday)
+                        .expect("next week is within jiff's range"),
+                }),
+            (
+                date_of_year,
+                winnow::combinator::opt(preceded(multispace1, year)),
+            )
+                .map(move |((month, day), year)| next_date(today, month, day, year)),
+            dotted_date(today),
+            terminated(
+                take_while(10, |c: char| c.is_ascii_digit() || c == '-'),
+                word_end,
+            )
+            .try_map(str::parse::<Date>),
+        ))
+        .parse_next(input)
+    }
+}
+
+/// What follows `in` for a day: `3 days`, `2 weeks` or `a month` from today.
+fn later<'i>(today: Date) -> impl Parser<&'i str, Date, ContextError> {
+    move |input: &mut &'i str| {
+        let count = i64::from(terminated(amount, multispace1).parse_next(input)?);
+        alt((
+            plural("day").value(today.saturating_add(count.days())),
+            plural("week").value(today.saturating_add(count.weeks())),
+            plural("month").value(today.saturating_add(count.months())),
+        ))
+        .parse_next(input)
+    }
+}
+
+/// A number of units, as in `3 weeks`, or `a`/`an` for one.
+fn amount(input: &mut &str) -> PResult<u32> {
+    alt((count, alt((keyword("a"), keyword("an"))).value(1))).parse_next(input)
+}
+
+/// A year such as `2027`.
+fn year(input: &mut &str) -> PResult<i16> {
+    terminated(take_while(4, |c: char| c.is_ascii_digit()), word_end)
+        .try_map(str::parse::<i16>)
+        .parse_next(input)
+}
+
+/// A day and month written `1.12`, `1.12.` or `1.12.2027`: always day first.
+fn dotted_date<'i>(today: Date) -> impl Parser<&'i str, Date, ContextError> {
+    move |input: &mut &'i str| {
+        let number = |input: &mut &'i str| -> PResult<i8> {
+            take_while(1..=2, |c: char| c.is_ascii_digit())
+                .try_map(str::parse::<i8>)
+                .parse_next(input)
+        };
+        let (day, _, month, year) = terminated(
+            (
+                number,
+                '.',
+                number,
+                alt((
+                    preceded('.', year).map(Some),
+                    winnow::combinator::opt('.').value(None),
+                )),
+            ),
             word_end,
         )
-        .try_map(str::parse::<Date>),
-    ))
+        .verify(|&(day, _, month, _)| Date::new(2024, month, day).is_ok())
+        .parse_next(input)?;
+        Ok(next_date(today, month, day, year))
+    }
+}
+
+/// The day of the year `month`/`day` in `year`, or without a year the next one on or after
+/// `today`. Without a year 29 February is the next leap year's, and in a year that isn't one it
+/// is 28 February.
+fn next_date(today: Date, month: i8, day: i8, year: Option<i16>) -> Date {
+    let on = |year: i16| Date::new(year, month, day).or_else(|_| Date::new(year, month, day - 1));
+    if let Some(year) = year {
+        return on(year).unwrap_or(today);
+    }
+    (today.year()..today.year().saturating_add(8))
+        .filter_map(|year| Date::new(year, month, day).ok())
+        .find(|&date| date >= today)
+        .unwrap_or(today)
 }
 
 fn weekday(input: &mut &str) -> PResult<Weekday> {
@@ -287,12 +377,20 @@ fn weekday(input: &mut &str) -> PResult<Weekday> {
     .parse_next(input)
 }
 
-/// `this week`, `next week`, `this month`, `next month` or `next 3 days`, with the window's first
-/// day.
+/// `this week`, `next week`, `this month`, `next month`, `in march` (with an optional year) or
+/// `next 3 days`, with the window's first day.
 fn window<'i>(today: Date) -> impl Parser<&'i str, (SoftWindow, Date), ContextError> {
     let week = SoftWindow::Week.containing(today);
     let month = SoftWindow::Month.containing(today);
     alt((
+        preceded(
+            (keyword("in"), multispace1),
+            (
+                month_name,
+                winnow::combinator::opt(preceded(multispace1, year)),
+            ),
+        )
+        .map(move |(named, year)| (SoftWindow::Month, next_month(month, named, year))),
         (keyword("this"), multispace1, keyword("week")).value((SoftWindow::Week, week)),
         (keyword("next"), multispace1, keyword("week"))
             .value((SoftWindow::Week, week.saturating_add(1.week()))),
@@ -525,14 +623,24 @@ fn date_of_year(input: &mut &str) -> PResult<(i8, i8)> {
         .parse_next(input)
     };
     alt((
-        (terminated(day, multispace1), month).map(|(day, month)| (month, day)),
-        (terminated(month, multispace1), day),
+        (terminated(day, multispace1), month_name).map(|(day, month)| (month, day)),
+        (terminated(month_name, multispace1), day),
     ))
     .verify(|&(month, day)| Date::new(2024, month, day).is_ok())
     .parse_next(input)
 }
 
-fn month(input: &mut &str) -> PResult<i8> {
+/// The first day of `month` in `year`, or without a year of the next one from `this_month` on.
+fn next_month(this_month: Date, month: i8, year: Option<i16>) -> Date {
+    let year = year.unwrap_or(if month >= this_month.month() {
+        this_month.year()
+    } else {
+        this_month.year().saturating_add(1)
+    });
+    Date::new(year, month, 1).unwrap_or(this_month)
+}
+
+fn month_name(input: &mut &str) -> PResult<i8> {
     let names = [
         ("january", "jan"),
         ("february", "feb"),
@@ -718,6 +826,11 @@ mod tests {
             ("this month", soft(SoftWindow::Month, date(2026, 10, 1))),
             ("next  month", soft(SoftWindow::Month, date(2026, 11, 1))),
             ("next 3 days", soft(SoftWindow::ThreeDays, TODAY)),
+            ("in march", soft(SoftWindow::Month, date(2027, 3, 1))),
+            ("in October", soft(SoftWindow::Month, date(2026, 10, 1))),
+            ("in nov", soft(SoftWindow::Month, date(2026, 11, 1))),
+            ("in Dec 2027", soft(SoftWindow::Month, date(2027, 12, 1))),
+            ("on 1 dec", soft(SoftWindow::Day, date(2026, 12, 1))),
         ] {
             let parsed = quick_add(&format!("pay rent {text}"));
             assert_eq!(parsed.deadline, Some(deadline), "{text}");
@@ -744,6 +857,38 @@ mod tests {
     }
 
     #[test]
+    fn more_ways_to_write_a_day() {
+        // TODAY is Wednesday 2026-10-28
+        for (text, day) in [
+            ("in 3 days", date(2026, 10, 31)),
+            ("in 2 weeks", date(2026, 11, 11)),
+            ("in a week", date(2026, 11, 4)),
+            ("in 1 month", date(2026, 11, 28)),
+            ("tue in 3 weeks", date(2026, 11, 17)),
+            ("Friday in a week", date(2026, 11, 6)),
+            ("mon in 1 week", date(2026, 11, 2)),
+            ("dec 1", date(2026, 12, 1)),
+            ("Dec 1st", date(2026, 12, 1)),
+            ("1 december", date(2026, 12, 1)),
+            ("1st dec 2027", date(2027, 12, 1)),
+            ("1.12", date(2026, 12, 1)),
+            ("01.12.", date(2026, 12, 1)),
+            ("1.12.2027", date(2027, 12, 1)),
+            ("28 oct", TODAY),
+            ("1 oct", date(2027, 10, 1)),
+            ("27.10", date(2027, 10, 27)),
+            ("29.2", date(2028, 2, 29)),
+            ("29.2.2027", date(2027, 2, 28)),
+        ] {
+            let parsed = quick_add(&format!("hand in essay due {text} #uni"));
+            assert_eq!(parsed.deadline, Some(Deadline::Hard(day)), "{text}");
+            assert_eq!(parsed.title, "hand in essay", "{text}");
+        }
+        assert_eq!(quick_add("x from 1.11").start, Some(date(2026, 11, 1)));
+        assert_eq!(quick_add("x from in march").start, Some(date(2027, 3, 1)));
+    }
+
+    #[test]
     fn words_that_only_look_like_dates_stay_in_the_title() {
         for text in [
             "due diligence",
@@ -753,6 +898,13 @@ mod tests {
             "next steps",
             "from scratch",
             "todays notes",
+            "release version 1.2",
+            "due 32.1",
+            "due 31.2",
+            "check in 2 weeks",
+            "in the meantime",
+            "in mayhem",
+            "on 3 days",
         ] {
             let parsed = quick_add(text);
             assert_eq!(parsed.title, text);

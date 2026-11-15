@@ -97,6 +97,11 @@ pub struct RankedListQuery {
     /// others (T8), as the table and Gantt chart show them (V1, V3).
     #[serde(default)]
     pub upcoming: bool,
+    /// Next up only: whether to keep the tasks due later, whose own date (`effective_due`) is
+    /// more than two months away, which it leaves out otherwise (P7). A task stays when one of
+    /// its open sub-tasks is due sooner.
+    #[serde(default)]
+    pub later: bool,
 }
 
 /// Why a task is where it is in a list (P6).

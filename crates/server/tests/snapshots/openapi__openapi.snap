@@ -4085,6 +4085,13 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "day_end": {
+                      "description": "The hour the user's day ends at, from 0 for midnight to 6 (S8). What happens after\nmidnight but before it counts for the day before: today, the time logged on a day and\nthe day a task was closed all follow it.",
+                      "format": "uint8",
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "display_name": {
                       "description": "The name other users see, such as \"Anna\".",
                       "type": "string"
@@ -4125,6 +4132,7 @@ expression: spec
                     "username",
                     "display_name",
                     "time_zone",
+                    "day_end",
                     "is_admin",
                     "quick_wins",
                     "quick_win_limit",
@@ -4151,6 +4159,13 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "day_end": {
+                      "description": "The hour the user's day ends at, from 0 for midnight to 6 (S8). What happens after\nmidnight but before it counts for the day before: today, the time logged on a day and\nthe day a task was closed all follow it.",
+                      "format": "uint8",
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "display_name": {
                       "description": "The name other users see, such as \"Anna\".",
                       "type": "string"
@@ -4191,6 +4206,7 @@ expression: spec
                     "username",
                     "display_name",
                     "time_zone",
+                    "day_end",
                     "is_admin",
                     "quick_wins",
                     "quick_win_limit",
@@ -4214,6 +4230,16 @@ expression: spec
               "schema": {
                 "description": "Request of `PATCH /api/v1/me`: changes the user's own settings. Fields left out stay as they are.",
                 "properties": {
+                  "day_end": {
+                    "description": "The new hour the day ends at, from 0 for midnight to 6.",
+                    "format": "uint8",
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
                   "display_name": {
                     "description": "New name other users see.",
                     "type": [
@@ -4268,6 +4294,13 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "day_end": {
+                      "description": "The hour the user's day ends at, from 0 for midnight to 6 (S8). What happens after\nmidnight but before it counts for the day before: today, the time logged on a day and\nthe day a task was closed all follow it.",
+                      "format": "uint8",
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "display_name": {
                       "description": "The name other users see, such as \"Anna\".",
                       "type": "string"
@@ -4308,6 +4341,7 @@ expression: spec
                     "username",
                     "display_name",
                     "time_zone",
+                    "day_end",
                     "is_admin",
                     "quick_wins",
                     "quick_win_limit",
@@ -5282,6 +5316,17 @@ expression: spec
           },
           {
             "in": "query",
+            "name": "later",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Next up only: whether to keep the tasks due later, whose own date (`effective_due`) is\nmore than two months away, which it leaves out otherwise (P7). A task stays when one of\nits open sub-tasks is due sooner.",
+              "type": "boolean"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
             "name": "upcoming",
             "required": true,
             "schema": {
@@ -5396,6 +5441,13 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "day_end": {
+                      "description": "The hour the user's day ends at, from 0 for midnight to 6 (S8). What happens after\nmidnight but before it counts for the day before: today, the time logged on a day and\nthe day a task was closed all follow it.",
+                      "format": "uint8",
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "display_name": {
                       "description": "The name other users see, such as \"Anna\".",
                       "type": "string"
@@ -5436,6 +5488,7 @@ expression: spec
                     "username",
                     "display_name",
                     "time_zone",
+                    "day_end",
                     "is_admin",
                     "quick_wins",
                     "quick_win_limit",
@@ -5530,6 +5583,17 @@ expression: spec
               "type": [
                 "integer"
               ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "later",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Next up only: whether to keep the tasks due later, whose own date (`effective_due`) is\nmore than two months away, which it leaves out otherwise (P7). A task stays when one of\nits open sub-tasks is due sooner.",
+              "type": "boolean"
             },
             "style": "form"
           },
@@ -5922,6 +5986,13 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "day_end": {
+                      "description": "The hour the user's day ends at, from 0 for midnight to 6 (S8). What happens after\nmidnight but before it counts for the day before: today, the time logged on a day and\nthe day a task was closed all follow it.",
+                      "format": "uint8",
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "display_name": {
                       "description": "The name other users see, such as \"Anna\".",
                       "type": "string"
@@ -5962,6 +6033,7 @@ expression: spec
                     "username",
                     "display_name",
                     "time_zone",
+                    "day_end",
                     "is_admin",
                     "quick_wins",
                     "quick_win_limit",
@@ -9153,6 +9225,17 @@ expression: spec
           },
           {
             "in": "query",
+            "name": "later",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Next up only: whether to keep the tasks due later, whose own date (`effective_due`) is\nmore than two months away, which it leaves out otherwise (P7). A task stays when one of\nits open sub-tasks is due sooner.",
+              "type": "boolean"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
             "name": "upcoming",
             "required": true,
             "schema": {
@@ -9253,6 +9336,13 @@ expression: spec
                 "schema": {
                   "description": "A user account, as its owner and the admin see it.",
                   "properties": {
+                    "day_end": {
+                      "description": "The hour the user's day ends at, from 0 for midnight to 6 (S8). What happens after\nmidnight but before it counts for the day before: today, the time logged on a day and\nthe day a task was closed all follow it.",
+                      "format": "uint8",
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "display_name": {
                       "description": "The name other users see, such as \"Anna\".",
                       "type": "string"
@@ -9293,6 +9383,7 @@ expression: spec
                     "username",
                     "display_name",
                     "time_zone",
+                    "day_end",
                     "is_admin",
                     "quick_wins",
                     "quick_win_limit",
@@ -10002,6 +10093,17 @@ expression: spec
               "type": [
                 "integer"
               ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "later",
+            "required": true,
+            "schema": {
+              "default": false,
+              "description": "Next up only: whether to keep the tasks due later, whose own date (`effective_due`) is\nmore than two months away, which it leaves out otherwise (P7). A task stays when one of\nits open sub-tasks is due sooner.",
+              "type": "boolean"
             },
             "style": "form"
           },

@@ -57,8 +57,8 @@ pub(super) async fn me(auth: Auth, db: Database) -> cot::Result<Json<api::User>>
     Ok(Json(accounts::view(&user, &profile)))
 }
 
-/// Changes the logged-in user's settings: the name others see, their time zone (S8) and Quick
-/// wins (P12).
+/// Changes the logged-in user's settings: the name others see, their time zone and the hour their
+/// day ends (S8) and Quick wins (P12).
 pub(super) async fn update_me(
     auth: Auth,
     db: Database,
@@ -75,6 +75,9 @@ pub(super) async fn update_me(
     }
     if let Some(time_zone) = &request.time_zone {
         profile.time_zone = accounts::time_zone(time_zone)?;
+    }
+    if let Some(hour) = request.day_end {
+        profile.day_end = accounts::day_end(hour)?;
     }
     if let Some(quick_wins) = request.quick_wins {
         profile.quick_wins = quick_wins;

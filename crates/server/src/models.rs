@@ -33,6 +33,10 @@ pub(crate) struct Profile {
     pub(crate) user: ForeignKey<DatabaseUser>,
     /// IANA time zone name, such as `Europe/Warsaw` (S8).
     pub(crate) time_zone: LimitedString<MAX_TIME_ZONE_LENGTH>,
+    /// The hour the user's day ends at, from 0 for midnight to 6 (S8): what happens before it
+    /// counts for the day before.
+    #[model(default = 0)]
+    pub(crate) day_end: i64,
     /// An admin of the server, who creates the other accounts (S2).
     pub(crate) is_admin: bool,
     /// The name other users see; empty for the username.

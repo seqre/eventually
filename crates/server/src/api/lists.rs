@@ -6,9 +6,10 @@ use cot::db::{Auto, Database, Model};
 use cot::json::Json;
 use cot::request::extractors::{State, UrlQuery};
 use eventually_api as api;
-use eventually_core::Clock;
 use eventually_core::effort::minutes_from_hours;
 use eventually_core::ranking::Weights;
+use eventually_core::{Clock, deadline};
+use jiff::civil::Date;
 
 use super::{ClockState, categories, user_id};
 use crate::access::{self, Sharing, foreign_key_id};
@@ -94,7 +95,8 @@ fn weights_view(weights: Weights) -> api::RankingWeights {
 }
 
 /// Next up: the user's tasks with a deadline across all categories, ranked by deadline pressure
-/// with the user's own free time (P7, P10).
+/// with the user's own free time (P7, P10). The tasks due later than two months from today are
+/// left out unless the query asks for them.
 pub(super) async fn next_up(
     auth: Auth,
     db: Database,
@@ -110,7 +112,40 @@ pub(super) async fn next_up(
         |_, _, _| true,
     )
     .await?;
-    Ok(Json(arranged.deadline))
+    if query.later {
+        return Ok(Json(arranged.deadline));
+    }
+    let (_, profile) = accounts::get(&db, user_id(&auth)?).await?;
+    let today = accounts::today(&profile, clock.as_ref());
+    Ok(Json(without_later(arranged.deadline, today)))
+}
+
+/// The ranked `rows` without the tasks due later (P7): each top-level task goes with the
+/// sub-tasks that follow it, and stays when any of them is due within two months of `today`.
+fn without_later(rows: Vec<api::Task>, today: Date) -> Vec<api::Task> {
+    let mut kept = Vec::new();
+    let mut group: Vec<api::Task> = Vec::new();
+    let mut keep = |group: &mut Vec<api::Task>| {
+        let soon = group.iter().any(|task| {
+            task.effective_due
+                .is_some_and(|due| !deadline::is_due_later(due, today))
+        });
+        if soon {
+            kept.append(group);
+        }
+        group.clear();
+    };
+    for row in rows {
+        let follows = row
+            .parent_id
+            .is_some_and(|parent| group.iter().any(|task| task.id == parent));
+        if !follows {
+            keep(&mut group);
+        }
+        group.push(row);
+    }
+    keep(&mut group);
+    kept
 }
 
 /// Whenever: the user's tasks without a deadline across all categories, each category's order

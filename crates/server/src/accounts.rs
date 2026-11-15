@@ -7,9 +7,9 @@ use cot::auth::db::{DatabaseUser, DatabaseUserBackend};
 use cot::auth::{AuthBackend, AuthError, BearerToken, User, UserId};
 use cot::db::{Auto, Database, DatabaseBackend, ForeignKey, LimitedString, Model, query};
 use eventually_api as api;
-use eventually_core::Clock;
 use eventually_core::effort::hours_from_minutes;
 use eventually_core::pacing::Limits;
+use eventually_core::{Clock, Days};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -90,6 +90,7 @@ pub(crate) async fn create_in<DB: DatabaseBackend>(
         id: Auto::auto(),
         user: ForeignKey::from(&user),
         time_zone,
+        day_end: 0,
         is_admin: account.is_admin,
         display_name,
         active: true,
@@ -159,30 +160,21 @@ pub(crate) async fn get<DB: DatabaseBackend>(
     Ok((user, profile))
 }
 
-/// Today's date in the user's time zone (S8).
+/// Today's date for the user, in their time zone and with the hour their day ends (S8).
 pub(crate) fn today(profile: &Profile, clock: &dyn Clock) -> Date {
-    eventually_core::today(clock, &time_zone_of(profile))
+    days_of(profile).today(clock)
 }
 
 /// The moment something the user did on `day` is stamped with: now for today, and the same time
-/// of day on an earlier day, in the user's time zone. A day still to come is refused.
+/// of day on an earlier day, so it counts for that day (S8). A day still to come is refused.
 pub(crate) fn moment_on(
     profile: &Profile,
     clock: &dyn Clock,
     day: Date,
 ) -> Result<Timestamp, ApiError> {
-    let now = clock.now().to_zoned(time_zone_of(profile));
-    if day > now.date() {
-        return Err(ApiError::invalid("the day can't be in the future"));
-    }
-    if day == now.date() {
-        return Ok(now.timestamp());
-    }
-    let moment = day
-        .to_datetime(now.time())
-        .to_zoned(now.time_zone().clone())
-        .map_err(|error| ApiError::invalid(error.to_string()))?;
-    Ok(moment.timestamp())
+    days_of(profile)
+        .moment_on(day, clock.now())
+        .ok_or_else(|| ApiError::invalid("the day can't be in the future"))
 }
 
 /// The name others see: the one the user chose, or else their username.
@@ -212,6 +204,7 @@ pub(crate) fn view(user: &DatabaseUser, profile: &Profile) -> api::User {
         username: user.username().to_owned(),
         display_name: display_name(user, profile),
         time_zone: profile.time_zone.to_string(),
+        day_end: u8::try_from(profile.day_end).unwrap_or(0),
         is_admin: profile.is_admin,
         quick_wins: profile.quick_wins,
         quick_win_limit: hours_from_minutes(profile.quick_win_limit),
@@ -239,6 +232,30 @@ pub(crate) fn pacing_limits(profile: &Profile) -> Limits {
 /// The user's time zone (S8).
 pub(crate) fn time_zone_of(profile: &Profile) -> TimeZone {
     TimeZone::get(profile.time_zone.as_str()).unwrap_or(TimeZone::UTC)
+}
+
+/// How the user's time divides into days: their time zone and the hour their day ends (S8).
+pub(crate) fn days_of(profile: &Profile) -> Days {
+    Days::new(
+        time_zone_of(profile),
+        i8::try_from(profile.day_end).unwrap_or(0),
+    )
+}
+
+/// Checks that `hour` is one a day can end at: from 0 for midnight to 6.
+///
+/// # Errors
+///
+/// Returns a "bad request" error if it isn't.
+pub(crate) fn day_end(hour: u8) -> Result<i64, ApiError> {
+    if i8::try_from(hour).is_ok_and(|hour| hour <= Days::LATEST_END) {
+        Ok(i64::from(hour))
+    } else {
+        Err(ApiError::invalid(format!(
+            "a day ends at an hour from 0 (midnight) to {}",
+            Days::LATEST_END
+        )))
+    }
 }
 
 /// Checks that `name` is a known IANA time zone.

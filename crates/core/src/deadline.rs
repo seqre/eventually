@@ -64,6 +64,13 @@ impl Deadline {
     }
 }
 
+/// Whether a task whose deadline counts as `due` is due later than Next up looks ahead (P7):
+/// more than two months after `today`.
+#[must_use]
+pub fn is_due_later(due: Date, today: Date) -> bool {
+    due > today.saturating_add(2.months())
+}
+
 /// How long a soft deadline's window is. Weeks and months are calendar ones: a week runs from
 /// Monday to Sunday, and a month from its first day to its last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,6 +185,17 @@ mod tests {
         assert!(SoftWindow::Month.can_start_on(date(2026, 11, 1)));
         assert!(!SoftWindow::Month.can_start_on(date(2026, 11, 2)));
         assert!(SoftWindow::ThreeDays.can_start_on(date(2026, 11, 3)));
+    }
+
+    #[test]
+    fn due_later_is_more_than_two_months_ahead() {
+        let today = date(2026, 11, 15);
+        assert!(!is_due_later(date(2027, 1, 15), today));
+        assert!(is_due_later(date(2027, 1, 16), today));
+        assert!(!is_due_later(date(2026, 11, 1), today));
+        // the end of a longer month goes to the end of a shorter one
+        assert!(!is_due_later(date(2027, 2, 28), date(2026, 12, 31)));
+        assert!(is_due_later(date(2027, 3, 1), date(2026, 12, 31)));
     }
 
     #[test]

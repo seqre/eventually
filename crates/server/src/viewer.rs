@@ -8,16 +8,15 @@ use std::collections::{HashMap, HashSet};
 use cot::auth::db::DatabaseUser;
 use cot::db::{Auto, DatabaseBackend, ForeignKey, query};
 use eventually_api as api;
-use eventually_core::Clock;
 use eventually_core::deadline::Deadline;
 use eventually_core::effort::hours_from_minutes;
 use eventually_core::free_time::{FreeTime, days_between};
 use eventually_core::margin::{self, Margin, Range};
 use eventually_core::pacing::{self, Limits, Pacing, Plan, Planned, Status};
 use eventually_core::ranking::{self, Capacity, DeadlineTask, Weights};
+use eventually_core::{Clock, Days};
 use jiff::Timestamp;
 use jiff::civil::Date;
-use jiff::tz::TimeZone;
 
 use crate::access::{Sharing, foreign_key_id};
 use crate::accounts;
@@ -88,7 +87,7 @@ pub(crate) async fn check_ins_of<DB: DatabaseBackend>(
 #[derive(Debug)]
 pub(crate) struct Viewer {
     today: Date,
-    time_zone: TimeZone,
+    days: Days,
     /// The reader's free time: deadline pressure in their private categories is measured against
     /// it (P3), and their margin and pacing count through it (M2, F4).
     free_time: Option<FreeTime>,
@@ -143,18 +142,18 @@ impl Viewer {
                 (id, applies)
             })
             .collect();
-        let today = accounts::today(&profile, clock);
-        let time_zone = accounts::time_zone_of(&profile);
+        let days = accounts::days_of(&profile);
+        let today = days.today(clock);
         let free_time = free_time(&mut db, user_id).await?;
         let logged_today = check_ins_of(&mut db, user_id)
             .await?
             .iter()
-            .filter(|check_in| check_in.at.to_zoned(time_zone.clone()).date() == today)
+            .filter(|check_in| days.date_of(check_in.at) == today)
             .filter_map(|check_in| check_in.minutes)
             .sum();
         let mut viewer = Self {
             today,
-            time_zone,
+            days,
             free_time_left: free_time
                 .as_ref()
                 .map(|free_time| free_time.with_used(today, logged_today)),
@@ -235,7 +234,7 @@ impl Viewer {
 
     /// The day `at` falls on for the reader (S8).
     pub(crate) fn date_of(&self, at: Timestamp) -> Date {
-        at.to_zoned(self.time_zone.clone()).date()
+        self.days.date_of(at)
     }
 
     /// The reader's limits for pacing nudges.
@@ -352,7 +351,7 @@ impl Viewer {
         let pacing = self
             .plan
             .pacing(&task, self.limits, |other| subtree.contains(&other));
-        let moved = tree.last_moved(id).to_zoned(self.time_zone.clone()).date();
+        let moved = self.days.date_of(tree.last_moved(id));
         let idle_days = days_between(moved, self.today).map_or(0, |days| days - 1);
         let stalled = tree.has_started(id, self.today)
             && pacing::is_stalled(remaining, idle_days, self.limits);

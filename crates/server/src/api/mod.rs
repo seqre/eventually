@@ -29,7 +29,7 @@ use cot::router::method::openapi::{api_delete, api_get, api_patch, api_post};
 use cot::router::{Route, Router};
 use cot::{App, StatusCode};
 use eventually_api::{HealthResponse, HelloQuery, HelloResponse};
-use eventually_core::{Clock, today};
+use eventually_core::{Clock, Days};
 use jiff::tz::TimeZone;
 
 use crate::api::error::ApiError;
@@ -348,7 +348,7 @@ async fn hello(
 
     Ok(Json(HelloResponse {
         message: "Hello from eventually".to_owned(),
-        today: today(clock.as_ref(), &tz),
+        today: Days::at_midnight(tz).today(clock.as_ref()),
     }))
 }
 

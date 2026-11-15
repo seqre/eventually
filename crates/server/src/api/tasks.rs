@@ -612,8 +612,7 @@ pub(super) async fn closed_on(
     {
         return Err(ApiError::conflict("the task's parent is closed: move that one's day").into());
     }
-    let time_zone = accounts::time_zone_of(&profile);
-    if closed.to_zoned(time_zone).date() == request.on {
+    if accounts::days_of(&profile).date_of(closed) == request.on {
         let view = personal_view(&mut transaction, user_id, clock.as_ref(), &task).await?;
         return Ok(Json(view));
     }

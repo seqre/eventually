@@ -27,6 +27,10 @@ pub struct User {
     pub display_name: String,
     /// IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).
     pub time_zone: String,
+    /// The hour the user's day ends at, from 0 for midnight to 6 (S8). What happens after
+    /// midnight but before it counts for the day before: today, the time logged on a day and
+    /// the day a task was closed all follow it.
+    pub day_end: u8,
     /// Whether the user is the server admin, who creates the other accounts (S2).
     pub is_admin: bool,
     /// Whether the user has turned on the Quick wins list (P12).
@@ -64,6 +68,9 @@ pub struct UpdateProfile {
     /// New IANA time zone, such as `Europe/Warsaw`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
+    /// The new hour the day ends at, from 0 for midnight to 6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_end: Option<u8>,
     /// Turns the Quick wins list on or off (P12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quick_wins: Option<bool>,

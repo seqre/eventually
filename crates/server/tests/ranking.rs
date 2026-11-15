@@ -234,6 +234,73 @@ async fn free_time_with_date_overrides() {
 }
 
 #[cot::test]
+async fn next_up_leaves_out_tasks_due_later() {
+    let mut server = TestServer::new(NOW).await;
+    let mut bob = server.user("bob").await;
+    let house = category(&mut server, &mut bob, "House", None).await;
+    let hard = |date: &str| json!({ "type": "hard", "date": date });
+    task(
+        &mut server,
+        &mut bob,
+        &house,
+        json!({ "title": "Paint the fence", "deadline": hard("2026-12-28") }),
+    )
+    .await;
+    task(
+        &mut server,
+        &mut bob,
+        &house,
+        json!({ "title": "Fix the roof", "deadline": hard("2026-12-29") }),
+    )
+    .await;
+    let garden = task(
+        &mut server,
+        &mut bob,
+        &house,
+        json!({ "title": "Redo the garden", "deadline": hard("2027-05-01") }),
+    )
+    .await;
+    task(
+        &mut server,
+        &mut bob,
+        &house,
+        json!({ "title": "Order soil", "parent_id": garden["id"], "deadline": hard("2026-11-20") }),
+    )
+    .await;
+    let shed = task(
+        &mut server,
+        &mut bob,
+        &house,
+        json!({ "title": "Build a shed", "deadline": hard("2027-04-01") }),
+    )
+    .await;
+    task(
+        &mut server,
+        &mut bob,
+        &house,
+        json!({ "title": "Buy wood", "parent_id": shed["id"] }),
+    )
+    .await;
+
+    // two months from 28 October is 28 December; a sub-task due sooner keeps its parent in
+    assert_eq!(
+        titles(&mut server, &mut bob, "/api/v1/next-up").await,
+        ["Redo the garden", "Order soil", "Paint the fence"]
+    );
+    assert_eq!(
+        titles(&mut server, &mut bob, "/api/v1/next-up?later=true").await,
+        [
+            "Redo the garden",
+            "Order soil",
+            "Paint the fence",
+            "Fix the roof",
+            "Build a shed",
+            "Buy wood"
+        ]
+    );
+}
+
+#[cot::test]
 async fn the_admin_sets_the_ranking_weights() {
     let mut server = TestServer::new(NOW).await;
     let mut admin = server.admin().await;
