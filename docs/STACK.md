@@ -8,7 +8,7 @@ What eventually is built with, and why. Requirement IDs (A1, H1, …) refer to [
 
 eventually is one binary that serves both the API and the web app, keeps everything in one SQLite file, and runs as one container (A1).
 
-- **Backend:** [Cot](https://cot.rs/) 0.7, which is built on Axum 0.8 and sqlx 0.9. eventually uses a fork of Cot that adds the features it needs; they are offered upstream later (section 6).
+- **Backend:** [Cot](https://cot.rs/) 0.8, which is built on hyper 1, Tower and sqlx 0.9. eventually uses a fork of Cot that adds the features it needs; they are offered upstream later (section 6).
 - **Frontend:** a [Leptos](https://leptos.dev/) 0.8 app rendered in the browser, embedded in the binary.
 - **Domain rules** (ranking, pacing, margin, recurrence, effort, quick-add) live in a plain Rust crate that knows nothing about Cot, Leptos or the database.
 
@@ -37,7 +37,7 @@ eventually binary (Cot)
 
 ### 2.1 Framework: Cot
 
-Cot provides the parts every feature needs: an ORM with auto-generated migrations that run at startup, database-backed sessions and users, OpenAPI generated from the handlers, CLI tasks, and a test client with throwaway test databases. It runs on Axum and sqlx, so the Tower and sqlx ecosystems stay available.
+Cot provides the parts every feature needs: an ORM with auto-generated migrations that run at startup, database-backed sessions and users, OpenAPI generated from the handlers, CLI tasks, and a test client with throwaway test databases. It runs on hyper, Tower and sqlx, so the Tower and sqlx ecosystems stay available.
 
 When eventually needs something Cot doesn't have, it is added to the Cot fork as a general Cot feature (section 6). eventually itself contains no workarounds for missing Cot features.
 
@@ -186,7 +186,7 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 
 ### 6.2 How eventually uses the fork
 
-- `Cargo.toml` keeps the normal `cot = "0.7"` dependency and redirects it with `[patch.crates-io]` to the fork's `eventually` branch. `Cargo.lock` pins the exact commit, so builds are reproducible and moving to a newer fork commit is an explicit `cargo update -p cot`.
+- `Cargo.toml` keeps the normal `cot = "0.8"` dependency and redirects it with `[patch.crates-io]` to the fork's `eventually` branch. `Cargo.lock` pins the exact commit, so builds are reproducible and moving to a newer fork commit is an explicit `cargo update -p cot`.
 - To work on both at once, a git-ignored `.cargo/config.toml` patches `cot` to a local checkout of the fork. Cargo prefers a patch from the config file over the one in `Cargo.toml`.
 - The dev shell builds cot-cli from the same fork commit, so `cot migration make` generates migrations for the same ORM the server uses.
 - Once a Cot release contains every addition, the patch is removed and eventually uses Cot from crates.io.
