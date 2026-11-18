@@ -11,8 +11,9 @@
   .description-text {
     max-width: 42rem; line-height: 1.45; overflow-wrap: anywhere;
     & > * + *, & li > * + * { margin-top: var(--gap-3); }
-    & :is(h1, h2) { font-size: 17px; font-weight: 650; line-height: 1.3; }
-    & :is(h3, h4, h5, h6) { font-size: var(--text-m); font-weight: 650; }
+    /* its headings start at h3 (`#`), under the section head: told apart by weight and a hairline, not size */
+    & :is(h3, h4) { font-size: var(--text-m); font-weight: 700; line-height: 1.3; padding-bottom: 2px; border-bottom: 1px solid var(--rule); }
+    & :is(h5, h6) { font-size: var(--text-m); font-weight: 650; }
     & * + :is(h1, h2, h3, h4, h5, h6) { margin-top: var(--gap-5); }
     & :is(strong, b) { font-weight: 650; }
     & a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; &:hover { text-decoration-color: var(--pink); } }
@@ -56,10 +57,11 @@
     & .icon { width: 14px; height: 14px; stroke-width: 2; }
     &:hover { color: var(--ink); }
   }
-  /* the start of the description beside it, while a mouse is over it: raised paper in a 1px ink border, like the Part of matches */
+  /* the start of the description beside it, while a mouse is over it: raised paper in a 1px ink border, like the Part of matches.
+     The pointer can move onto it to read or select it (WCAG 1.4.13); Escape closes it. */
   .description-peek {
     position: fixed; z-index: 30; width: max-content; max-width: min(20rem, calc(100vw - 32px)); padding: var(--gap-2) var(--gap-3);
     background: var(--paper-raised); border: 1px solid var(--ink); color: var(--ink);
-    font-size: var(--text-s); font-weight: 400; font-stretch: 100%; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: normal; white-space: normal; overflow-wrap: anywhere; pointer-events: none;
+    font-size: var(--text-s); font-weight: 400; font-stretch: 100%; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: normal; white-space: normal; overflow-wrap: anywhere; cursor: text; user-select: text;
   }
 }

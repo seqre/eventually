@@ -1,0 +1,8 @@
+# Read by Cargo when Trunk builds the app from this directory (`just web`, CI, the Nix package and
+# the Dockerfile all run Trunk here).
+#
+# `erase_components` makes Leptos erase the types of the views components return, so its
+# rendering code isn't generated again for every shape of view: the wasm comes out about 18%
+# smaller (4.9 MB to 4.1 MB, 1.65 MB to 1.33 MB gzipped), at the cost of a little dynamic dispatch.
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", "erase_components"]

@@ -430,6 +430,8 @@ fn AddMember(category: Category, page: Page) -> impl IntoView {
                     autocapitalize="none"
                     autocomplete="off"
                     required
+                    aria-invalid=move || error.with(Option::is_some).to_string()
+                    aria-describedby="share-with-problem"
                     placeholder=move || t_string!(i18n, sharing.add_placeholder)
                     bind:value=username
                 />
@@ -443,7 +445,7 @@ fn AddMember(category: Category, page: Page) -> impl IntoView {
                     <span class="form-hint">{t!(i18n, sharing.existing_hint)}</span>
                 </fieldset>
             </Show>
-            <ErrorLine error />
+            <ErrorLine error id="share-with-problem" />
             <p class="form-actions">
                 <button type="submit" class="action">
                     <Icon name=IconName::Plus />

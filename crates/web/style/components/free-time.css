@@ -30,8 +30,11 @@
   @media (max-width: 760px) {
     .free-time-days { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: var(--gap-3); }
     .free-time-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .free-time-add > * { min-width: 0; }
     .free-time-override { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--gap-3); }
   }
+  /* too narrow for two date fields side by side */
+  @media (max-width: 400px) { .free-time-add { grid-template-columns: minmax(0, 1fr); } }
 }
 
 /* The safety margin's table (M2) and the limits for pacing nudges (F5), in the settings. */

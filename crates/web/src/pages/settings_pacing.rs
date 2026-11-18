@@ -272,13 +272,13 @@ fn MarginTable(
             .filter(|_| tried.get() || rows.with(|rows| rows.len() > 1))?;
         Some(match problem {
             TableProblem::Unreadable => view! {
-                <p class="free-time-problem" role="alert">{t!(i18n, settings.margin_unreadable, <b> = <b />)}</p>
+                <p class="free-time-problem" id=MARGIN_PROBLEM role="alert">{t!(i18n, settings.margin_unreadable, <b> = <b />)}</p>
             }
             .into_any(),
             TableProblem::Duplicate(from) => {
                 let hours = words::rounded(i18n, from);
                 view! {
-                    <p class="free-time-problem" role="alert">
+                    <p class="free-time-problem" id=MARGIN_PROBLEM role="alert">
                         {t!(i18n, settings.margin_duplicate, <b> = <b />, hours)}
                     </p>
                 }
@@ -296,6 +296,10 @@ fn MarginTable(
         {problem_line}
     }
 }
+
+/// The lines that say why a box of the margin's table or of the limits can't be read.
+const MARGIN_PROBLEM: &str = "margin-problem";
+const LIMITS_PROBLEM: &str = "limits-problem";
 
 /// A range of the margin's table: from how many hours left, what percentage, and Remove.
 #[component]
@@ -319,6 +323,7 @@ fn RangeItem(
                 label=Signal::derive(move || t_string!(i18n, settings.margin_from_label).to_owned())
                 suffix=Signal::derive(move || t_string!(i18n, settings.hours_suffix).to_owned())
                 problem=Signal::derive(move || parse_from(&range.from.get()).is_none())
+                problem_id=MARGIN_PROBLEM
                 saved
             />
             <NumberBox
@@ -326,6 +331,7 @@ fn RangeItem(
                 label=Signal::derive(move || t_string!(i18n, settings.margin_percent_label).to_owned())
                 suffix=Signal::derive(|| "%".to_owned())
                 problem=Signal::derive(move || parse_percent(&range.percent.get()).is_none())
+                problem_id=MARGIN_PROBLEM
                 saved
             />
             <span class="margin-word">
@@ -350,6 +356,9 @@ pub(crate) fn NumberBox(
     suffix: Signal<String>,
     problem: Signal<bool>,
     saved: RwSignal<bool>,
+    /// The line that says what's wrong while it can't be read.
+    #[prop(optional)]
+    problem_id: Option<&'static str>,
 ) -> impl IntoView {
     view! {
         <label class="form-hours" class:is-problem=problem>
@@ -357,6 +366,8 @@ pub(crate) fn NumberBox(
                 type="text"
                 inputmode="decimal"
                 aria-label=label
+                aria-invalid=move || problem.get().to_string()
+                aria-describedby=problem_id
                 prop:value=text
                 on:input=move |event| {
                     text.set(event_target_value(&event));
@@ -482,6 +493,7 @@ fn PacingNudgesSection() -> impl IntoView {
                             label=Signal::derive(move || t_string!(i18n, settings.limit_tight_label).to_owned())
                             suffix=suffix("%")
                             problem=percent_problem
+                            problem_id=LIMITS_PROBLEM
                             saved
                         />
                         <span>{t!(i18n, settings.limit_tight_after)}</span>
@@ -493,6 +505,7 @@ fn PacingNudgesSection() -> impl IntoView {
                             label=Signal::derive(move || t_string!(i18n, settings.limit_big_label).to_owned())
                             suffix=Signal::derive(move || t_string!(i18n, settings.hours_suffix).to_owned())
                             problem=effort_problem
+                            problem_id=LIMITS_PROBLEM
                             saved
                         />
                         <span>{t!(i18n, settings.limit_big_after)}</span>
@@ -504,6 +517,7 @@ fn PacingNudgesSection() -> impl IntoView {
                             label=Signal::derive(move || t_string!(i18n, settings.limit_idle_label).to_owned())
                             suffix=Signal::derive(move || t_string!(i18n, settings.limit_idle_after).to_owned())
                             problem=days_problem
+                            problem_id=LIMITS_PROBLEM
                             saved
                         />
                     </div>
@@ -514,6 +528,7 @@ fn PacingNudgesSection() -> impl IntoView {
                             label=Signal::derive(move || t_string!(i18n, settings.limit_recurring_label).to_owned())
                             suffix=Signal::derive(move || t_string!(i18n, settings.hours_suffix).to_owned())
                             problem=recurring_problem
+                            problem_id=LIMITS_PROBLEM
                             saved
                         />
                     </div>
@@ -526,12 +541,13 @@ fn PacingNudgesSection() -> impl IntoView {
                         label=Signal::derive(move || t_string!(i18n, settings.limit_part_label).to_owned())
                         suffix=Signal::derive(move || t_string!(i18n, settings.limit_part_after).to_owned())
                         problem=part_problem
+                        problem_id=LIMITS_PROBLEM
                         saved
                     />
                 </div>
                 <p class="form-hint">{t!(i18n, settings.limit_part_hint)}</p>
                 <Show when=move || typed().is_none()>
-                    <p class="free-time-problem" role="alert">{t!(i18n, settings.limits_unreadable, <b> = <b />)}</p>
+                    <p class="free-time-problem" id=LIMITS_PROBLEM role="alert">{t!(i18n, settings.limits_unreadable, <b> = <b />)}</p>
                 </Show>
                 <ErrorLine error />
                 <p class="form-message" role="status">

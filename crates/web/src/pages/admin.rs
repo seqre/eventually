@@ -648,6 +648,7 @@ fn Ranking() -> impl IntoView {
                         label=Signal::derive(move || t_string!(i18n, ranking_weights.pressure_label).to_owned())
                         suffix=times
                         problem=problem(pressure)
+                        problem_id="weights-problem"
                         saved
                     />
                 </div>
@@ -658,6 +659,7 @@ fn Ranking() -> impl IntoView {
                         label=Signal::derive(move || t_string!(i18n, ranking_weights.hard_label).to_owned())
                         suffix=none
                         problem=problem(hard)
+                        problem_id="weights-problem"
                         saved
                     />
                     <span>{t!(i18n, ranking_weights.hard_after)}</span>
@@ -669,13 +671,14 @@ fn Ranking() -> impl IntoView {
                         label=Signal::derive(move || t_string!(i18n, ranking_weights.unblocking_label).to_owned())
                         suffix=none
                         problem=problem(unblocking)
+                        problem_id="weights-problem"
                         saved
                     />
                 </div>
             </div>
             <span class="form-hint">{t!(i18n, ranking_weights.unblocking_hint)}</span>
             <Show when=move || loaded.get().is_some() && typed().is_none()>
-                <p class="free-time-problem" role="alert">{t!(i18n, ranking_weights.problem, <b> = <b />)}</p>
+                <p class="free-time-problem" id="weights-problem" role="alert">{t!(i18n, ranking_weights.problem, <b> = <b />)}</p>
             </Show>
             <ErrorLine error />
             <p class="form-message" role="status">

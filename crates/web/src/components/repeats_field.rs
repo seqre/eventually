@@ -523,10 +523,20 @@ fn NumberText(text: RwSignal<String>, max: u32, label: Signal<String>) -> impl I
     };
     view! {
         <label class="form-hours" class:is-problem=problem>
-            <input type="text" inputmode="numeric" aria-label=label bind:value=text />
+            <input
+                type="text"
+                inputmode="numeric"
+                aria-label=label
+                aria-invalid=move || problem().to_string()
+                aria-describedby=DATES_ID
+                bind:value=text
+            />
         </label>
     }
 }
+
+/// The line under the controls: the days the occurrences land on, or what's wrong.
+const DATES_ID: &str = "repeats-dates";
 
 /// The days the schedule's occurrences land on, as the server works them out.
 #[component]
@@ -569,7 +579,7 @@ fn Dates(
 
     let line = move || {
         if schedule.with(Result::is_err) {
-            return None;
+            return Some(t!(i18n, repeats.unreadable, <b> = <b />).into_any());
         }
         let (schedule, dates) = match shown.get()? {
             Ok(answer) => answer,
@@ -603,7 +613,7 @@ fn Dates(
             (false, false) => t!(i18n, repeats.first, <b> = <b />, date, rest).into_any(),
         })
     };
-    view! { <span class="repeats-dates" aria-live="polite">{line}</span> }
+    view! { <span class="repeats-dates" id=DATES_ID aria-live="polite">{line}</span> }
 }
 
 /// The schedule after a recurring task's title, led by the repeat icon (T12). Styles:

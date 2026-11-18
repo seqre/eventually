@@ -289,7 +289,7 @@ pub(crate) fn FreeTimeSection() -> impl IntoView {
                     <WeekBoxes boxes saved />
                     {sum}
                     <Show when=hours_problem>
-                        <p class="free-time-problem">{t!(i18n, settings.hours_problem, <b> = <b />)}</p>
+                        <p class="free-time-problem" id="hours-problem" role="alert">{t!(i18n, settings.hours_problem, <b> = <b />)}</p>
                     </Show>
                 </fieldset>
                 <Overrides boxes overrides saved />
@@ -347,6 +347,8 @@ fn HoursBox(
                 type="text"
                 inputmode="decimal"
                 aria-label=label
+                aria-invalid=move || problem().to_string()
+                aria-describedby="hours-problem"
                 prop:value=text
                 on:input=move |event| {
                     text.set(event_target_value(&event));
@@ -501,7 +503,7 @@ fn Overrides(
                     t_string!(i18n, settings.override_overlap, dates).to_string()
                 }
             };
-            view! { <p class="free-time-problem" role="alert">{t!(i18n, settings.override_problem, <b> = <b />, why)}</p> }
+            view! { <p class="free-time-problem" id="override-problem" role="alert">{t!(i18n, settings.override_problem, <b> = <b />, why)}</p> }
         })
     };
     let date_input = move |text: RwSignal<String>, id: &'static str| {
@@ -510,6 +512,8 @@ fn Overrides(
                 class="form-input"
                 type="date"
                 id=id
+                aria-invalid=move || problem.with(Option::is_some).to_string()
+                aria-describedby="override-problem"
                 prop:value=text
                 on:input=move |event| {
                     text.set(event_target_value(&event));
@@ -548,6 +552,8 @@ fn Overrides(
                                 type="text"
                                 inputmode="decimal"
                                 id="override-hours"
+                                aria-invalid=move || problem.with(Option::is_some).to_string()
+                                aria-describedby="override-problem"
                                 prop:value=hours
                                 on:input=move |event| {
                                     hours.set(event_target_value(&event));

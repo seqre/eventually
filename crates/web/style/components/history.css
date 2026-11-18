@@ -17,7 +17,8 @@
     font-size: var(--text-s); font-weight: 600; font-stretch: 85%; color: var(--ink-2);
     .is-dated & > span { display: block; }
   }
-  .history-cat { margin-left: var(--gap-2); font-size: var(--text-s); color: var(--ink-2); white-space: nowrap; }
+  /* kept whole on its own line when it doesn't fit, and broken only when it's wider than the line */
+  .history-cat { display: inline-block; max-width: 100%; margin-left: var(--gap-2); font-size: var(--text-s); color: var(--ink-2); overflow-wrap: anywhere; }
   .history-changes {
     grid-column: 2; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1px var(--gap-3); margin: 4px 0 0; font-size: var(--text-s);
     & dt { color: var(--ink-2); }

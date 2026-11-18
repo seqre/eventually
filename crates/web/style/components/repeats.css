@@ -6,7 +6,7 @@
     & .form-options-row { clear: none; }
   }
   .repeats-select {
-    height: 36px; padding: 0 6px; border: 1px solid var(--rule); border-radius: 0; background: var(--paper-raised); font-weight: 600; color: var(--ink);
+    height: 36px; padding: 0 6px; border: 1px solid var(--field-edge); border-radius: 0; background: var(--paper-raised); font-weight: 600; color: var(--ink);
     &:focus { border-color: var(--ink); outline: none; }
   }
   .repeats-dates { font-size: var(--text-s); color: var(--ink-2); & b { font-weight: 650; color: var(--ink); } &:empty { display: none; } }

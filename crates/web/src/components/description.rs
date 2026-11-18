@@ -16,17 +16,40 @@ use crate::markdown;
 
 /// The most characters of a description its row shows on hover.
 const EXCERPT_LENGTH: usize = 200;
+/// How long the excerpt stays after the pointer leaves the mark, so it can cross the gap onto
+/// the excerpt itself.
+const EXCERPT_GRACE: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// After a task's title on a row: it has a description, whose start shows beside it while a mouse
 /// or pen is over it. A click on it is the row's.
+///
+/// The excerpt follows WCAG 1.4.13: the pointer can move onto it (it is inside the mark, and stays
+/// a moment after the pointer leaves, to cross the gap), and Escape closes it without moving the
+/// pointer.
 #[component]
 pub(crate) fn DescriptionMark(text: String) -> impl IntoView {
     let i18n = use_i18n();
     let text = StoredValue::new(text);
     // where the excerpt goes, as the style that puts it there
     let shown = RwSignal::new(None::<String>);
+    // counts the pointer's comings and goings, so a hide that's waiting knows it was called off
+    let visits = StoredValue::new(0_u32);
+    let hide_soon = move |_| {
+        let visit = visits.get_value() + 1;
+        visits.set_value(visit);
+        set_timeout(
+            move || {
+                if visits.try_get_value() == Some(visit) {
+                    shown.set(None);
+                }
+            },
+            EXCERPT_GRACE,
+        );
+    };
+    close_on_escape(shown);
     let show = move |event: PointerEvent| {
-        if event.pointer_type() == "touch" {
+        visits.update_value(|visit| *visit += 1);
+        if event.pointer_type() == "touch" || shown.with_untracked(Option::is_some) {
             return;
         }
         let Some(mark) = event
@@ -53,7 +76,7 @@ pub(crate) fn DescriptionMark(text: String) -> impl IntoView {
         <span
             class="description-mark"
             on:pointerenter=show
-            on:pointerleave=move |_| shown.set(None)
+            on:pointerleave=hide_soon
             on:click=click
         >
             <Icon name=IconName::Text />
@@ -63,8 +86,14 @@ pub(crate) fn DescriptionMark(text: String) -> impl IntoView {
                     .get()
                     .map(|style| {
                         let excerpt = text.with_value(|text| markdown::excerpt(text, EXCERPT_LENGTH));
+                        // a click here is for selecting the text, not the row
                         view! {
-                            <span class="description-peek" aria-hidden="true" style=style>
+                            <span
+                                class="description-peek"
+                                aria-hidden="true"
+                                style=style
+                                on:click=|event: MouseEvent| event.stop_propagation()
+                            >
                                 {excerpt}
                             </span>
                         }
@@ -72,6 +101,29 @@ pub(crate) fn DescriptionMark(text: String) -> impl IntoView {
             }}
         </span>
     }
+}
+
+/// While the excerpt is shown, Escape closes it. The listener is there only then, since a list
+/// has a mark on many rows.
+fn close_on_escape(shown: RwSignal<Option<String>>) {
+    let listener = StoredValue::new_local(None::<WindowListenerHandle>);
+    let stop = move || {
+        if let Some(handle) = listener.try_update_value(Option::take).flatten() {
+            handle.remove();
+        }
+    };
+    Effect::new(move || {
+        stop();
+        if shown.with(Option::is_some) {
+            let handle = window_event_listener(leptos::ev::keydown, move |event| {
+                if event.key() == "Escape" {
+                    shown.set(None);
+                }
+            });
+            listener.set_value(Some(handle));
+        }
+    });
+    on_cleanup(stop);
 }
 
 /// The excerpt's place for a mark at `rect`: under it, or over it near the foot of the window,

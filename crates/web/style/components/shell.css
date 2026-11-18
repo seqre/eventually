@@ -13,3 +13,17 @@
     .shell-main { padding-bottom: calc(58px + env(safe-area-inset-bottom) + var(--gap-6)); }
   }
 }
+
+/* The skip link: out of sight until the keyboard reaches it, then over the top left corner on raised paper in a 1px ink border, like the Part of matches. */
+@layer components {
+  .skip-link {
+    position: fixed; z-index: 40; top: var(--gap-2); left: var(--gap-2); padding: 0 var(--gap-3);
+    background: var(--paper-raised); border: 1px solid var(--ink);
+    display: inline-flex; align-items: center; min-height: var(--tap);
+    font-weight: 650; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px;
+    translate: 0 calc(-100% - var(--gap-4));
+    &:focus { translate: none; }
+  }
+  /* the page takes the focus from the skip link and after a navigation, but it isn't a control */
+  .shell-main:focus { outline: none; }
+}

@@ -52,3 +52,11 @@ pub(crate) use shell::Shell;
 pub(crate) use task_list::{ListView, Ranking, TaskList};
 pub(crate) use task_table::TaskTable;
 pub(crate) use why::{WhyLine, WhyMath};
+
+/// An `id` no other element on the page has, starting with `prefix`, for tying a field to the
+/// lines that describe it when the component can be on a page more than once.
+pub(crate) fn unique_id(prefix: &str) -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    format!("{prefix}-{}", NEXT.fetch_add(1, Ordering::Relaxed))
+}

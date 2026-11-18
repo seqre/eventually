@@ -10,48 +10,50 @@
   <link rel="apple-touch-icon" href="/static/web/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="eventually">
   <link data-trunk rel="rust" data-bin="eventually-web" data-wasm-opt="z">
-  <link data-trunk rel="css" href="style/layers.css">
+  <!-- the styles are written into the page, so it draws without waiting on forty files; the fonts
+       stay a file of their own, since their addresses are relative to it -->
+  <link data-trunk rel="inline" href="style/layers.css">
   <link data-trunk rel="css" href="style/fonts.css">
-  <link data-trunk rel="css" href="style/reset.css">
-  <link data-trunk rel="css" href="style/tokens.css">
-  <link data-trunk rel="css" href="style/base.css">
-  <link data-trunk rel="css" href="style/components/action.css">
-  <link data-trunk rel="css" href="style/components/page-head.css">
-  <link data-trunk rel="css" href="style/components/filters.css">
-  <link data-trunk rel="css" href="style/components/form.css">
-  <link data-trunk rel="css" href="style/components/quick-add.css">
-  <link data-trunk rel="css" href="style/components/add.css">
-  <link data-trunk rel="css" href="style/components/install.css">
-  <link data-trunk rel="css" href="style/components/repeats.css">
-  <link data-trunk rel="css" href="style/components/description.css">
-  <link data-trunk rel="css" href="style/components/sidebar.css">
-  <link data-trunk rel="css" href="style/components/topbar.css">
-  <link data-trunk rel="css" href="style/components/tabbar.css">
-  <link data-trunk rel="css" href="style/components/tag.css">
-  <link data-trunk rel="css" href="style/components/task-list.css">
-  <link data-trunk rel="css" href="style/components/why.css">
-  <link data-trunk rel="css" href="style/components/rail.css">
-  <link data-trunk rel="css" href="style/components/lists.css">
-  <link data-trunk rel="css" href="style/components/free-time.css">
-  <link data-trunk rel="css" href="style/components/check-in.css">
-  <link data-trunk rel="css" href="style/components/check-ins.css">
-  <link data-trunk rel="css" href="style/components/effort.css">
-  <link data-trunk rel="css" href="style/components/sub-tasks.css">
-  <link data-trunk rel="css" href="style/components/pacing.css">
-  <link data-trunk rel="css" href="style/components/views.css">
-  <link data-trunk rel="css" href="style/components/task-table.css">
-  <link data-trunk rel="css" href="style/components/gantt.css">
-  <link data-trunk rel="css" href="style/components/category.css">
-  <link data-trunk rel="css" href="style/components/category-tree.css">
-  <link data-trunk rel="css" href="style/components/login.css">
-  <link data-trunk rel="css" href="style/components/people.css">
-  <link data-trunk rel="css" href="style/components/person.css">
-  <link data-trunk rel="css" href="style/components/grabs.css">
-  <link data-trunk rel="css" href="style/components/notifications.css">
-  <link data-trunk rel="css" href="style/components/history.css">
-  <link data-trunk rel="css" href="style/components/search.css">
-  <link data-trunk rel="css" href="style/components/webhooks.css">
-  <link data-trunk rel="css" href="style/components/shell.css">
+  <link data-trunk rel="inline" href="style/reset.css">
+  <link data-trunk rel="inline" href="style/tokens.css">
+  <link data-trunk rel="inline" href="style/base.css">
+  <link data-trunk rel="inline" href="style/components/action.css">
+  <link data-trunk rel="inline" href="style/components/page-head.css">
+  <link data-trunk rel="inline" href="style/components/filters.css">
+  <link data-trunk rel="inline" href="style/components/form.css">
+  <link data-trunk rel="inline" href="style/components/quick-add.css">
+  <link data-trunk rel="inline" href="style/components/add.css">
+  <link data-trunk rel="inline" href="style/components/install.css">
+  <link data-trunk rel="inline" href="style/components/repeats.css">
+  <link data-trunk rel="inline" href="style/components/description.css">
+  <link data-trunk rel="inline" href="style/components/sidebar.css">
+  <link data-trunk rel="inline" href="style/components/topbar.css">
+  <link data-trunk rel="inline" href="style/components/tabbar.css">
+  <link data-trunk rel="inline" href="style/components/tag.css">
+  <link data-trunk rel="inline" href="style/components/task-list.css">
+  <link data-trunk rel="inline" href="style/components/why.css">
+  <link data-trunk rel="inline" href="style/components/rail.css">
+  <link data-trunk rel="inline" href="style/components/lists.css">
+  <link data-trunk rel="inline" href="style/components/free-time.css">
+  <link data-trunk rel="inline" href="style/components/check-in.css">
+  <link data-trunk rel="inline" href="style/components/check-ins.css">
+  <link data-trunk rel="inline" href="style/components/effort.css">
+  <link data-trunk rel="inline" href="style/components/sub-tasks.css">
+  <link data-trunk rel="inline" href="style/components/pacing.css">
+  <link data-trunk rel="inline" href="style/components/views.css">
+  <link data-trunk rel="inline" href="style/components/task-table.css">
+  <link data-trunk rel="inline" href="style/components/gantt.css">
+  <link data-trunk rel="inline" href="style/components/category.css">
+  <link data-trunk rel="inline" href="style/components/category-tree.css">
+  <link data-trunk rel="inline" href="style/components/login.css">
+  <link data-trunk rel="inline" href="style/components/people.css">
+  <link data-trunk rel="inline" href="style/components/person.css">
+  <link data-trunk rel="inline" href="style/components/grabs.css">
+  <link data-trunk rel="inline" href="style/components/notifications.css">
+  <link data-trunk rel="inline" href="style/components/history.css">
+  <link data-trunk rel="inline" href="style/components/search.css">
+  <link data-trunk rel="inline" href="style/components/webhooks.css">
+  <link data-trunk rel="inline" href="style/components/shell.css">
   <link data-trunk rel="copy-dir" href="fonts">
   <link data-trunk rel="copy-file" href="sw.js">
   <link data-trunk rel="copy-file" href="manifest.webmanifest">

@@ -25,6 +25,8 @@ const TODAY_ROOM: i32 = 48;
 
 /// About how many pixels a tick's label needs.
 const TICK_LABEL: i32 = 44;
+/// The same for a label with its year.
+const TICK_LABEL_YEAR: i32 = 64;
 
 /// How much time the chart's width holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -299,14 +301,21 @@ fn axis(span: Span, ticks: &[Date], weekly: bool, width: i32) -> impl IntoView +
     let i18n = use_i18n();
     let today = use_app().today();
     let locale = date_locale(i18n.get_locale_untracked());
-    let limit = if width > 0 {
-        100.0 - f64::from(TICK_LABEL) * 100.0 / f64::from(width)
-    } else {
-        93.0
+    // a label with its year ("Jun 2027") needs more room than one without
+    let limit = |tick: Date| {
+        let year = tick.year() != today.year();
+        match (width > 0, year) {
+            (true, _) => {
+                let label = if year { TICK_LABEL_YEAR } else { TICK_LABEL };
+                100.0 - f64::from(label) * 100.0 / f64::from(width)
+            }
+            (false, false) => 93.0,
+            (false, true) => 89.0,
+        }
     };
     ticks
         .iter()
-        .filter(|&&tick| span.at(tick) < limit)
+        .filter(|&&tick| span.at(tick) < limit(tick))
         .map(|&tick| {
             let label = if weekly {
                 format::short_date(tick, today, locale)

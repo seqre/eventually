@@ -22,6 +22,8 @@ pub(crate) fn Shell() -> impl IntoView {
     provide_context(app);
     listen_for_digests(app);
     search_on_slash();
+    focus_on_navigation();
+    let i18n = use_i18n();
 
     // a 401 sends the browser to the login page, so an error here is anything else
     let failed = RwSignal::new(false);
@@ -45,11 +47,23 @@ pub(crate) fn Shell() -> impl IntoView {
                 })
             }
         >
+            // the first stop for the keyboard, shown only once it has the focus: past the
+            // navigation, to the page itself
+            <a
+                class="skip-link"
+                href="#main"
+                on:click=move |event| {
+                    event.prevent_default();
+                    focus_page(true);
+                }
+            >
+                {t!(i18n, nav.skip)}
+            </a>
             <div class="shell">
                 <Sidebar />
                 <div class="shell-column">
                     <TopBar />
-                    <main class="shell-main">
+                    <main class="shell-main" id="main" tabindex="-1">
                         <Outlet />
                     </main>
                     <ClosedLine />
@@ -58,6 +72,74 @@ pub(crate) fn Shell() -> impl IntoView {
             <TabBar />
         </Show>
     }
+}
+
+/// Takes the focus to the page's title, or to the page while it has none yet. Returns whether
+/// there was a page to take it to. `scroll` brings it into view; after a navigation the router
+/// has already put the page where it should be, at the top or where it was left.
+fn focus_page(scroll: bool) -> bool {
+    let target = document()
+        .query_selector("main h1")
+        .ok()
+        .flatten()
+        .or_else(|| document().get_element_by_id("main"))
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok());
+    let Some(target) = target else {
+        return false;
+    };
+    let options = web_sys::FocusOptions::new();
+    options.set_prevent_scroll(!scroll);
+    let _ = target.focus_with_options(&options);
+    true
+}
+
+/// After a navigation to another page, takes the focus to its title, so a screen reader says
+/// where it is and the next Tab starts in the page, not back at the top of the navigation. A
+/// page that has put the focus in a field of its own, such as Add's, keeps it there. Only the
+/// path counts: a view or filter changed in the address stays on the same page.
+fn focus_on_navigation() {
+    let location = use_location();
+    let previous = StoredValue::new(None::<String>);
+    Effect::new(move || {
+        let path = location.pathname.get();
+        let before = previous.get_value();
+        previous.set_value(Some(path.clone()));
+        if before.is_none_or(|before| before == path) {
+            return;
+        }
+        // the new page draws its title once its data is in, so look for it a few times
+        try_focus_page(&path, 20);
+    });
+}
+
+fn try_focus_page(path: &str, tries: u32) {
+    let path = path.to_owned();
+    set_timeout(
+        move || {
+            // another navigation since, which looks after itself
+            if window().location().pathname().ok().as_deref() != Some(path.as_str()) {
+                return;
+            }
+            let active = document().active_element();
+            let in_page = active.as_ref().is_some_and(|element| {
+                element.closest("main").ok().flatten().is_some() && element.id() != "main"
+            });
+            if in_page {
+                return;
+            }
+            let has_title = document()
+                .query_selector("main h1")
+                .ok()
+                .flatten()
+                .is_some();
+            if has_title || tries == 0 {
+                focus_page(false);
+            } else {
+                try_focus_page(&path, tries - 1);
+            }
+        },
+        std::time::Duration::from_millis(50),
+    );
 }
 
 /// Keeps the unread count current: on start, whenever the app comes back into view, and when the

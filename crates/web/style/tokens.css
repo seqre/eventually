@@ -7,6 +7,8 @@
     --ink-2: #55585e;
     --rule: #dfe0da;
     --rule-strong: var(--ink);
+    /* the edge of a field at rest: 3:1 on raised paper, so the box itself can be seen (WCAG 1.4.11) */
+    --field-edge: #85888e;
     /* the profile */
     --load: #d9dad5;
     --load-edge: var(--paper);

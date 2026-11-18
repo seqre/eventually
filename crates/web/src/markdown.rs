@@ -5,7 +5,7 @@
 //! are linked, and links to them open in a new tab. Styles: `style/components/description.css`.
 
 use pulldown_cmark::{
-    CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream, html,
+    CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream, html,
 };
 use pulldown_cmark_escape::{escape_href, escape_html};
 
@@ -124,6 +124,22 @@ impl Filter {
                     vec![event]
                 }
             }
+            // the description sits under its page's title and its own section head, so its
+            // headings start two levels down: `#` is an h3
+            Event::Start(Tag::Heading {
+                level,
+                id,
+                classes,
+                attrs,
+            }) => vec![Event::Start(Tag::Heading {
+                level: under_section(level),
+                id,
+                classes,
+                attrs,
+            })],
+            Event::End(TagEnd::Heading(level)) => {
+                vec![Event::End(TagEnd::Heading(under_section(level)))]
+            }
             Event::Start(Tag::CodeBlock(_)) => {
                 self.in_code_block = true;
                 vec![event]
@@ -135,6 +151,16 @@ impl Filter {
             Event::Text(text) if self.open.is_empty() && !self.in_code_block => autolink(text),
             event => vec![event],
         }
+    }
+}
+
+/// A heading's level two levels down, as far as h6.
+fn under_section(level: HeadingLevel) -> HeadingLevel {
+    match level {
+        HeadingLevel::H1 => HeadingLevel::H3,
+        HeadingLevel::H2 => HeadingLevel::H4,
+        HeadingLevel::H3 => HeadingLevel::H5,
+        _ => HeadingLevel::H6,
     }
 }
 
@@ -277,7 +303,16 @@ mod tests {
             to_html(
                 "# Steps\n\n- [x] **tape**\n- [ ] ~~old~~ new\n\n| a | b |\n|---|--:|\n| 1 | 2 |"
             ),
-            "<h1>Steps</h1>\n<ul>\n<li><input disabled=\"\" type=\"checkbox\" checked=\"\"/>\n<strong>tape</strong></li>\n<li><input disabled=\"\" type=\"checkbox\"/>\n<del>old</del> new</li>\n</ul>\n<table><thead><tr><th>a</th><th style=\"text-align: right\">b</th></tr></thead><tbody>\n<tr><td>1</td><td style=\"text-align: right\">2</td></tr>\n</tbody></table>\n"
+            "<h3>Steps</h3>\n<ul>\n<li><input disabled=\"\" type=\"checkbox\" checked=\"\"/>\n<strong>tape</strong></li>\n<li><input disabled=\"\" type=\"checkbox\"/>\n<del>old</del> new</li>\n</ul>\n<table><thead><tr><th>a</th><th style=\"text-align: right\">b</th></tr></thead><tbody>\n<tr><td>1</td><td style=\"text-align: right\">2</td></tr>\n</tbody></table>\n"
+        );
+    }
+
+    #[test]
+    fn headings_start_under_the_section_head() {
+        assert_eq!(to_html("## Steps"), "<h4>Steps</h4>\n");
+        assert_eq!(
+            to_html("### Paint\n\n#### Brushes"),
+            "<h5>Paint</h5>\n<h6>Brushes</h6>\n"
         );
     }
 

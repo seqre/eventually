@@ -3,6 +3,7 @@
   "date_locale": "en-GB",
   "nav": {
     "label": "Main",
+    "skip": "Skip to content",
     "quick_add": "Add to the Inbox…",
     "categories": "Categories",
     "manage_categories": "Manage categories",
@@ -215,7 +216,6 @@
   "task_page": {
     "new_title": "Add a task",
     "new_lede": "It goes to the Inbox unless you pick a category.",
-    "edit_title": "Task",
     "in_category": "In <b>{{ name }}</b>.",
     "added_on": "Added {{ on }}.",
     "completed_on": "Completed {{ on }}.",
@@ -925,7 +925,8 @@
     "this_one_after": "This one is for <b>{{ date }}</b>. Done today, the next one comes <b>{{ next }}</b>.",
     "keep": "Give the next one to the same person",
     "keep_hint": "Otherwise each new one is up for grabs in {{ category }}.",
-    "problem": "<b>That isn’t a schedule yet:</b> {{ detail }}."
+    "problem": "<b>That isn’t a schedule yet:</b> {{ detail }}.",
+    "unreadable": "<b>That isn’t a schedule yet.</b> Each box takes a whole number, and the day has to be in its month."
   },
   "schedule": {
     "days_one": "every day",

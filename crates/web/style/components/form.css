@@ -4,7 +4,7 @@
   .form-field { display: grid; gap: 6px; }
   .form-label { font-size: var(--text-s); font-weight: 600; }
   .form-input {
-    width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 0; background: var(--paper-raised);
+    width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 0; background: var(--paper-raised);
     &:focus { border-color: var(--ink); outline: none; }
   }
   .form-hint { font-size: var(--text-s); color: var(--ink-2); }
@@ -41,7 +41,7 @@
   /* whole hours, typed in beside the minute presets */
   .form-hours {
     display: inline-flex; align-items: center; gap: 6px; margin-left: var(--gap-2); font-size: 14px; color: var(--ink-2);
-    & input { width: 4.5em; height: 36px; padding: 0 8px; border: 1px solid var(--rule); background: var(--paper-raised); text-align: right; font-weight: 600; color: var(--ink); }
+    & input { width: 4.5em; height: 36px; padding: 0 8px; border: 1px solid var(--field-edge); background: var(--paper-raised); text-align: right; font-weight: 600; color: var(--ink); }
     & input:focus { border-color: var(--ink); outline: none; }
     &.is-set { color: var(--ink); font-weight: 700; & input { border-color: var(--ink); } }
   }

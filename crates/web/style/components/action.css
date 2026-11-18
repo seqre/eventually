@@ -9,3 +9,16 @@
     &.is-quiet { font-weight: 400; color: var(--ink-2); text-decoration-style: dotted; }
   }
 }
+
+/* Actions set smaller than 44px to fit a row (28px "Show it", the sub-task fold, "Back to today") keep their size
+   but, under a finger, answer across 44px: an invisible box over and under them. */
+@layer components {
+  @media (pointer: coarse) {
+    :is(.attention-item, .notice, .task-table-sorted, .page-head-part) .action, .profile-back, .gantt-to-today, .task-list-fold {
+      position: relative;
+      &::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--tap)) / 2)) 0; }
+    }
+    /* in a ranked list nothing sits beside the tick box, so it answers across 44px both ways */
+    .task-list-row:not(:has(> .task-list-grip)) > .task-list-done::after { content: ""; position: absolute; inset: 0 -7px; }
+  }
+}

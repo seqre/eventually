@@ -139,20 +139,19 @@ pub(crate) fn QuickAdd(
         });
     };
 
-    let problem =
-        Signal::derive(move || matches!(preview.get(), Some(Err(ref e)) if e.detail.is_some()));
-
+    let preview_id = super::unique_id("quick-add-preview");
     view! {
         <form class="quick-add-form" on:submit=add>
             <Field
                 input
                 label
-                problem
+                preview
                 autofocus
+                described_by=preview_id.clone()
                 on_input=Callback::new(typed)
                 on_focus=Callback::new(move |()| focused.set(syntax))
             />
-            <Preview text focused preview parent=parent_title />
+            <Preview id=preview_id text focused preview parent=parent_title />
             <ErrorLine error />
         </form>
     }
@@ -163,11 +162,16 @@ pub(crate) fn QuickAdd(
 fn Field(
     input: NodeRef<Input>,
     label: Signal<String>,
-    problem: Signal<bool>,
+    /// What the server made of the line; one it can't read is a problem.
+    preview: RwSignal<Option<Result<NewTask, ApiError>>>,
     autofocus: bool,
+    /// The preview under it, which says what it understood or what's wrong.
+    described_by: String,
     on_input: Callback<Event>,
     on_focus: Callback<()>,
 ) -> impl IntoView {
+    let problem =
+        Signal::derive(move || matches!(preview.get(), Some(Err(ref e)) if e.detail.is_some()));
     Effect::new(move || {
         if autofocus && let Some(field) = input.get() {
             let _ = field.focus();
@@ -183,6 +187,8 @@ fn Field(
                 placeholder=label
                 enterkeyhint="done"
                 autocomplete="off"
+                aria-describedby=described_by
+                aria-invalid=move || problem.get().to_string()
                 on:input=move |event| on_input.run(event)
                 on:focus=move |_| on_focus.run(())
             />
@@ -223,6 +229,7 @@ fn as_sub_task(
 /// couldn't.
 #[component]
 fn Preview(
+    id: String,
     text: RwSignal<String>,
     focused: RwSignal<bool>,
     preview: RwSignal<Option<Result<NewTask, ApiError>>>,
@@ -245,8 +252,9 @@ fn Preview(
                 detail: Some(detail),
                 ..
             }) => Some(
+                // read out as it appears; what was understood isn't, or every key would be
                 view! {
-                    <span class="quick-add-problem">
+                    <span class="quick-add-problem" role="alert">
                         {t!(i18n, quick_add.problem, <b> = <b />, detail)}
                     </span>
                 }
@@ -255,7 +263,7 @@ fn Preview(
             Err(_) => None,
         }
     };
-    view! { <p class="quick-add-preview" aria-live="polite">{understood}</p> }
+    view! { <p class="quick-add-preview" id=id>{understood}</p> }
 }
 
 /// The parts of a task the preview shows: title, category, effort, deadline, schedule and start

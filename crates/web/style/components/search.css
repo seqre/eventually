@@ -2,7 +2,7 @@
 @layer components {
   .search-field { margin-top: var(--gap-2); }
   .search-box {
-    display: flex; align-items: center; gap: var(--gap-2); height: 40px; padding: 0 10px; border: 1px solid var(--rule); background: var(--paper-raised); color: var(--ink-2);
+    display: flex; align-items: center; gap: var(--gap-2); height: 40px; padding: 0 10px; border: 1px solid var(--field-edge); background: var(--paper-raised); color: var(--ink-2);
     &:focus-within { border-color: var(--ink); }
     & input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; color: var(--ink); }
     & input::placeholder { color: var(--ink-2); }

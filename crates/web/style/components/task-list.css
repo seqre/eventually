@@ -254,6 +254,8 @@
     .task-list.is-paced {
       & .task-list-row { grid-template-columns: var(--lead) minmax(0, 1fr) auto; }
       & .task-list-perday { grid-area: 2 / 3; font-size: var(--text-s); color: var(--ink-2); &:not(.is-none)::after { content: " a day"; } }
+      /* Per day holds the right of the second line, so what else is on that line stops short of it */
+      & .task-list-cat, & .task-list-row:not(:has(> .task-list-cat)) .task-list-due { grid-column: 2; }
     }
   }
   .due-official { color: var(--ink-2); font-size: var(--text-s); font-weight: 400; white-space: nowrap; }

@@ -13,6 +13,10 @@ pub(crate) fn PageHead(
     /// Figures beside the title, such as Next up's hours needed and free.
     #[prop(default = None)]
     figures: Option<ViewFn>,
+    /// Whether the title is someone's own words, such as a task's title, set as written rather
+    /// than in capitals.
+    #[prop(optional)]
+    as_written: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     Effect::new(move || {
@@ -29,7 +33,10 @@ pub(crate) fn PageHead(
     view! {
         <div class="page-head" class:has-figures=has_figures>
             <div class="page-head-text">
-                <h1 class="page-head-title">{title}</h1>
+                // focusable from script, so the shell can take the focus to it after a navigation
+                <h1 class="page-head-title" class:is-as-written=as_written tabindex="-1">
+                    {title}
+                </h1>
                 <p class="page-head-lede">{children()}</p>
             </div>
             {figures.map(|figures| figures.run())}

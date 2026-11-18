@@ -251,7 +251,7 @@ fn DigestsSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
                         TimesProblem::MorningAfterEvening => t!(i18n, settings.morning_after_evening, <b> = <b />).into_any(),
                         TimesProblem::QuietWithoutEnd => t!(i18n, settings.quiet_without_end, <b> = <b />).into_any(),
                     };
-                    view! { <p class="free-time-problem" role="alert">{line}</p> }
+                    view! { <p class="free-time-problem" id=TIMES_PROBLEM role="alert">{line}</p> }
                 })}
                 <p class="form-hint">{t!(i18n, settings.quiet_hint)}</p>
                 <ErrorLine error />
@@ -281,6 +281,10 @@ fn SwitchBox(on: RwSignal<bool>, saved: RwSignal<bool>, children: Children) -> i
     }
 }
 
+/// The lines that say why a time or the days before a reminder can't be read.
+const TIMES_PROBLEM: &str = "times-problem";
+const DUE_SOON_PROBLEM: &str = "due-soon-problem";
+
 /// A box for a time of day, greyed out while its switch is off and dashed while it can't be
 /// read.
 #[component]
@@ -297,6 +301,8 @@ fn TimeBox(
                 inputmode="numeric"
                 autocomplete="off"
                 aria-label=label
+                aria-invalid=move || problem.get().to_string()
+                aria-describedby=TIMES_PROBLEM
                 prop:value=time.text
                 disabled=move || !time.on.get()
                 on:input=move |event| {
@@ -417,6 +423,7 @@ fn RemindersSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
                         label=Signal::derive(move || t_string!(i18n, settings.due_soon_label).to_owned())
                         suffix=Signal::stored(String::new())
                         problem=Signal::derive(move || typed_days().is_none())
+                        problem_id=DUE_SOON_PROBLEM
                         saved
                     />
                     <span>{t!(i18n, settings.due_soon_after)}</span>
@@ -429,7 +436,7 @@ fn RemindersSection(current: RwSignal<NotificationSettings>) -> impl IntoView {
                     {row("stalled", t!(i18n, settings.cadence_stalled).into_any(), stalled)}
                 </ul>
                 <Show when=move || typed_days().is_none()>
-                    <p class="free-time-problem" role="alert">{t!(i18n, settings.due_soon_unreadable, <b> = <b />)}</p>
+                    <p class="free-time-problem" id=DUE_SOON_PROBLEM role="alert">{t!(i18n, settings.due_soon_unreadable, <b> = <b />)}</p>
                 </Show>
                 <p class="form-hint">{t!(i18n, settings.reminders_hint)}</p>
                 <ErrorLine error />

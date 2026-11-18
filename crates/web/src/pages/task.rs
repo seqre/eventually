@@ -606,7 +606,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
     });
 
     view! {
-        <PageHead title=Signal::derive(move || t_string!(i18n, task_page.edit_title).to_owned())>
+        <PageHead title=Signal::derive(move || live.with(|task| task.title.clone())) as_written=true>
             {category_line}
             <AssigneeLine live />
             {repeats_line}
@@ -1102,7 +1102,7 @@ fn TaskFields(
         fields.start_after_deadline().map(|due| {
             let due = format::date(due, today, locale);
             view! {
-                <p class="form-message" role="alert">
+                <p class="form-message" id="task-start-problem" role="alert">
                     {t!(i18n, task_page.start_after_deadline, <b> = <b />, due)}
                 </p>
             }
@@ -1164,7 +1164,14 @@ fn TaskFields(
                 {t!(i18n, task_page.start_label)}
             </label>
             <div class="form-row">
-                <input class="form-input" id="task-start" type="date" bind:value=fields.start />
+                <input
+                    class="form-input"
+                    id="task-start"
+                    type="date"
+                    aria-invalid=move || fields.start_after_deadline().is_some().to_string()
+                    aria-describedby="task-start-problem"
+                    bind:value=fields.start
+                />
                 <Show when=move || !fields.start.get().is_empty()>
                     <button type="button" class="action" on:click=move |_| fields.start.set(String::new())>
                         {t!(i18n, task_page.no_start)}
