@@ -19,6 +19,8 @@ use cot::tasks::db::{DatabaseTaskBackend, TaskQueueApp};
 use cot::{AppBuilder, Project};
 use eventually_api::Problem;
 use eventually_core::Clock;
+use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 
 use crate::accounts;
 use crate::api::ApiApp;
@@ -116,12 +118,22 @@ impl Project for EventuallyProject {
             .middleware(StaticFilesMiddleware::from_context(context))
             .middleware(AuthMiddleware::new())
             .middleware(SessionMiddleware::from_context(context))
+            // registered last, so it wraps the rest: the app's own files are compressed too, and
+            // a phone's first visit doesn't fetch the wasm at its full size
+            .middleware(compression())
             .build()
     }
 
     fn error_handler(&self) -> DynErrorPageHandler {
         DynErrorPageHandler::new(problem_details)
     }
+}
+
+/// Compresses responses with Brotli or gzip, whichever the browser takes, except what's already
+/// compressed: images (by the default rules) and fonts, which WOFF2 compresses itself.
+fn compression() -> CompressionLayer<impl Predicate> {
+    CompressionLayer::new()
+        .compress_when(DefaultPredicate::new().and(NotForContentType::const_new("font/")))
 }
 
 /// Gives Cot, which checks when background jobs are due, the same clock as the rest of eventually.

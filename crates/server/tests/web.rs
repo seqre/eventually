@@ -102,3 +102,66 @@ async fn api_routes_are_not_taken_by_the_app() {
         assert_ne!(body(response).await, index, "{path}");
     }
 }
+
+#[cot::test]
+async fn responses_are_compressed_for_browsers_that_take_it() {
+    let mut client = client().await;
+    let index = body(client.get("/").await.unwrap()).await;
+    let get = |path: &str| {
+        cot::http::Request::get(path)
+            .header("accept-encoding", "gzip, br")
+            .body(cot::Body::empty())
+            .unwrap()
+    };
+
+    let wasm = asset_url(&index, ".wasm").to_owned();
+    for path in ["/", wasm.as_str(), "/api/openapi.json"] {
+        let response = client.request(get(path)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(header(&response, "content-encoding"), "br", "{path}");
+    }
+
+    // a font compresses itself
+    let response = client
+        .request(get("/static/web/fonts/encode-sans-latin.woff2"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers().get("content-encoding").is_none());
+}
+
+#[cot::test]
+async fn a_browser_that_has_the_page_or_a_file_is_told_so() {
+    let mut client = client().await;
+    let index = client.get("/").await.unwrap();
+    let page_tag = header(&index, "etag").to_owned();
+    let index = body(index).await;
+    let wasm = asset_url(&index, ".wasm").to_owned();
+    let file = client.get(&wasm).await.unwrap();
+    let file_tag = header(&file, "etag").to_owned();
+
+    // a client route returns the same page, so the same tag
+    for (path, tag) in [
+        ("/", &page_tag),
+        ("/next-up", &page_tag),
+        (wasm.as_str(), &file_tag),
+    ] {
+        assert!(tag.starts_with("W/\""), "{tag}");
+        let request = cot::http::Request::get(path)
+            .header("if-none-match", tag.as_str())
+            .body(cot::Body::empty())
+            .unwrap();
+        let response = client.request(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED, "{path}");
+        assert_eq!(header(&response, "etag"), tag.as_str(), "{path}");
+        assert_eq!(body(response).await, "", "{path}");
+    }
+
+    let request = cot::http::Request::get("/")
+        .header("if-none-match", "W/\"an-older-build\"")
+        .body(cot::Body::empty())
+        .unwrap();
+    let response = client.request(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body(response).await, index);
+}
