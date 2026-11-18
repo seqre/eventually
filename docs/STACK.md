@@ -128,7 +128,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 ### 3.1 Leptos
 
-- Leptos 0.8 with `leptos_router`, rendered in the browser and built with Trunk 0.22.
+- Leptos 0.8 with `leptos_router`, rendered in the browser and built with Trunk 0.22. `crates/web/.cargo/config.toml` builds the wasm with `--cfg erase_components`, so Leptos erases the types of the views components return instead of generating its rendering code for each: the wasm is about 18% smaller.
 - No server-side rendering. Leptos SSR integrates with a plain Axum router, which Cot doesn't expose, and server functions would add a second API next to the documented one (A2). The browser-rendered app is also the shell the service worker caches (A4).
 - The app talks to the server only through the public API, using the same `eventually-api` types (compiled without schemars) and gloo-net for requests.
 - UI strings live in `crates/web/locales/<locale>.json` and are loaded with leptos_i18n 0.6, whose build script generates typed keys, so a missing key or interpolation value is a compile error. Translations use plural forms (`_one`, `_other`) and inline markup such as `<b>`. Dates are formatted by the browser's `Intl` in the locale named by the `date_locale` key.
@@ -137,14 +137,14 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 - Service worker registration, the notification permission and the push subscription are a handful of browser calls, made through web-sys and wasm-bindgen-futures without a library (A4).
 - The Gantt chart is a Leptos component that draws SVG: bars from start to deadline and dependency arrows (V3).
 - Styling is plain CSS with no preprocessor. Design tokens (colours, spacing, type scale) are custom properties on `:root`, used by the components and the Gantt SVG alike. Stylesheets use native nesting and cascade layers.
-- Each component has its own stylesheet, and its class names start with the component's name. Trunk includes each stylesheet through `rel="css"` and minifies it with lightningcss in release builds (`build.minify = "on_release"`).
+- Each component has its own stylesheet, and its class names start with the component's name. Trunk writes each stylesheet into the page through `rel="inline"`, so the page draws without waiting on forty requests, and minifies it in release builds (`build.minify = "on_release"`). Only `fonts.css` stays a file of its own (`rel="css"`), because its font addresses are relative to it.
 - The PWA parts are a hand-written `sw.js` and `manifest.webmanifest`. The worker is the only JavaScript (A4). It builds a notification's text from the pushed `PushMessage`, so its few English words are outside the locale files.
 - The worker keeps the app shell in a cache: the page, the files it names and the fonts its styles load. A page load waits two seconds at most on the network before the kept page is used, so the app opens on a bad connection and with none. Trunk names its files by their content, so a kept file is served without asking the network, and files of older builds are dropped whenever a newer page arrives. The API is never cached: without a connection the app says so instead of showing old data.
 - The manifest names `/` as the start and the scope, opens the app standalone, and has one shortcut, "Add a task", to `/add`. The icon is drawn from the font by `e2e/scripts/icons.mjs` into `crates/web/icons`, and one drawing serves as both the plain and the maskable icon. The browser's `beforeinstallprompt` is kept from the start, so Settings and Next up can offer to install when the user asks; Safari on an iPhone has no such event, and gets the steps instead.
 
 ### 3.2 Serving the app
 
-- Trunk builds into `crates/server/static/web` with `public_url = "/static/web/"`. The server embeds that directory at compile time through `static_files!("web")` with directory support (6), so Cot serves the files with its cache headers. The server crate's build script tells Cargo to rebuild when the directory changes, because Cargo can't see files added to or removed from an embedded directory on its own.
+- Trunk builds into `crates/server/static/web` with `public_url = "/static/web/"`. The server embeds that directory at compile time through `static_files!("web")` with directory support (6), so Cot serves the files with its cache headers. The server compresses its responses with Brotli or gzip, whichever the browser takes (`tower-http`'s `CompressionLayer`, registered as Cot middleware), leaving out images and fonts; the wasm goes from about 4.1 MB to 1.2 MB. Each static file carries a weak `ETag` from its content and the page one from its own, so once the 24-hour cache time has passed, a browser that still has a file gets `304 Not Modified` instead of the file again. The server crate's build script tells Cargo to rebuild when the directory changes, because Cargo can't see files added to or removed from an embedded directory on its own.
 - `index.html` is served at `/` and by a `/{*path}` route, so reloading on a client-side route returns the app. `/api` routes are not affected by that route.
 - During development, `trunk serve` proxies `/api` to the Cot dev server, and bacon rebuilds the backend.
 - Trunk copies `sw.js` next to the app, and the server answers `/sw.js` with it, without caching, because a service worker only controls the pages under its own path. The manifest and the icons are ordinary static files under `/static/web/`.
@@ -212,6 +212,8 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | SQLite transactions that take the write lock when they begin (`transaction_behavior = "immediate"`) | new issue | concurrent requests that read and then write, such as two logins at once (2.2) | M1b |
 | Default values for model fields (`#[model(default = ...)]`), so a migration can add a non-nullable field to a table that has rows | new issue | the Quick wins settings on the profile | M4a |
 | OpenAPI tags on API routes (`ApiMethodRouter::tags`) and on routers (`Router::api_tags`), kept when routers mounted at the same path are merged | new issue | Swagger UI grouped by area (2.7) | TASKS #22 |
+| Middleware whose response bodies report boxed errors (`Box<dyn Error + Send + Sync>`), such as `tower-http`'s | new issue | compressing responses (3.2) | UI audit |
+| Static files with a weak `ETag`, answering a matching `If-None-Match` with `304 Not Modified` | new issue | cheap revalidation of the Trunk build (3.2) | UI audit |
 
 Anything else found missing later is added the same way.
 
