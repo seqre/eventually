@@ -72,7 +72,7 @@ test("a user keeps a task list in the browser", async ({ page, request }, testIn
     // a deadline for one added without
     await selectTask(page, "Problem set 4");
     await page.getByRole("link", { name: "Edit Problem set 4" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Problem set 4" })).toBeVisible();
     await page.getByRole("radio", { name: "Date" }).check();
     await page.getByLabel("Deadline date").fill("2026-11-02");
     await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
@@ -191,13 +191,14 @@ test("screenshots for review", async ({ page, request }, testInfo) => {
   await selectTask(page, "Start the final project");
   await shoot("upcoming");
   await page.goto(`/tasks/${ids["Essay on error analysis"]}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Essay on error analysis" })).toBeVisible();
   await expect(page.getByText("2 times, 2 h")).toBeVisible();
   await shoot("task");
   await openCategories(page);
   await shoot("categories");
   await page.goto(`/categories/${university.id}/edit`);
   await page.getByRole("button", { name: "Delete category…" }).click();
-  await expect(page.getByRole("group")).toBeVisible();
+  // the question, not the safety margin's group, which may show up first
+  await expect(page.getByRole("group", { name: /has \d+ tasks/ })).toBeVisible();
   await shoot("delete");
 });

@@ -86,6 +86,16 @@ test("a description is written on the task page and read as Markdown", async ({ 
     await mark.hover();
     await expect(page.locator(".description-peek")).toHaveText("Gloss, one tin.");
     await page.screenshot({ path: test.info().outputPath(`peek-${test.info().project.name}.png`) });
+    // the pointer can move onto it to read it, and Escape closes it where the pointer is (WCAG 1.4.13)
+    const peek = page.locator(".description-peek");
+    await peek.hover();
+    await page.waitForTimeout(500);
+    await expect(peek).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(peek).toHaveCount(0);
+    await page.mouse.move(0, 0);
+    await mark.hover();
+    await expect(peek).toBeVisible();
     await page.mouse.move(0, 0);
     await expect(page.locator(".description-peek")).toHaveCount(0);
     await mark.click();

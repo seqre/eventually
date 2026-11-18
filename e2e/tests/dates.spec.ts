@@ -45,7 +45,7 @@ test("a soft deadline in a month further out", async ({ page }) => {
   await test.step("the task page picks a month from a list", async () => {
     const id = await addTask(page, { title: "Renew the passport" });
     await page.goto(`/tasks/${id}`);
-    await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Renew the passport" })).toBeVisible();
     await page.getByRole("radio", { name: "Soft" }).check();
     await page.getByRole("radio", { name: "in a month…" }).check();
     const select = page.getByRole("combobox", { name: "Month" });

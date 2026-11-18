@@ -94,7 +94,7 @@ test("a search finds a task that was rejected", async ({ page }, testInfo) => {
   await expect(page.locator(".search-empty")).toContainText("Nothing has dentsit in its title or description.");
   await page.getByRole("main").getByRole("searchbox", { name: "Search tasks" }).fill("book dent");
   await rows.first().getByRole("link").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Book the dentist" })).toBeVisible();
 });
 
 /** A receiver for webhooks on this machine, keeping what it gets. */

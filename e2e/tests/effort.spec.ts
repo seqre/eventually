@@ -68,7 +68,7 @@ test("a user estimates work and logs it in the browser", async ({ page, request 
 
   await test.step("the task page shows the figures and the log", async () => {
     await page.getByRole("link", { name: "Edit Draft chapter 3" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Task" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Draft chapter 3" })).toBeVisible();
     const figures = page.locator(".effort-figures");
     await expect(figures).toContainText("8 hleft");
     await expect(figures).toContainText("2 hspent");
