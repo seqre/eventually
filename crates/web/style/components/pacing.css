@@ -38,13 +38,15 @@
     stroke: var(--ink); stroke-width: 1.2;
     &.is-soft { stroke-dasharray: 3 3; }
     &.is-yours { stroke-width: 1.5; stroke-dasharray: 7 3 1.5 3; }
+    &.is-preview { stroke: var(--pink-soft); stroke-width: 2; }
     &.is-selected { stroke: var(--pink); }
   }
   .profile-label {
     font: 600 12px var(--font); font-stretch: 85%; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px;
+    &.is-preview { stroke: var(--pink-soft); }
     &.is-selected { fill: var(--pink-ink); }
   }
-  .profile-pin { fill: var(--paper); stroke: var(--ink); stroke-width: 1.2; &.is-yours { stroke-dasharray: 3 2; } &.is-selected { stroke: var(--pink); } }
+  .profile-pin { fill: var(--paper); stroke: var(--ink); stroke-width: 1.2; &.is-yours { stroke-dasharray: 3 2; } &.is-preview { stroke: var(--pink-soft); stroke-width: 2; } &.is-selected { stroke: var(--pink); } }
   .profile-pin-num { font: 700 11px var(--font); font-stretch: 80%; fill: var(--ink); text-anchor: middle; }
   .profile-over-label { font: 700 12px var(--font); font-stretch: 80%; fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
   .profile-day { font: 600 12px var(--font); font-stretch: 80%; fill: var(--ink-2); text-anchor: middle; &.is-weekend { fill: var(--ink); } &.is-today { fill: var(--ink); font-weight: 800; } }

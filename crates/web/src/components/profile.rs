@@ -938,12 +938,19 @@ fn Svg(
             let x = format!("{:.1}", marker.x);
             let ids = marker.task_ids.clone();
             let is_selected = move || picked.run((ids.clone(), false));
+            let is_preview = {
+                let ids = marker.task_ids.clone();
+                let is_selected = is_selected.clone();
+                move || picked.run((ids.clone(), true)) && !is_selected()
+            };
             let label = marker.label.map(|(label_x, label_y, leftward, text)| {
                 let is_selected = is_selected.clone();
+                let is_preview = is_preview.clone();
                 view! {
                     <text
                         class="profile-label"
                         class:is-selected=is_selected
+                        class:is-preview=is_preview
                         x=format!("{label_x:.1}")
                         y=format!("{label_y:.1}")
                         text-anchor=if leftward { "end" } else { "start" }
@@ -954,11 +961,13 @@ fn Svg(
             });
             let pin = marker.pin.map(|(cy, number)| {
                 let is_selected = is_selected.clone();
+                let is_preview = is_preview.clone();
                 view! {
                     <circle
                         class="profile-pin"
                         class:is-yours=marker.yours
                         class:is-selected=is_selected
+                        class:is-preview=is_preview
                         cx=x.clone()
                         cy=format!("{cy:.1}")
                         r="8"
@@ -972,6 +981,7 @@ fn Svg(
                     class:is-soft=marker.soft
                     class:is-yours=marker.yours
                     class:is-selected=is_selected
+                    class:is-preview=is_preview
                     x1=x.clone()
                     y1=format!("{:.1}", marker.top)
                     x2=x.clone()

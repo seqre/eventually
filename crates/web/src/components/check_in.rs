@@ -122,7 +122,8 @@ pub(crate) fn CheckInChooser(
     }
 }
 
-/// "Other…", then a field for the hours worked, logged with Enter or "Log it".
+/// "Other…", then a field for the time worked, written like quick-add's effort (`45m`, `1h30m`)
+/// or in hours, logged with Enter or "Log it".
 #[component]
 fn OtherHours(
     on_log: Callback<Option<i64>>,
@@ -163,10 +164,9 @@ fn OtherHours(
             <span class="check-in-other">
                 <input
                     node_ref=other_input
-                    inputmode="decimal"
                     aria-label=move || t_string!(i18n, check_in.hours_label)
                     aria-invalid=move || invalid.get().to_string()
-                    placeholder="1.5"
+                    placeholder="1h30m"
                     on:input=move |_| invalid.set(false)
                     on:keydown=move |event: KeyboardEvent| {
                         if event.key() == "Enter" {
@@ -175,7 +175,6 @@ fn OtherHours(
                         }
                     }
                 />
-                <span aria-hidden="true">{t!(i18n, task_page.hours_suffix)}</span>
                 <button type="button" class="action" disabled=busy on:click=move |_| log_other()>
                     {t!(i18n, check_in.log_it)}
                 </button>

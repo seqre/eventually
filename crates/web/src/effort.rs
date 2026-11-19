@@ -3,6 +3,8 @@
 //! The API speaks hours with fractions; everything here works in whole minutes, as the server
 //! stores them.
 
+use jiff::SignedDuration;
+
 /// The minute presets offered for input, below one hour.
 pub(crate) const PRESETS: [i64; 3] = [5, 15, 30];
 
@@ -89,11 +91,24 @@ pub(crate) fn parse_hours(text: &str) -> Option<i64> {
     text.trim().parse().ok().filter(|hours| *hours >= 1)
 }
 
-/// A duration typed after "Other…", in hours with an optional fraction, as minutes.
+/// A duration typed after "Other…", as minutes: written as quick-add writes an effort (`45m`,
+/// `1h30m`, `1.5h`, `90 min`), or as a bare number of hours with an optional fraction (`1.5`).
 pub(crate) fn parse_duration(text: &str) -> Option<i64> {
-    let hours: f64 = text.trim().replace(',', ".").parse().ok()?;
-    let minutes = minutes(hours);
-    (hours.is_finite() && minutes >= 1).then_some(minutes)
+    let text = text.trim().to_lowercase();
+    let minutes = match text.replace(',', ".").parse::<f64>() {
+        Ok(hours) if hours.is_finite() => minutes(hours),
+        Ok(_) => return None,
+        Err(_) => {
+            let duration: SignedDuration = text.parse().ok()?;
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "saturates, and the server checks the range"
+            )]
+            let minutes = (duration.as_secs_f64() / 60.0).round() as i64;
+            minutes
+        }
+    };
+    (minutes >= 1).then_some(minutes)
 }
 
 /// A day's free time typed in hours, with an optional fraction, from 0 to 24 (F1), as minutes.
@@ -147,6 +162,15 @@ mod tests {
         assert_eq!(parse_duration("0.25"), Some(15));
         assert_eq!(parse_duration("0"), None);
         assert_eq!(parse_duration("soon"), None);
+        assert_eq!(parse_duration("45m"), Some(45));
+        assert_eq!(parse_duration(" 1h30m "), Some(90));
+        assert_eq!(parse_duration("1h 20m"), Some(80));
+        assert_eq!(parse_duration("1.5h"), Some(90));
+        assert_eq!(parse_duration("90min"), Some(90));
+        assert_eq!(parse_duration("2H"), Some(120));
+        assert_eq!(parse_duration("0m"), None);
+        assert_eq!(parse_duration("-30m"), None);
+        assert_eq!(parse_duration("30"), Some(1800));
         assert_eq!(minutes(hours(95)), 95);
         assert_eq!(parse_day("2,5"), Some(150));
         assert_eq!(parse_day("0"), Some(0));
