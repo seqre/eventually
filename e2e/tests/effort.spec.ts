@@ -136,3 +136,40 @@ test("a user estimates work and logs it in the browser", async ({ page, request 
     await expect(row("Email the supervisor")).toContainText("30 min");
   });
 });
+
+test("the time worked can be written the way quick-add writes an effort", async ({ page, request }) => {
+  const username = await createUser(request, "other-time");
+  await request.post("/api/v1/session", { data: { username, password: "password" } });
+  await request.post("/api/v1/tasks", { data: { title: "Read the paper", effort: 10 } });
+  const row = page.getByRole("listitem").filter({ hasText: "Read the paper" });
+  await logIn(page, username, "/inbox");
+  await selectTask(page, "Read the paper");
+  await page.getByRole("button", { name: "Worked on it" }).click();
+  await page.getByRole("button", { name: "Other…" }).click();
+  const field = page.getByRole("textbox", { name: "Time worked" });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("placeholder", "1h30m");
+
+  await test.step("text it can't read says how to write it", async () => {
+    await field.fill("soon");
+    await field.press("Enter");
+    await expect(page.getByRole("alert")).toHaveText("Write the time like 45m or 1h30m, or as hours, like 1.5.");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+  });
+
+  await test.step("1h30m is logged as an hour and a half", async () => {
+    await field.fill("1h30m");
+    await field.press("Enter");
+    await expect(row.getByRole("status")).toHaveText(/Logged 1 h 30 min\. 8 h 30 min left\./);
+  });
+
+  await test.step("45m and bare hours work too", async () => {
+    for (const [typed, logged, left] of [["45m", "45 min", "7 h 45 min"], ["0.25", "15 min", "7 h 30 min"]]) {
+      await page.getByRole("button", { name: "Worked on it" }).click();
+      await page.getByRole("button", { name: "Other…" }).click();
+      await field.fill(typed);
+      await page.getByRole("button", { name: "Log it" }).click();
+      await expect(row.getByRole("status")).toHaveText(new RegExp(`Logged ${logged}\\. ${left} left\\.`));
+    }
+  });
+});

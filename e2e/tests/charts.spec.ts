@@ -112,6 +112,21 @@ test("the pointer over the chart lights up its task in the list and names it", a
     await page.screenshot({ path: testInfo.outputPath(`hover-${testInfo.project.name}.png`), fullPage: true });
   });
 
+  await test.step("the task under the pointer lights up its deadline too", async () => {
+    const marker = svg.locator(".profile-marker");
+    const tag = svg.locator(testInfo.project.name === "phone" ? ".profile-pin" : ".profile-label");
+    await expect(marker).toHaveCount(1);
+    await expect(marker).toHaveClass(/is-preview/);
+    await expect(tag).toHaveClass(/is-preview/);
+    await page.getByRole("heading", { level: 1, name: "Next up" }).hover();
+    await expect(marker).not.toHaveClass(/is-preview/);
+    // from its row in the list as well
+    await page.locator("main .task-list-row", { hasText: "Report" }).hover();
+    await expect(marker).toHaveClass(/is-preview/);
+    await expect(tag).toHaveClass(/is-preview/);
+    await page.screenshot({ path: testInfo.outputPath(`hover-deadline-${testInfo.project.name}.png`), fullPage: true });
+  });
+
   await test.step("a task closed since is named in the key", async () => {
     await logged.nth(1).hover();
     await expect(pointed).toHaveText("Essay");
