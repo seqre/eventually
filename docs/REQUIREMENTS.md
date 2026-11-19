@@ -56,7 +56,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **T3.** Effort is optional. An unestimated task is clearly marked, and it is left out of pacing and Quick wins until it gets an estimate. Check-ins on it still count towards its time spent.
 - **T4.** Remaining effort is tracked separately from the original estimate.
 - **T5.** On a task without sub-tasks, progress is reported in two ways:
-  - a one-tap "worked on it" check-in, which logs activity and can carry a duration; the duration is added to the task's time spent and subtracted from its remaining effort. It counts on the day the work was done, today unless the user picks an earlier day
+  - a one-tap "worked on it" check-in, which logs activity and can carry a duration; the duration is added to the task's time spent and subtracted from its remaining effort. It counts on the day the work was done, today unless the user picks an earlier day. A duration of their own is written as quick-add writes an effort (`45m`, `1h30m`) or in hours (`1.5`)
   - updating remaining effort directly, which overrides whatever it was before and doesn't change time spent.
 
   Every task shows its time spent so far. On a task with sub-tasks, that includes the time spent on all of them.
