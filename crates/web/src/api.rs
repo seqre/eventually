@@ -11,9 +11,12 @@ use eventually_api::{
     NewWebhook, NotificationChoices, NotificationFeed, NotificationSettings, PacingDays,
     PacingSummary, PasswordResetCheck, Person, Place, Problem, PushDevice, PushKey, QuickAdd,
     RankedListQuery, RankingWeights, ScheduleDates, SchedulePreview, SearchQuery, SearchResults,
-    Task, TaskStateFilter, TestPush, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile,
+    Statistics, StatisticsBy, StatisticsPeriod, StatisticsQuery, StatisticsWhose, Task,
+    TaskStateFilter, TestPush, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile,
     UpdatePushDevice, UpdateTask, UpdateWebhook, User, Webhook, WebhookDelivery, WebhookSecret,
 };
+use std::fmt::Write as _;
+
 use gloo_net::http::{Request, Response};
 use jiff::civil::Date;
 use leptos::prelude::window;
@@ -272,6 +275,29 @@ pub(crate) async fn pacing() -> ApiResult<PacingSummary> {
 /// The user's days in a range, as far as there is anything to show (F4, F10).
 pub(crate) async fn pacing_days(from: Date, to: Date) -> ApiResult<PacingDays> {
     get(&format!("/api/v1/me/pacing/days?from={from}&to={to}")).await
+}
+
+/// What happened to the tasks the user can see in each week or month of a period (R1–R4).
+pub(crate) async fn statistics(query: &StatisticsQuery) -> ApiResult<Statistics> {
+    let period = match query.period {
+        StatisticsPeriod::Weeks4 => "4w",
+        StatisticsPeriod::Months3 => "3m",
+        StatisticsPeriod::Year => "1y",
+        StatisticsPeriod::All => "all",
+    };
+    let by = match query.by {
+        StatisticsBy::Week => "week",
+        StatisticsBy::Month => "month",
+    };
+    let whose = match query.whose {
+        StatisticsWhose::Everyone => "everyone",
+        StatisticsWhose::Mine => "mine",
+    };
+    let mut url = format!("/api/v1/me/statistics?period={period}&by={by}&whose={whose}");
+    if let Some(category_id) = query.category_id {
+        let _ = write!(url, "&category_id={category_id}");
+    }
+    get(&url).await
 }
 
 /// The user's safety margin (M2, M5, M6).

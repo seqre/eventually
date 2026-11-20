@@ -1,0 +1,52 @@
+/* Statistics (R1–R4): the tasks created and closed in each week or month as pairs of columns, and the tasks open at the end of each on a strip under them. Grey and ink only; the week or month under the pointer takes the pink wash. */
+@layer components {
+  .statistics-filters { margin-top: var(--gap-4); }
+  .statistics { margin-top: var(--gap-4); border-top: 2px solid var(--rule-strong); border-bottom: 1px solid var(--rule); padding: var(--gap-2) 0; }
+  .statistics-scroll {
+    overflow-x: auto; scrollbar-width: thin;
+    &:focus-visible { outline-offset: -2px; }
+  }
+  .statistics-scroll > svg { display: block; max-width: none; height: auto; }
+  .statistics .is-compact { display: none; }
+  @media (max-width: 760px) { .statistics .is-wide { display: none; } .statistics .is-compact { display: block; } }
+  /* only the weeks and months hear the pointer, through the columns drawn over them */
+  .statistics-scroll svg :not(.statistics-hit) { pointer-events: none; }
+  .statistics-hit { fill: transparent; pointer-events: all; transition: fill var(--ease); }
+  .statistics-bucket.is-preview .statistics-hit { fill: var(--pink-wash); }
+  .statistics-grid { stroke: var(--rule); stroke-width: 1; }
+  .statistics-axis { stroke: var(--ink); stroke-width: 1; }
+  .statistics-figure { font: 500 12px var(--font); font-stretch: 80%; fill: var(--ink-2); text-anchor: end; dominant-baseline: middle; }
+  .statistics-label { font: 600 12px var(--font); font-stretch: 80%; fill: var(--ink-2); text-anchor: middle; }
+  .statistics-bucket.is-preview .statistics-label { fill: var(--ink); }
+  .statistics-created { fill: var(--load); }
+  .statistics-completed { fill: var(--ink); stroke: var(--paper); stroke-width: .75; }
+  .statistics-skipped { fill: var(--logged); stroke: var(--paper); stroke-width: .75; }
+  /* turned down: an empty box, inset by half its line so it keeps the column's width */
+  .statistics-rejected { fill: var(--paper); stroke: var(--ink); stroke-width: 1; }
+  .statistics-open { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+  .statistics-dot { fill: var(--ink); stroke: var(--paper); stroke-width: 1; }
+  /* the week or month under the pointer, on a line of its own that is always there, so nothing moves */
+  .statistics-pointed {
+    min-height: 1.5em; margin-top: var(--gap-2); font-size: var(--text-s); color: var(--ink);
+    & i { display: inline-block; width: 14px; height: 10px; vertical-align: -1px; margin-right: 6px; background: var(--pink-wash); box-shadow: inset 0 0 0 1px var(--pink-soft); }
+  }
+  .statistics-key {
+    margin-top: var(--gap-1);
+    & .statistics-key-created i { background: var(--load); }
+    & .statistics-key-completed i { background: var(--ink); }
+    & .statistics-key-skipped i { background: var(--logged); }
+    & .statistics-key-rejected i { background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink); }
+    & .statistics-key-open i { height: 0; border-top: 1.5px solid var(--ink); vertical-align: 3px; }
+    & .statistics-table-toggle { margin-left: auto; min-height: 0; font-size: var(--text-s); }
+  }
+  .statistics-table {
+    margin-bottom: var(--gap-4);
+    & tbody tr { cursor: default; }
+    & tbody th {
+      padding: 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: baseline; white-space: nowrap;
+      font-size: inherit; font-weight: 600; font-stretch: 100%; text-transform: none; letter-spacing: 0; color: var(--ink);
+    }
+  }
+  .statistics-empty { margin-top: var(--gap-5); color: var(--ink-2); }
+  @media (prefers-reduced-motion: reduce) { .statistics-hit { transition: none; } }
+}

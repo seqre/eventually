@@ -316,6 +316,9 @@ fn Sidebar() -> impl IntoView {
                 <a class="sidebar-item" href="/history" aria-current=current("/history", false)>
                     {t!(i18n, nav.history)}
                 </a>
+                <a class="sidebar-item" href="/statistics" aria-current=current("/statistics", false)>
+                    {t!(i18n, nav.statistics)}
+                </a>
             </section>
             <section>
                 <h2 class="sidebar-heading">{t!(i18n, nav.categories)}</h2>

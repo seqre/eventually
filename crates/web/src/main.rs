@@ -45,8 +45,8 @@ use crate::pages::{
     AccountsPage, AddPage, CategoriesPage, CategoryHistoryPage, CategoryPage, EditCategoryPage,
     HistoryPage, InboxPage, InvitationsPage, JoinPage, LoginPage, MyHistoryPage, NewTaskPage,
     NewWebhookPage, NextUpPage, NotFoundPage, NotificationsPage, QuickWinsPage, RankingPage,
-    ResetPasswordPage, SearchPage, ServerWebhooksPage, SettingsPage, SharingPage, TaskPage,
-    UpForGrabsPage, WebhookPage, WheneverPage,
+    ResetPasswordPage, SearchPage, ServerWebhooksPage, SettingsPage, SharingPage, StatisticsPage,
+    TaskPage, UpForGrabsPage, WebhookPage, WheneverPage,
 };
 
 fn main() {
@@ -82,6 +82,7 @@ fn App() -> impl IntoView {
                         <Route path=path!("/settings") view=SettingsPage />
                         <Route path=path!("/settings/history") view=MyHistoryPage />
                         <Route path=path!("/history") view=HistoryPage />
+                        <Route path=path!("/statistics") view=StatisticsPage />
                         <Route path=path!("/search") view=SearchPage />
                         <Route path=path!("/notifications") view=NotificationsPage />
                         <Route path=path!("/admin") view=AccountsPage />

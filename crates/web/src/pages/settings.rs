@@ -226,6 +226,7 @@ fn AccountSection() -> impl IntoView {
                 <a class="action" href="/settings/history">{t!(i18n, history.mine_link)}</a>
                 // the sidebar's way to them isn't there on a phone
                 <a class="action settings-phone-only" href="/history">{t!(i18n, history.link)}</a>
+                <a class="action settings-phone-only" href="/statistics">{t!(i18n, statistics.link)}</a>
                 <Show when=move || app.is_admin()>
                     <a class="action" href="/admin">{t!(i18n, settings.admin_link)}</a>
                 </Show>
