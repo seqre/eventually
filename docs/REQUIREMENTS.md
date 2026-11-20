@@ -36,7 +36,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 | **Whenever** | A user's list of tasks without a deadline, across all categories, to pick up when there's time. |
 | **Up for grabs** | Unassigned tasks from all of a user's shared categories. |
 | **Quick wins** | An optional list of a user's short tasks, with or without a deadline. |
-| **Statistics** | A page of charts about how the work went over time: what was created and closed, and how much stayed open. |
+| **Statistics** | A page of charts about how the work went over time: what was created and closed and how much stayed open, how estimates and deadlines held, how the categories stand, how long tasks wait, and on which days of the week work gets done. |
 
 ---
 
@@ -182,6 +182,11 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **R2.** Only tasks without sub-tasks count, since a task with sub-tasks only groups them, and each occurrence of a recurring task counts as a task of its own. A task counts on the day it was created and the day it was closed, an earlier day it was moved to included (K9). Deleted tasks don't count.
 - **R3.** The tasks closed in each week or month, with completed, rejected and skipped told apart. Every other figure that counts closed tasks counts only the completed ones.
 - **R4.** The tasks created in each week or month, next to those closed, and the tasks open at the end of each, however long ago they were created, so it shows whether the pile grows.
+- **R5.** For the tasks completed in each week or month that have an estimate and some time logged, the time logged against the estimate: how many took longer than estimated, and the median of the time logged divided by the estimate. It can be set against the first estimate each task was given, as the history of changes keeps it (H1; the current one for a task whose history doesn't reach back to it), or the current one, the first by default. The same is shown for each category over the whole period.
+- **R6.** For each category, with the categories inside it added in and shown under it: the tasks open now, the effort left on them, and the tasks completed in the period.
+- **R7.** How long tasks wait, counted from the day they were created or their start date (T8), whichever is later: the median and average number of days the tasks completed in each week or month took, and the median and average age of the open tasks today, with how many are under a week, under four weeks, under 3, 6 and 12 months, and older. An open task that can't be started yet isn't counted.
+- **R8.** The tasks with a deadline completed in each week or month, by the day of their deadline (the last day of a soft one's window) or after it.
+- **R9.** The tasks completed and the hours logged on each day of the week over the period. With only the user's own tasks, only the hours they logged count.
 
 ### 3.13 Platform
 
