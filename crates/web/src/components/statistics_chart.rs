@@ -41,13 +41,13 @@ struct Frame {
 
 const WIDE: Frame = Frame {
     width: 840.0,
-    height: 352.0,
+    height: 308.0,
     left: 36.0,
     right: 12.0,
     top: 14.0,
-    base: 260.0,
-    strip_top: 300.0,
-    strip_base: 338.0,
+    base: 170.0,
+    strip_top: 210.0,
+    strip_base: 294.0,
     min_step: 48.0,
     max_column: 22.0,
     label_width: 56.0,
@@ -56,13 +56,13 @@ const WIDE: Frame = Frame {
 
 const COMPACT: Frame = Frame {
     width: 358.0,
-    height: 292.0,
+    height: 268.0,
     left: 28.0,
     right: 6.0,
     top: 12.0,
-    base: 204.0,
-    strip_top: 244.0,
-    strip_base: 280.0,
+    base: 144.0,
+    strip_top: 184.0,
+    strip_base: 254.0,
     min_step: 24.0,
     max_column: 12.0,
     label_width: 46.0,
@@ -105,6 +105,11 @@ struct Drawing {
     /// The line of open tasks through the points.
     open: String,
 }
+
+/// How far a rejected box is drawn in from its column's edge: half the paper stroke the filled
+/// boxes have round them, which is where their fill seems to end, and half its own ink line, so
+/// all of the line is inside.
+const REJECTED_INSET: f64 = 0.375 + 0.5;
 
 #[expect(clippy::cast_precision_loss, reason = "a few hundred weeks")]
 fn float(n: usize) -> f64 {
@@ -472,7 +477,7 @@ fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -
                     {rect("statistics-created", bucket.created, 0.0)}
                     {rect("statistics-completed", bucket.completed, 0.0)}
                     {rect("statistics-skipped", bucket.skipped, 0.0)}
-                    {rect("statistics-rejected", bucket.rejected, 0.5)}
+                    {rect("statistics-rejected", bucket.rejected, REJECTED_INSET)}
                     {label}
                 </g>
             }
