@@ -97,10 +97,10 @@ struct Drawn {
 struct Drawing {
     frame: Frame,
     width: f64,
-    /// The gridlines of the columns, each with its figure.
-    grid: Vec<(f64, String)>,
-    /// The strip's top gridline, with its figure.
-    strip_grid: (f64, String),
+    /// The gridlines of the columns, each with its figure where there's room for it.
+    grid: Vec<(f64, Option<String>)>,
+    /// The gridlines of the strip, each with its figure where there's room for it.
+    strip_grid: Vec<(f64, Option<String>)>,
     buckets: Vec<Drawn>,
     /// The line of open tasks through the points.
     open: String,
@@ -117,18 +117,35 @@ fn float(n: usize) -> f64 {
 }
 
 /// The top of a scale that holds `highest`, and the gap between its gridlines: a round step of
-/// 1, 2 or 5 times a power of ten, with at most four gaps.
-fn nice(highest: u32) -> (u32, u32) {
+/// 1, 2 or 5 times a power of ten, with at most `gaps` gaps.
+fn nice(highest: u32, gaps: u32) -> (u32, u32) {
     let mut power = 1;
     loop {
         for step in [power, 2 * power, 5 * power] {
-            if highest <= step * 4 {
+            if highest <= step * gaps {
                 return (highest.div_ceil(step).max(1) * step, step);
             }
         }
         power *= 10;
     }
 }
+
+/// The gridlines from 0 to `top`, `gap` apart, at the heights `y` gives, each with its figure
+/// unless the figures would crowd: then every other one, or fewer, from 0.
+fn gridlines(top: u32, gap: u32, y: impl Fn(u32) -> f64) -> Vec<(f64, Option<String>)> {
+    let apart = y(0) - y(gap);
+    let every = (FIGURE_HEIGHT / apart).ceil().max(1.0);
+    (0..=top)
+        .step_by(usize::try_from(gap).unwrap_or(1))
+        .map(|n| {
+            let named = f64::from(n / gap) % every == 0.0;
+            (y(n), named.then(|| n.to_string()))
+        })
+        .collect()
+}
+
+/// The least room a gridline's figure needs from the next one's.
+const FIGURE_HEIGHT: f64 = 16.0;
 
 fn closed(bucket: &StatisticsBucket) -> u32 {
     bucket.completed + bucket.skipped + bucket.rejected
@@ -144,14 +161,15 @@ fn draw(frame: Frame, buckets: &[StatisticsBucket], label: &dyn Fn(Date) -> Stri
         .map(|bucket| bucket.created.max(closed(bucket)))
         .max()
         .unwrap_or(0);
-    let (top, gap) = nice(highest);
+    let (top, gap) = nice(highest, 4);
     let y = |n: u32| frame.base - f64::from(n) / f64::from(top) * (frame.base - frame.top);
-    let grid = (0..=top)
-        .step_by(usize::try_from(gap).unwrap_or(1))
-        .map(|n| (y(n), n.to_string()))
-        .collect();
+    let grid = gridlines(top, gap, y);
 
-    let (strip_top, _) = nice(buckets.iter().map(|bucket| bucket.open).max().unwrap_or(0));
+    // the strip is lower but has more lines, so its figures can be read off it
+    let (strip_top, strip_gap) = nice(
+        buckets.iter().map(|bucket| bucket.open).max().unwrap_or(0),
+        6,
+    );
     let strip_y = |n: u32| {
         frame.strip_base
             - f64::from(n) / f64::from(strip_top) * (frame.strip_base - frame.strip_top)
@@ -198,7 +216,7 @@ fn draw(frame: Frame, buckets: &[StatisticsBucket], label: &dyn Fn(Date) -> Stri
         frame,
         width,
         grid,
-        strip_grid: (strip_y(strip_top), strip_top.to_string()),
+        strip_grid: gridlines(strip_top, strip_gap, strip_y),
         buckets: drawn,
         open: open.trim_end().to_owned(),
     }
@@ -433,21 +451,26 @@ fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -
             }
         })
     };
-    let grid = drawing
-        .grid
-        .into_iter()
-        .map(|(y, figure)| {
-            let y = format!("{y:.1}");
-            view! {
-                <line class="statistics-grid" x1=frame.left x2=drawing.width - frame.right y1=y.clone() y2=y.clone() />
-                <text class="statistics-figure" x=frame.left - 6.0 y=y>{figure}</text>
-            }
-        })
-        .collect_view();
-    let (strip_y, strip_figure) = drawing.strip_grid;
+    let right = drawing.width - frame.right;
+    let gridlines = |lines: Vec<(f64, Option<String>)>| {
+        lines
+            .into_iter()
+            .map(|(y, figure)| {
+                let y = format!("{y:.1}");
+                let figure = figure.map(|figure| {
+                    view! { <text class="statistics-figure" x=frame.left - 6.0 y=y.clone()>{figure}</text> }
+                });
+                view! {
+                    <line class="statistics-grid" x1=frame.left x2=right y1=y.clone() y2=y.clone() />
+                    {figure}
+                }
+            })
+            .collect_view()
+    };
+    let grid = gridlines(drawing.grid);
+    let strip_grid = gridlines(drawing.strip_grid);
     // drawn over the line, so each point sits on top of it
     let dots: Vec<(f64, f64)> = drawing.buckets.iter().map(|bucket| bucket.dot).collect();
-    let strip_y = format!("{strip_y:.1}");
     let buckets = drawing
         .buckets
         .into_iter()
@@ -507,10 +530,8 @@ fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -
             {grid}
             {buckets}
             <line class="statistics-axis" x1=frame.left x2=drawing.width - frame.right y1=frame.base y2=frame.base />
-            <line class="statistics-grid" x1=frame.left x2=drawing.width - frame.right y1=strip_y.clone() y2=strip_y.clone() />
-            <text class="statistics-figure" x=frame.left - 6.0 y=strip_y>{strip_figure}</text>
+            {strip_grid}
             <line class="statistics-axis" x1=frame.left x2=drawing.width - frame.right y1=frame.strip_base y2=frame.strip_base />
-            <text class="statistics-figure" x=frame.left - 6.0 y=frame.strip_base>"0"</text>
             <path class="statistics-open" d=drawing.open />
             {dots}
         </svg>
