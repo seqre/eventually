@@ -1,5 +1,6 @@
-//! Statistics (R1–R4): the tasks created and closed in each week or month, and how many stayed
-//! open, counted for the reader on their own days.
+//! Statistics (R1–R9): the tasks created and closed in each week or month, how many stayed
+//! open and how their estimates and deadlines went, by category, age and day of the week,
+//! counted for the reader on their own days.
 
 mod common;
 
@@ -263,4 +264,120 @@ async fn shared_categories_count_everyone_and_mine_counts_only_mine() {
         .get(&mut server, &format!("/api/v1/me/statistics?{work_only}"))
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "Work isn't shared with ben");
+}
+
+#[cot::test]
+async fn estimates_deadlines_categories_age_and_weekdays() {
+    let mut server = TestServer::new(MONDAY).await;
+    let mut bob = server.user("bob").await;
+
+    // estimated at 2 hours, then at 4, and done in 3
+    let paint = create(
+        &mut server,
+        &mut bob,
+        json!({ "title": "Paint", "effort": 2.0 }),
+    )
+    .await;
+    let path = format!("/api/v1/tasks/{}", paint["id"]);
+    send(
+        &mut server,
+        &mut bob,
+        "PATCH",
+        &path,
+        Some(json!({ "effort": 4.0 })),
+        StatusCode::OK,
+    )
+    .await;
+    send(
+        &mut server,
+        &mut bob,
+        "POST",
+        &format!("{path}/check-ins"),
+        Some(json!({ "duration": 3.0 })),
+        StatusCode::CREATED,
+    )
+    .await;
+    act(&mut server, &mut bob, &paint, "complete").await;
+    let bills = create(
+        &mut server,
+        &mut bob,
+        json!({ "title": "Pay the bills", "deadline": { "type": "hard", "date": "2026-11-03" } }),
+    )
+    .await;
+    act(&mut server, &mut bob, &bills, "complete").await;
+    let taxes = create(
+        &mut server,
+        &mut bob,
+        json!({ "title": "File taxes", "deadline": { "type": "hard", "date": "2026-11-04" } }),
+    )
+    .await;
+    let work = category(&mut server, &mut bob, json!({ "name": "Work" })).await;
+    let reports = category(
+        &mut server,
+        &mut bob,
+        json!({ "name": "Reports", "parent_id": work["id"] }),
+    )
+    .await;
+    for (title, effort, category) in [("Plan", 1.0, &work), ("Q4 report", 3.0, &reports)] {
+        let body = json!({ "title": title, "effort": effort, "category_id": category["id"] });
+        create(&mut server, &mut bob, body).await;
+    }
+    // can't be worked on yet, so it hasn't started waiting
+    create(
+        &mut server,
+        &mut bob,
+        json!({ "title": "Someday", "start_date": "2026-12-01" }),
+    )
+    .await;
+
+    // Friday: late
+    server.clock.advance(days(4));
+    act(&mut server, &mut bob, &taxes, "complete").await;
+
+    let body = get(&mut server, &mut bob, "/api/v1/me/statistics?period=4w").await;
+    let week = &body["buckets"][3];
+    assert_eq!(week["first"], "2026-11-02");
+    assert_eq!((&week["on_time"], &week["late"]), (&json!(1), &json!(1)));
+    assert_eq!(
+        week["estimate"],
+        json!({
+            "first": { "tasks": 1, "over": 1, "median": 1.5 },
+            "current": { "tasks": 1, "over": 0, "median": 0.75 },
+        })
+    );
+    assert_eq!(week["lifetime"]["tasks"], 3);
+    assert_eq!(week["lifetime"]["median_days"], 0.0);
+
+    assert_eq!(
+        body["age"]["spread"],
+        json!({ "tasks": 2, "median_days": 4.0, "average_days": 4.0 }),
+        "Plan and the report, four days old"
+    );
+    assert_eq!(
+        body["age"]["bands"][0],
+        json!({ "band": "under_a_week", "tasks": 2 })
+    );
+
+    let row = |id: &Value| {
+        body["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["category_id"] == *id)
+            .unwrap()
+            .clone()
+    };
+    let work_row = row(&work["id"]);
+    assert_eq!(
+        (&work_row["open"], &work_row["hours_left"]),
+        (&json!(2), &json!(4.0)),
+        "with Reports inside it"
+    );
+    assert_eq!(row(&reports["id"])["open"], 1);
+    assert_eq!(row(&paint["category_id"])["completed"], 3);
+
+    let weekdays = body["weekdays"].as_array().unwrap();
+    assert_eq!(weekdays.len(), 7);
+    assert_eq!(weekdays[0], json!({ "completed": 2, "hours_logged": 3.0 }));
+    assert_eq!(weekdays[4], json!({ "completed": 1, "hours_logged": 0.0 }));
 }

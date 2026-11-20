@@ -40,6 +40,53 @@ expression: spec
         ],
         "type": "object"
       },
+      "AgeBand": {
+        "description": "How long an open task has waited (R7).",
+        "oneOf": [
+          {
+            "description": "Less than a week.",
+            "enum": [
+              "under_a_week"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "One to four weeks.",
+            "enum": [
+              "under_four_weeks"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Four weeks to three months (91 days).",
+            "enum": [
+              "under_three_months"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Three to six months (182 days).",
+            "enum": [
+              "under_six_months"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Six months to a year.",
+            "enum": [
+              "under_a_year"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "A year or more.",
+            "enum": [
+              "a_year_or_more"
+            ],
+            "type": "string"
+          }
+        ]
+      },
       "Cadence": {
         "description": "How often a reminder comes back.",
         "oneOf": [
@@ -1822,8 +1869,51 @@ expression: spec
           }
         ]
       },
+      "StatisticsAge": {
+        "description": "How long the open tasks have waited by today, from the day they were created or their start\ndate, whichever is later (R7). Tasks that can't be worked on yet don't count.",
+        "properties": {
+          "bands": {
+            "description": "How many are in each band of age, the youngest first.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsAgeBand"
+            },
+            "type": "array"
+          },
+          "spread": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatisticsSpread"
+              }
+            ],
+            "description": "Their median and average age."
+          }
+        },
+        "required": [
+          "spread",
+          "bands"
+        ],
+        "type": "object"
+      },
+      "StatisticsAgeBand": {
+        "description": "A band of age and the open tasks in it (R7).",
+        "properties": {
+          "band": {
+            "$ref": "#/components/schemas/AgeBand"
+          },
+          "tasks": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "band",
+          "tasks"
+        ],
+        "type": "object"
+      },
       "StatisticsBucket": {
-        "description": "A week or a month of the statistics (R2, R3).",
+        "description": "A week or a month of the statistics (R2, R3, R5, R7, R8).",
         "properties": {
           "completed": {
             "description": "The tasks completed in it.",
@@ -1837,6 +1927,14 @@ expression: spec
             "minimum": 0,
             "type": "integer"
           },
+          "estimate": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatisticsEstimates"
+              }
+            ],
+            "description": "How the time logged on the tasks completed in it compares with their estimates (R5)."
+          },
           "first": {
             "description": "Its first day: a Monday or the first of a month.",
             "format": "date",
@@ -1846,6 +1944,26 @@ expression: spec
             "description": "Its last day: a Sunday or the last of a month, or today for the one still going.",
             "format": "date",
             "type": "string"
+          },
+          "late": {
+            "description": "The tasks with a deadline completed in it after their deadline's day (R8).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lifetime": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatisticsSpread"
+              }
+            ],
+            "description": "How many days the tasks completed in it took, from the day they could be worked on\n(R7)."
+          },
+          "on_time": {
+            "description": "The tasks with a deadline completed in it on or before their deadline's day (R8).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           },
           "open": {
             "description": "The tasks open at its end, however long ago they were created.",
@@ -1873,7 +1991,11 @@ expression: spec
           "completed",
           "rejected",
           "skipped",
-          "open"
+          "open",
+          "on_time",
+          "late",
+          "estimate",
+          "lifetime"
         ],
         "type": "object"
       },
@@ -1895,6 +2017,74 @@ expression: spec
             "type": "string"
           }
         ]
+      },
+      "StatisticsCategory": {
+        "description": "A category's figures, with those of the categories inside it (R6).",
+        "properties": {
+          "category_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completed": {
+            "description": "The tasks completed in the period.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "estimate": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatisticsEstimates"
+              }
+            ],
+            "description": "How the time logged on those compares with their estimates (R5)."
+          },
+          "hours_left": {
+            "description": "The effort left on them, in hours.",
+            "format": "double",
+            "type": "number"
+          },
+          "open": {
+            "description": "The tasks open now.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category_id",
+          "open",
+          "hours_left",
+          "completed",
+          "estimate"
+        ],
+        "type": "object"
+      },
+      "StatisticsEstimates": {
+        "description": "How the time logged on completed tasks compares with their estimates (R5), against the first\nestimate each was given and against the one it has now. Only tasks with an estimate and\nsome time logged count.",
+        "properties": {
+          "current": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatisticsRatios"
+              }
+            ],
+            "description": "Against the estimate the tasks have now."
+          },
+          "first": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatisticsRatios"
+              }
+            ],
+            "description": "Against the first estimate, as the history of changes keeps it (H1)."
+          }
+        },
+        "required": [
+          "first",
+          "current"
+        ],
+        "type": "object"
       },
       "StatisticsPeriod": {
         "description": "How far back statistics go (R1). Each starts with the whole week or month it falls in.",
@@ -1928,6 +2118,82 @@ expression: spec
             "type": "string"
           }
         ]
+      },
+      "StatisticsRatios": {
+        "description": "The time logged on some tasks against their estimates (R5).",
+        "properties": {
+          "median": {
+            "description": "The median of the time logged on each divided by its estimate; `null` without a task.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "over": {
+            "description": "Those that took longer than estimated.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tasks": {
+            "description": "The tasks counted.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tasks",
+          "over"
+        ],
+        "type": "object"
+      },
+      "StatisticsSpread": {
+        "description": "How many days some tasks waited or took (R7).",
+        "properties": {
+          "average_days": {
+            "description": "The average, in days; `null` without a task.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "median_days": {
+            "description": "The median, in days; `null` without a task.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "tasks": {
+            "description": "The tasks counted.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "StatisticsWeekday": {
+        "description": "A day of the week over the period (R9).",
+        "properties": {
+          "completed": {
+            "description": "The tasks completed on it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hours_logged": {
+            "description": "The hours logged on it through check-ins (T5): everyone's on the tasks counted, or only\nthe user's when only their tasks are.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "completed",
+          "hours_logged"
+        ],
+        "type": "object"
       },
       "StatisticsWhose": {
         "description": "Whose tasks statistics count (R1).",
@@ -5467,8 +5733,12 @@ expression: spec
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Response of `GET /api/v1/me/statistics`: what happened to the tasks in each week or month of\nthe period (R1–R4). Only tasks without sub-tasks count, each occurrence of a recurring task\non its own; days are the user's (S8).",
+                  "description": "Response of `GET /api/v1/me/statistics`: what happened to the tasks in each week or month of\nthe period, how the tasks of each category stand, how long the open tasks have waited, and\non which days of the week work was done (R1–R9). Only tasks without sub-tasks count, each\noccurrence of a recurring task on its own; days are the user's (S8).",
                   "properties": {
+                    "age": {
+                      "$ref": "#/components/schemas/StatisticsAge",
+                      "description": "How long the open tasks have waited by today (R7)."
+                    },
                     "buckets": {
                       "description": "The weeks or months, oldest first, through the one today is in.",
                       "items": {
@@ -5479,11 +5749,28 @@ expression: spec
                     "by": {
                       "$ref": "#/components/schemas/StatisticsBy",
                       "description": "What it counts by."
+                    },
+                    "categories": {
+                      "description": "Each category counted, in no particular order, with the categories inside it added in\n(R6).",
+                      "items": {
+                        "$ref": "#/components/schemas/StatisticsCategory"
+                      },
+                      "type": "array"
+                    },
+                    "weekdays": {
+                      "description": "The days of the week, Monday first, over the period (R9).",
+                      "items": {
+                        "$ref": "#/components/schemas/StatisticsWeekday"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
                     "by",
-                    "buckets"
+                    "buckets",
+                    "categories",
+                    "age",
+                    "weekdays"
                   ],
                   "type": "object"
                 }

@@ -199,3 +199,71 @@ pub(crate) async fn search_tasks(db: &Database, search: &TaskSearch<'_>) -> cot:
         )
         .await?)
 }
+
+/// A task's first estimate, as the history of changes keeps it (H1).
+#[derive(Debug)]
+#[model(model_type = "internal")]
+struct FirstEstimate {
+    #[model(primary_key)]
+    task: i64,
+    hours: f64,
+}
+
+/// The first estimate each of these tasks was given, in hours, as the history of changes keeps
+/// it (H1, R5): the earliest change that left it with an estimate of its own. A task that never
+/// had one since the history began is left out.
+///
+/// # Errors
+///
+/// Returns an error if the database can't be read.
+pub(crate) async fn first_estimates(
+    db: &Database,
+    task_ids: &[i64],
+) -> cot::Result<HashMap<i64, f64>> {
+    let rows: Vec<FirstEstimate> = db
+        .raw_as_with(
+            r#"SELECT entity_id, CAST(json_extract("after", '$.own_effort') AS REAL)
+            FROM eventually__event
+            WHERE entity = 'task'
+              AND entity_id IN (SELECT value FROM json_each(?1))
+              AND json_extract("after", '$.own_effort') IS NOT NULL
+            ORDER BY id"#,
+            &[&json_list(task_ids.iter().copied())],
+        )
+        .await?;
+    let mut first = HashMap::new();
+    for row in rows {
+        first.entry(row.task).or_insert(row.hours);
+    }
+    Ok(first)
+}
+
+/// A check-in with a duration, as the statistics count it.
+#[derive(Debug)]
+#[model(model_type = "internal")]
+pub(crate) struct Logged {
+    #[model(primary_key)]
+    id: i64,
+    pub(crate) at: Timestamp,
+    pub(crate) minutes: i64,
+    /// Who logged it; `None` once their account is gone.
+    pub(crate) by: Option<i64>,
+}
+
+/// The check-ins with a duration on the tasks of these categories (T5, R9).
+///
+/// # Errors
+///
+/// Returns an error if the database can't be read.
+pub(crate) async fn logged(db: &Database, category_ids: &[i64]) -> cot::Result<Vec<Logged>> {
+    Ok(db
+        .raw_as_with(
+            r#"SELECT check_in.id, check_in.at, check_in.minutes, check_in."user"
+            FROM eventually__check_in AS check_in
+            JOIN eventually__task AS task ON task.id = check_in.task
+            WHERE task.category IN (SELECT value FROM json_each(?1))
+              AND check_in.minutes IS NOT NULL"#,
+            &[&json_list(category_ids.iter().copied())],
+        )
+        .await?)
+}

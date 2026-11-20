@@ -50,7 +50,9 @@ pub use crate::recurrence::{
     Weekday,
 };
 pub use crate::statistics::{
-    Statistics, StatisticsBucket, StatisticsBy, StatisticsPeriod, StatisticsQuery, StatisticsWhose,
+    AgeBand, Statistics, StatisticsAge, StatisticsAgeBand, StatisticsBucket, StatisticsBy,
+    StatisticsCategory, StatisticsEstimates, StatisticsPeriod, StatisticsQuery, StatisticsRatios,
+    StatisticsSpread, StatisticsWeekday, StatisticsWhose,
 };
 pub use crate::tasks::{
     CheckIn, ClosedOn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow,
