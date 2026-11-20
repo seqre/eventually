@@ -1,6 +1,6 @@
-//! Statistics (R1–R4): how the work went over time, at `/statistics`, narrowed down by period,
-//! week or month, category and whose tasks, kept in the page's query. Styles:
-//! `style/components/statistics.css`.
+//! Statistics (R1–R9): how the work went over time, at `/statistics`, narrowed down by period,
+//! week or month, category and whose tasks, kept in the page's query with the estimate the time
+//! logged is set against. Styles: `style/components/statistics.css`.
 
 use eventually_api::{
     Statistics, StatisticsBy, StatisticsPeriod, StatisticsQuery, StatisticsWhose,
@@ -10,7 +10,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_query_map};
 
 use crate::api;
-use crate::components::{PageHead, ServerError, StatisticsChart};
+use crate::components::{Against, PageHead, ServerError, StatisticsOutline, StatisticsSections};
 use crate::i18n::{t, t_string, use_i18n};
 use crate::state::{category_name, use_app};
 use crate::tree;
@@ -24,13 +24,15 @@ const PERIODS: [StatisticsPeriod; 4] = [
 ];
 
 /// What the filters ask for, read from the page's query: `?period=4w|1y|all` (3 months without
-/// it), `?by=month`, `?category=` an ID and `?whose=mine`.
+/// it), `?by=month`, `?category=` an ID and `?whose=mine`, and `?estimate=current` for the time
+/// logged against the current estimate rather than the first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Filter {
     period: StatisticsPeriod,
     by: StatisticsBy,
     category: Option<i64>,
     whose: StatisticsWhose,
+    against: Against,
 }
 
 fn period_code(period: StatisticsPeriod) -> &'static str {
@@ -67,12 +69,30 @@ impl Filter {
         if self.whose == StatisticsWhose::Mine {
             pairs.push("whose=mine".to_owned());
         }
+        if self.against == Against::Current {
+            pairs.push("estimate=current".to_owned());
+        }
         if pairs.is_empty() {
             String::new()
         } else {
             format!("?{}", pairs.join("&"))
         }
     }
+}
+
+/// Goes to the page with these filters, in place of the one before.
+fn go() -> Callback<Filter> {
+    let navigate = use_navigate();
+    Callback::new(move |next: Filter| {
+        navigate(
+            &format!("/statistics{}", next.search()),
+            NavigateOptions {
+                replace: true,
+                scroll: false,
+                ..NavigateOptions::default()
+            },
+        );
+    })
 }
 
 #[component]
@@ -98,12 +118,27 @@ pub(crate) fn StatisticsPage() -> impl IntoView {
             } else {
                 StatisticsWhose::Everyone
             },
+            against: if query.get("estimate").as_deref() == Some("current") {
+                Against::Current
+            } else {
+                Against::First
+            },
         }
     });
+    let go = go();
+    // the estimate is chosen on the page, without asking the server again
+    let query = Memo::new(move |_| filter.get().query());
     let statistics = LocalResource::new(move || {
         app.track_tasks();
-        let query = filter.get().query();
+        let query = query.get();
         async move { api::statistics(&query).await }
+    });
+    let against = Signal::derive(move || filter.get().against);
+    let set_against = Callback::new(move |against| {
+        go.run(Filter {
+            against,
+            ..filter.get_untracked()
+        });
     });
     let loaded = Signal::derive(move || statistics.get().and_then(Result::ok));
     let unreachable = move || matches!(statistics.get(), Some(Err(error)) if error.status == 0);
@@ -115,27 +150,41 @@ pub(crate) fn StatisticsPage() -> impl IntoView {
                 .map(|statistics| view! { <Figures statistics /> })
         }
     });
+    let quiet = |statistics: &Statistics| {
+        statistics.buckets.iter().all(|bucket| {
+            bucket.created + bucket.completed + bucket.rejected + bucket.skipped + bucket.open == 0
+        })
+    };
     let body = move || {
         loaded.get().map(|statistics| {
-            let quiet = statistics.buckets.iter().all(|bucket| {
-                bucket.created + bucket.completed + bucket.rejected + bucket.skipped + bucket.open
-                    == 0
-            });
-            if quiet {
+            if quiet(&statistics) {
                 view! { <p class="statistics-empty">{t!(i18n, statistics.empty)}</p> }.into_any()
             } else {
-                view! { <StatisticsChart buckets=statistics.buckets by=statistics.by /> }.into_any()
+                view! { <StatisticsSections statistics against set_against /> }.into_any()
             }
         })
     };
 
+    // the outline beside the page, from 1280px
+    let outline = move || {
+        loaded
+            .get()
+            .filter(|statistics| !quiet(statistics))
+            .map(|statistics| view! { <StatisticsOutline statistics /> })
+    };
+
     view! {
-        <PageHead title=Signal::derive(move || t_string!(i18n, statistics.title).to_owned()) figures=Some(figures)>
-            {t!(i18n, statistics.lede)}
-            {move || unreachable().then(|| view! { " " <ServerError /> })}
-        </PageHead>
-        <Filters filter />
-        {body}
+        <div class="statistics-page">
+            <div class="statistics-main">
+                <PageHead title=Signal::derive(move || t_string!(i18n, statistics.title).to_owned()) figures=Some(figures)>
+                    {t!(i18n, statistics.lede)}
+                    {move || unreachable().then(|| view! { " " <ServerError /> })}
+                </PageHead>
+                <Filters filter go />
+                {body}
+            </div>
+            {outline}
+        </div>
     }
 }
 
@@ -170,20 +219,9 @@ fn Figures(statistics: Statistics) -> impl IntoView {
 
 /// The period, week or month, category and whose tasks, kept in the page's query.
 #[component]
-fn Filters(filter: Memo<Filter>) -> impl IntoView {
+fn Filters(filter: Memo<Filter>, go: Callback<Filter>) -> impl IntoView {
     let i18n = use_i18n();
     let app = use_app();
-    let navigate = use_navigate();
-    let go = Callback::new(move |next: Filter| {
-        navigate(
-            &format!("/statistics{}", next.search()),
-            NavigateOptions {
-                replace: true,
-                scroll: false,
-                ..NavigateOptions::default()
-            },
-        );
-    });
     let periods = PERIODS
         .into_iter()
         .map(|period| {

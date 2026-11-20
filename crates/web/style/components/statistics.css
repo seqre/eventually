@@ -1,6 +1,29 @@
-/* Statistics (R1–R4): the tasks created and closed in each week or month as pairs of columns, and the tasks open at the end of each on a strip under them. Grey and ink only; the week or month under the pointer takes the pink wash. */
+/* Statistics (R1–R9): sections of charts over the same weeks or months (created and closed, the time logged against the estimate, how long tasks take, deadlines met), the categories as bars, the open tasks by age, and the days of the week. Grey and ink only; the week, month or column under the pointer takes the pink wash. */
 @layer components {
   .statistics-filters { margin-top: var(--gap-4); }
+  /* the links to each section, under the filters */
+  .statistics-jump {
+    margin-top: var(--gap-3);
+    & ul { display: flex; flex-wrap: wrap; gap: var(--gap-1) var(--gap-3); margin: 0; padding: 0; list-style: none; font-size: var(--text-s); }
+    & a { color: var(--ink-2); }
+    & a:hover { color: var(--ink); }
+  }
+  .statistics-section { margin-top: var(--gap-6); scroll-margin-top: var(--gap-4); }
+  .statistics-section .statistics-title[id], .statistics[id] { scroll-margin-top: var(--gap-4); }
+  /* the outline beside the page: each section, and under it its charts, the one being read in ink */
+  .statistics-outline { display: none; }
+  .statistics-outline-list {
+    list-style: none; margin: 0; padding: var(--gap-2) 0 0;
+    & > li { padding: 6px 0 6px var(--gap-3); border-left: 2px solid transparent; }
+    & > li.is-reading { border-left-color: var(--ink); }
+    & ul { list-style: none; margin: 2px 0 0; padding: 0; }
+    & a { display: block; text-decoration: none; color: var(--ink-2); &:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+    & .statistics-outline-section { font-weight: 600; }
+    & .is-reading .statistics-outline-section { color: var(--ink); }
+    & .statistics-outline-chart { padding: 2px 0; font-size: var(--text-s); text-wrap: pretty; }
+  }
+  .statistics-heading { margin: 0; font-size: var(--text-m); font-weight: 700; color: var(--ink); }
+  .statistics-switch { margin-top: var(--gap-2); }
   .statistics { margin-top: var(--gap-4); border-top: 2px solid var(--rule-strong); border-bottom: 1px solid var(--rule); padding: var(--gap-2) 0; }
   .statistics-scroll {
     overflow-x: auto; scrollbar-width: thin;
@@ -33,25 +56,37 @@
   .statistics-skipped { fill: var(--logged); stroke: var(--paper); stroke-width: .75; }
   /* turned down: an empty box, drawn half its line in from the column's edge (in the drawing), so its line stays inside the column */
   .statistics-rejected { fill: var(--paper); stroke: var(--ink); stroke-width: 1; }
-  .statistics-open { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+  .statistics-open, .statistics-ratio, .statistics-median { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+  .statistics-average { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 4 3; stroke-linejoin: round; }
+  /* 1× the estimate: the line a task done as estimated sits on */
+  .statistics-reference { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 1 2; }
+  .statistics-on-time { fill: var(--ink); stroke: var(--paper); stroke-width: .75; }
+  .statistics-late { fill: var(--paper); stroke: var(--ink); stroke-width: 1; }
+  .statistics-load { fill: var(--load); }
+  .statistics-logged { fill: var(--logged); }
   .statistics-dot { fill: var(--ink); stroke: var(--paper); stroke-width: 1; }
   /* the week or month under the pointer, on a line of its own that is always there, so nothing moves */
+  /* one line that is always there and keeps its height, empty or not, so nothing under it moves */
   .statistics-pointed {
-    min-height: 1.5em; font-size: var(--text-s); color: var(--ink);
+    height: 1.5em; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-s); color: var(--ink);
     & i { display: inline-block; width: 14px; height: 10px; vertical-align: -1px; margin-right: 6px; background: var(--pink-wash); box-shadow: inset 0 0 0 1px var(--pink-soft); }
   }
   /* under the chart: the week or month under the pointer, and the way to the table */
   .statistics-after {
-    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--gap-2) var(--gap-4); margin-top: var(--gap-2);
-    & .statistics-pointed { margin: 0; flex: 1 1 20rem; }
-    & .statistics-table-toggle { min-height: 0; font-size: var(--text-s); }
+    display: flex; align-items: center; justify-content: space-between; gap: var(--gap-4); margin-top: var(--gap-2);
+    & .statistics-pointed { margin: 0; flex: 1 1 auto; min-width: 0; }
+    & .statistics-table-toggle { flex: none; min-height: 0; font-size: var(--text-s); }
   }
   .statistics-key {
     & .statistics-key-created i { background: var(--load); }
     & .statistics-key-completed i { background: var(--ink); }
     & .statistics-key-skipped i { background: var(--logged); }
     & .statistics-key-rejected i { background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink); }
-    & .statistics-key-open i { height: 0; border-top: 1.5px solid var(--ink); vertical-align: 3px; }
+    & :is(.statistics-key-open, .statistics-key-ratio, .statistics-key-median) i { height: 0; border-top: 1.5px solid var(--ink); vertical-align: 3px; }
+    & .statistics-key-average i { height: 0; border-top: 1.5px dashed var(--ink-2); vertical-align: 3px; }
+    & .statistics-key-reference i { height: 0; border-top: 1px dotted var(--ink); vertical-align: 3px; }
+    & .statistics-key-on-time i { background: var(--ink); }
+    & .statistics-key-late i { background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink); }
   }
   .statistics-table {
     margin-bottom: var(--gap-4);
@@ -61,6 +96,51 @@
       font-size: inherit; font-weight: 600; font-stretch: 100%; text-transform: none; letter-spacing: 0; color: var(--ink);
     }
   }
-  .statistics-empty { margin-top: var(--gap-5); color: var(--ink-2); }
+  .statistics-empty { margin-top: var(--gap-3); color: var(--ink-2); }
+  /* a few named columns, such as the days of the week, at the column's width */
+  .statistics-columns {
+    & > svg { display: block; width: 100%; max-width: 30rem; height: auto; }
+    & .statistics-title { position: static; }
+  }
+  .statistics-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 var(--gap-5); }
+  .statistics-age-figures { margin-top: var(--gap-3); }
+  /* the categories, each a row with bars on a scale of their own in each column */
+  .statistics-bars {
+    margin-top: var(--gap-2);
+    & tbody tr { cursor: default; }
+    & .statistics-category {
+      padding: 10px 10px 10px calc(10px + var(--depth, 0) * 16px); border-bottom: 1px solid var(--rule); text-align: left; vertical-align: middle; white-space: nowrap;
+      font-size: inherit; font-weight: 600; font-stretch: 100%; text-transform: none; letter-spacing: 0; color: var(--ink);
+    }
+  }
+  .statistics-bar-cell { white-space: nowrap; }
+  .statistics-bar-track { display: inline-block; width: clamp(3rem, 12vw, 8rem); height: 10px; vertical-align: -1px; margin-right: var(--gap-2); }
+  .statistics-bar { display: block; height: 100%; min-width: 0; }
+  .statistics-bar-open { background: var(--load); }
+  .statistics-bar-completed { background: var(--ink); }
+  .statistics-bar-figure { font-variant-numeric: tabular-nums; }
+  /* on a phone each bar goes under its figure, as wide as the column */
+  @media (max-width: 760px) {
+    .statistics-bars .statistics-category { white-space: normal; }
+    .statistics-bar-cell { vertical-align: middle; }
+    .statistics-bar-track { display: block; width: 100%; min-width: 2.5rem; height: 6px; margin: 0 0 4px; }
+    .statistics-scale { width: 4.5rem; }
+  }
+  /* the median against the estimate: a dot on a scale with a dotted line at 1× */
+  .statistics-scale-cell { white-space: nowrap; }
+  .statistics-scale { position: relative; display: inline-block; width: clamp(5rem, 18vw, 10rem); height: 12px; vertical-align: -2px; margin-right: var(--gap-2); border-bottom: 1px solid var(--rule); }
+  .statistics-scale-one { position: absolute; top: 0; bottom: -1px; border-left: 1px dotted var(--ink); }
+  .statistics-scale-dot { position: absolute; top: 2px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--ink); }
+  .statistics-scale-figure { font-variant-numeric: tabular-nums; }
   @media (prefers-reduced-motion: reduce) { .statistics-hit { transition: none; } }
+}
+
+/* The Statistics page with its outline beside it from 1280px, in place of the links under the filters. */
+@layer layout {
+  @media (min-width: 1280px) {
+    .shell-main:has(> .statistics-page) { max-width: 1400px; }
+    .statistics-page:has(> .statistics-outline) { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail); gap: 0 var(--gap-6); align-items: start; }
+    .statistics-page > .statistics-outline { display: grid; position: sticky; top: var(--gap-5); border-left: 1px solid var(--rule); padding-left: var(--gap-5); }
+    .statistics-page:has(> .statistics-outline) .statistics-jump { display: none; }
+  }
 }
