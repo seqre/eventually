@@ -21,7 +21,7 @@
   .statistics-created { fill: var(--load); }
   .statistics-completed { fill: var(--ink); stroke: var(--paper); stroke-width: .75; }
   .statistics-skipped { fill: var(--logged); stroke: var(--paper); stroke-width: .75; }
-  /* turned down: an empty box, inset by half its line so it keeps the column's width */
+  /* turned down: an empty box, drawn half its line in from the column's edge (in the drawing), so its line stays inside the column */
   .statistics-rejected { fill: var(--paper); stroke: var(--ink); stroke-width: 1; }
   .statistics-open { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
   .statistics-dot { fill: var(--ink); stroke: var(--paper); stroke-width: 1; }

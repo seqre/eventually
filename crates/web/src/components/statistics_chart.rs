@@ -41,13 +41,13 @@ struct Frame {
 
 const WIDE: Frame = Frame {
     width: 840.0,
-    height: 262.0,
+    height: 352.0,
     left: 36.0,
     right: 12.0,
     top: 14.0,
-    base: 170.0,
-    strip_top: 210.0,
-    strip_base: 248.0,
+    base: 260.0,
+    strip_top: 300.0,
+    strip_base: 338.0,
     min_step: 48.0,
     max_column: 22.0,
     label_width: 56.0,
@@ -56,13 +56,13 @@ const WIDE: Frame = Frame {
 
 const COMPACT: Frame = Frame {
     width: 358.0,
-    height: 232.0,
+    height: 292.0,
     left: 28.0,
     right: 6.0,
     top: 12.0,
-    base: 144.0,
-    strip_top: 184.0,
-    strip_base: 220.0,
+    base: 204.0,
+    strip_top: 244.0,
+    strip_base: 280.0,
     min_step: 24.0,
     max_column: 12.0,
     label_width: 46.0,
@@ -414,15 +414,16 @@ fn FiguresTable(
 #[component]
 fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -> impl IntoView {
     let frame = drawing.frame;
-    let rect = |class: &'static str, rect: Option<Rect>| {
+    // `inset` keeps a line drawn round the box inside it, so the box is no bigger than the others
+    let rect = |class: &'static str, rect: Option<Rect>, inset: f64| {
         rect.map(|rect| {
             view! {
                 <rect
                     class=class
-                    x=format!("{:.1}", rect.x)
-                    y=format!("{:.1}", rect.y)
-                    width=format!("{:.1}", rect.width)
-                    height=format!("{:.1}", rect.height)
+                    x=format!("{:.2}", rect.x + inset)
+                    y=format!("{:.2}", rect.y + inset)
+                    width=format!("{:.2}", (rect.width - 2.0 * inset).max(0.0))
+                    height=format!("{:.2}", (rect.height - 2.0 * inset).max(0.0))
                 />
             }
         })
@@ -468,10 +469,10 @@ fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -
                             }
                         }
                     />
-                    {rect("statistics-created", bucket.created)}
-                    {rect("statistics-completed", bucket.completed)}
-                    {rect("statistics-skipped", bucket.skipped)}
-                    {rect("statistics-rejected", bucket.rejected)}
+                    {rect("statistics-created", bucket.created, 0.0)}
+                    {rect("statistics-completed", bucket.completed, 0.0)}
+                    {rect("statistics-skipped", bucket.skipped, 0.0)}
+                    {rect("statistics-rejected", bucket.rejected, 0.5)}
                     {label}
                 </g>
             }
