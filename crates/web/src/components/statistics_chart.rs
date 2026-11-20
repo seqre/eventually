@@ -361,13 +361,8 @@ pub(crate) fn StatisticsChart(buckets: Vec<StatisticsBucket>, by: StatisticsBy) 
             </div>
         </section>
         // the table and the summary say the same, so screen readers skip it
-        <p class="statistics-pointed" aria-hidden="true">{pointed_line}</p>
-        <p class="profile-key statistics-key">
-            <span class="statistics-key-created"><i></i>{t!(i18n, statistics.key_created)}</span>
-            <span class="statistics-key-completed"><i></i>{t!(i18n, statistics.key_completed)}</span>
-            <span class="statistics-key-skipped"><i></i>{t!(i18n, statistics.key_skipped)}</span>
-            <span class="statistics-key-rejected"><i></i>{t!(i18n, statistics.key_rejected)}</span>
-            <span class="statistics-key-open"><i></i>{t!(i18n, statistics.key_open)}</span>
+        <div class="statistics-after">
+            <p class="statistics-pointed" aria-hidden="true">{pointed_line}</p>
             <button
                 type="button"
                 class="action statistics-table-toggle"
@@ -381,7 +376,7 @@ pub(crate) fn StatisticsChart(buckets: Vec<StatisticsBucket>, by: StatisticsBy) 
                     t!(i18n, statistics.show_table).into_any()
                 }}
             </button>
-        </p>
+        </div>
         <FiguresTable buckets by id=table_id shown=table_shown />
     }
 }
@@ -468,21 +463,40 @@ fn FrameView(
             }
         })
     };
+    let i18n = use_i18n();
     let right = width - frame.right;
-    let gridlines = |lines: Vec<(f64, Option<String>)>| {
+    let gridlines = |lines: &[(f64, Option<String>)]| {
         lines
-            .into_iter()
-            .map(|(y, figure)| {
+            .iter()
+            .map(|(y, _)| {
                 let y = format!("{y:.1}");
-                let figure = figure.map(|figure| {
-                    view! { <text class="statistics-figure" x=frame.left - 6.0 y=y.clone()>{figure}</text> }
-                });
-                view! {
-                    <line class="statistics-grid" x1=frame.left x2=right y1=y.clone() y2=y.clone() />
-                    {figure}
-                }
+                view! { <line class="statistics-grid" x1=frame.left x2=right y1=y.clone() y2=y /> }
             })
             .collect_view()
+    };
+    // the figures of the gridlines, in a drawing of their own over the gutter at the left, which
+    // stays there as the weeks scroll under it
+    // the paper behind them stops at the axis, so a week's name under it isn't covered
+    let figures = |lines: Vec<(f64, Option<String>)>, top: f64, height: f64, axis: f64| {
+        let texts = lines
+            .into_iter()
+            .filter_map(|(y, figure)| {
+                figure.map(|figure| {
+                    view! { <text class="statistics-figure" x=frame.left - 6.0 y=format!("{y:.1}")>{figure}</text> }
+                })
+            })
+            .collect_view();
+        view! {
+            <svg
+                class="statistics-figures"
+                viewBox=format!("0 {top:.1} {:.1} {height:.1}", frame.left)
+                style:width=format!("{:.3}%", frame.left / width * 100.0)
+                aria-hidden="true"
+            >
+                <rect class="statistics-gutter" x="0" y=format!("{top:.1}") width=frame.left height=format!("{:.1}", axis + 1.0 - top) />
+                {texts}
+            </svg>
+        }
     };
     // a week's or month's room in one of the drawings, which hears the pointer
     let hit = move |index: usize, x: f64, step: f64, top: f64, height: f64| {
@@ -506,8 +520,15 @@ fn FrameView(
     let strip_top = frame.strip_top - STRIP_MARGIN;
     let strip_height = frame.strip_base - frame.strip_top + 2.0 * STRIP_MARGIN;
 
-    let grid = gridlines(drawing.grid);
-    let strip_grid = gridlines(drawing.strip_grid);
+    let grid = gridlines(&drawing.grid);
+    let strip_grid = gridlines(&drawing.strip_grid);
+    let grid_figures = figures(drawing.grid, 0.0, columns_height, frame.base);
+    let strip_figures = figures(
+        drawing.strip_grid,
+        strip_top,
+        strip_height,
+        frame.strip_base,
+    );
     let strip_hits = drawing
         .buckets
         .iter()
@@ -565,19 +586,34 @@ fn FrameView(
             style:width=format!("{:.3}%", width / frame.width * 100.0)
         >
             <h3 class="statistics-title">{title}</h3>
-            <svg viewBox=format!("0 0 {width:.1} {columns_height:.1}") aria-hidden="true">
-                {grid}
-                {columns}
-                <line class="statistics-axis" x1=frame.left x2=right y1=frame.base y2=frame.base />
-            </svg>
+            <div class="statistics-plot">
+                <svg viewBox=format!("0 0 {width:.1} {columns_height:.1}") aria-hidden="true">
+                    {grid}
+                    {columns}
+                    <line class="statistics-axis" x1=frame.left x2=right y1=frame.base y2=frame.base />
+                </svg>
+                {grid_figures}
+            </div>
+            <p class="profile-key statistics-key">
+                <span class="statistics-key-created"><i></i>{t!(i18n, statistics.key_created)}</span>
+                <span class="statistics-key-completed"><i></i>{t!(i18n, statistics.key_completed)}</span>
+                <span class="statistics-key-skipped"><i></i>{t!(i18n, statistics.key_skipped)}</span>
+                <span class="statistics-key-rejected"><i></i>{t!(i18n, statistics.key_rejected)}</span>
+            </p>
             <h3 class="statistics-title">{strip_title}</h3>
-            <svg viewBox=format!("0 {strip_top:.1} {width:.1} {strip_height:.1}") aria-hidden="true">
-                {strip_hits}
-                {strip_grid}
-                <line class="statistics-axis" x1=frame.left x2=right y1=frame.strip_base y2=frame.strip_base />
-                <path class="statistics-open" d=drawing.open />
-                {dots}
-            </svg>
+            <div class="statistics-plot">
+                <svg viewBox=format!("0 {strip_top:.1} {width:.1} {strip_height:.1}") aria-hidden="true">
+                    {strip_hits}
+                    {strip_grid}
+                    <line class="statistics-axis" x1=frame.left x2=right y1=frame.strip_base y2=frame.strip_base />
+                    <path class="statistics-open" d=drawing.open />
+                    {dots}
+                </svg>
+                {strip_figures}
+            </div>
+            <p class="profile-key statistics-key">
+                <span class="statistics-key-open"><i></i>{t!(i18n, statistics.key_open)}</span>
+            </p>
         </div>
     }
 }
