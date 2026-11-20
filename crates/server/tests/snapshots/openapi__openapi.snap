@@ -1,5 +1,6 @@
 ---
 source: crates/server/tests/openapi.rs
+assertion_line: 20
 expression: spec
 ---
 {
@@ -1816,6 +1817,132 @@ expression: spec
             "description": "A calendar month.",
             "enum": [
               "month"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "StatisticsBucket": {
+        "description": "A week or a month of the statistics (R2, R3).",
+        "properties": {
+          "completed": {
+            "description": "The tasks completed in it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "created": {
+            "description": "The tasks created in it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "first": {
+            "description": "Its first day: a Monday or the first of a month.",
+            "format": "date",
+            "type": "string"
+          },
+          "last": {
+            "description": "Its last day: a Sunday or the last of a month, or today for the one still going.",
+            "format": "date",
+            "type": "string"
+          },
+          "open": {
+            "description": "The tasks open at its end, however long ago they were created.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rejected": {
+            "description": "The tasks rejected in it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "The occurrences of recurring tasks skipped in it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "created",
+          "completed",
+          "rejected",
+          "skipped",
+          "open"
+        ],
+        "type": "object"
+      },
+      "StatisticsBy": {
+        "description": "What statistics count by (R1).",
+        "oneOf": [
+          {
+            "description": "Weeks from Monday to Sunday.",
+            "enum": [
+              "week"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Calendar months.",
+            "enum": [
+              "month"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "StatisticsPeriod": {
+        "description": "How far back statistics go (R1). Each starts with the whole week or month it falls in.",
+        "oneOf": [
+          {
+            "description": "This week and the three before it.",
+            "enum": [
+              "4w"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "This month and the two before it.",
+            "enum": [
+              "3m"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "This month and the eleven before it.",
+            "enum": [
+              "1y"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Back to the first day anything counted happened on.",
+            "enum": [
+              "all"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "StatisticsWhose": {
+        "description": "Whose tasks statistics count (R1).",
+        "oneOf": [
+          {
+            "description": "Every task the user can see, in their own categories and the ones shared with them.",
+            "enum": [
+              "everyone"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "The user's, as in Next up: every task of their private categories, and those assigned to\nthem in shared ones (P9).",
+            "enum": [
+              "mine"
             ],
             "type": "string"
           }
@@ -5282,6 +5409,91 @@ expression: spec
         },
         "tags": [
           "Notifications"
+        ]
+      }
+    },
+    "/api/v1/me/statistics": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatisticsBy",
+              "default": "week",
+              "description": "Whether to count by the week or the month: by the week unless asked."
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "schema": {
+              "default": null,
+              "description": "Only the tasks in this category and its sub-categories.",
+              "format": "int64",
+              "type": [
+                "integer"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatisticsPeriod",
+              "default": "3m",
+              "description": "How far back to go: the last 3 months unless asked."
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "whose",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatisticsWhose",
+              "default": "everyone",
+              "description": "Whose tasks to count: everyone's the user can see unless asked."
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/me/statistics`: what happened to the tasks in each week or month of\nthe period (R1–R4). Only tasks without sub-tasks count, each occurrence of a recurring task\non its own; days are the user's (S8).",
+                  "properties": {
+                    "buckets": {
+                      "description": "The weeks or months, oldest first, through the one today is in.",
+                      "items": {
+                        "$ref": "#/components/schemas/StatisticsBucket"
+                      },
+                      "type": "array"
+                    },
+                    "by": {
+                      "$ref": "#/components/schemas/StatisticsBy",
+                      "description": "What it counts by."
+                    }
+                  },
+                  "required": [
+                    "by",
+                    "buckets"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Statistics"
         ]
       }
     },
@@ -10156,6 +10368,10 @@ expression: spec
     {
       "description": "Next up, Whenever, Quick wins and Up for grabs, with the free time, safety margin and pacing behind them.",
       "name": "Lists"
+    },
+    {
+      "description": "How the work went over time: tasks created and closed, and how many stayed open, by the week or the month.",
+      "name": "Statistics"
     },
     {
       "description": "What happened to tasks, categories and settings, and who did it.",

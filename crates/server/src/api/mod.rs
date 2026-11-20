@@ -13,6 +13,7 @@ pub(crate) mod pacing;
 mod responses;
 mod search;
 mod session;
+mod statistics;
 pub(crate) mod tasks;
 mod users;
 mod webhooks;
@@ -157,6 +158,13 @@ impl App for ApiApp {
                 ],
             ),
             area(
+                STATISTICS,
+                [Route::with_api_handler(
+                    "/v1/me/statistics",
+                    api_get(statistics::summary),
+                )],
+            ),
+            area(
                 HISTORY,
                 [
                     Route::with_api_handler("/v1/history", api_get(history::all)),
@@ -283,6 +291,10 @@ const LISTS: Area = Area {
     name: "Lists",
     description: "Next up, Whenever, Quick wins and Up for grabs, with the free time, safety margin and pacing behind them.",
 };
+const STATISTICS: Area = Area {
+    name: "Statistics",
+    description: "How the work went over time: tasks created and closed, and how many stayed open, by the week or the month.",
+};
 const HISTORY: Area = Area {
     name: "History",
     description: "What happened to tasks, categories and settings, and who did it.",
@@ -305,11 +317,12 @@ const SYSTEM: Area = Area {
 };
 
 /// Every area, in the order Swagger UI lists them.
-const AREAS: [Area; 9] = [
+const AREAS: [Area; 10] = [
     ACCOUNTS,
     CATEGORIES,
     TASKS,
     LISTS,
+    STATISTICS,
     HISTORY,
     NOTIFICATIONS,
     WEBHOOKS,

@@ -11,6 +11,7 @@ mod pacing;
 mod problem;
 mod ranking;
 mod recurrence;
+mod statistics;
 mod tasks;
 mod update;
 mod webhooks;
@@ -47,6 +48,9 @@ pub use crate::ranking::{
 pub use crate::recurrence::{
     NewRecurrence, Nth, Recurrence, RecurrenceUnit, Schedule, ScheduleDates, SchedulePreview,
     Weekday,
+};
+pub use crate::statistics::{
+    Statistics, StatisticsBucket, StatisticsBy, StatisticsPeriod, StatisticsQuery, StatisticsWhose,
 };
 pub use crate::tasks::{
     CheckIn, ClosedOn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow,

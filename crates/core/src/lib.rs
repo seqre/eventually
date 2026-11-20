@@ -14,5 +14,6 @@ pub mod pacing;
 pub mod quick_add;
 pub mod ranking;
 pub mod recurrence;
+pub mod statistics;
 
 pub use clock::{Clock, Days, FakeClock, SystemClock};
