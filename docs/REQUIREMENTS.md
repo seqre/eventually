@@ -36,6 +36,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 | **Whenever** | A user's list of tasks without a deadline, across all categories, to pick up when there's time. |
 | **Up for grabs** | Unassigned tasks from all of a user's shared categories. |
 | **Quick wins** | An optional list of a user's short tasks, with or without a deadline. |
+| **Statistics** | A page of charts about how the work went over time: what was created and closed, and how much stayed open. |
 
 ---
 
@@ -175,7 +176,14 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **H2.** Members of a shared category can see its full history. Each user can see the history of their own private categories and settings.
 - **H3.** Full-text search covers the titles and descriptions of all tasks a user can see, including closed ones.
 
-### 3.12 Platform
+### 3.12 Statistics
+
+- **R1.** A **Statistics** page shows how the work went over time, as charts whose figures can also be read as a table. It covers the last 4 weeks, 3 months (the default), a year or everything, counted by the week (the default) or the month, and each period starts with the whole week or month it falls in. It counts the tasks the user can see, in their own categories and the ones shared with them, so a shared category counts its other members' work too; it can be narrowed to one category with the categories inside it, and to the user's own tasks as Next up counts them (P9). Days are the user's (S8).
+- **R2.** Only tasks without sub-tasks count, since a task with sub-tasks only groups them, and each occurrence of a recurring task counts as a task of its own. A task counts on the day it was created and the day it was closed, an earlier day it was moved to included (K9). Deleted tasks don't count.
+- **R3.** The tasks closed in each week or month, with completed, rejected and skipped told apart. Every other figure that counts closed tasks counts only the completed ones.
+- **R4.** The tasks created in each week or month, next to those closed, and the tasks open at the end of each, however long ago they were created, so it shows whether the pile grows.
+
+### 3.13 Platform
 
 - **A1.** The app is self-hostable and easy to run, with minimal maintenance.
 - **A2.** **Every action available in the UI is also possible through the API.** No feature exists only in the UI. This includes personal settings (free time, safety margin, Quick wins, notifications), sharing, and reading Next up, Whenever, Up for grabs and Quick wins together with their ranking explanations.

@@ -92,7 +92,7 @@ Jobs are Cot background tasks, added in the fork (6). This document calls them j
 
 - Handlers are registered with Cot's `api_get`, `api_post`, … under `/api/v1`. Their request and response types come from `eventually-api` and derive `schemars::JsonSchema`.
 - The spec is served at `/api/openapi.json`, with Swagger UI next to it.
-- The routes are grouped by area: each area is a router tagged with its name (`Router::api_tags`, from the fork (6)), and the spec lists the areas in order with a description of each. Swagger UI shows a group per area: Accounts, Categories, Tasks (with check-ins and search), Lists (with free time, margin and pacing), History, Notifications, Webhooks, Admin and System.
+- The routes are grouped by area: each area is a router tagged with its name (`Router::api_tags`, from the fork (6)), and the spec lists the areas in order with a description of each. Swagger UI shows a group per area: Accounts, Categories, Tasks (with check-ins and search), Lists (with free time, margin and pacing), Statistics, History, Notifications, Webhooks, Admin and System.
 - A test snapshots the spec from `Router::as_api()` with insta, so every API change shows up in review (A2).
 - Errors under `/api` are JSON problem details (RFC 9457), produced by Cot's error handler.
 
