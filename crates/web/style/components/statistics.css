@@ -6,7 +6,13 @@
     overflow-x: auto; scrollbar-width: thin;
     &:focus-visible { outline-offset: -2px; }
   }
-  .statistics-scroll > svg { display: block; max-width: none; height: auto; }
+  /* the width of every week or month at their least is the frame's, so it can be wider than the column and scroll */
+  .statistics-frame { max-width: none; & > svg { display: block; width: 100%; height: auto; } }
+  /* each drawing's title stays at the left while the weeks scroll under it */
+  .statistics-title {
+    position: sticky; left: 0; width: max-content; margin: 0; padding: var(--gap-2) 0 var(--gap-1);
+    font-size: var(--text-xs); font-weight: 700; font-stretch: 80%; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
+  }
   .statistics .is-compact { display: none; }
   @media (max-width: 760px) { .statistics .is-wide { display: none; } .statistics .is-compact { display: block; } }
   /* only the weeks and months hear the pointer, through the columns drawn over them */

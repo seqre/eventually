@@ -44,7 +44,7 @@ test("the Statistics page counts what was created and closed, and what stays ope
   }
   await expect(page.getByRole("heading", { level: 1, name: "Statistics" })).toBeVisible();
   const figures = page.getByRole("group", { name: "In this time" });
-  const chart = page.locator(".statistics svg:visible");
+  const chart = page.locator(".statistics-frame:visible");
 
   await test.step("seven created, three closed and four open", async () => {
     // Pack, Clean, Essay, Call the bank, vacuum and its next occurrence, Plan the quarter
@@ -57,7 +57,11 @@ test("the Statistics page counts what was created and closed, and what stays ope
     await expect(chart.locator(".statistics-completed")).toHaveCount(1);
     await expect(chart.locator(".statistics-rejected")).toHaveCount(1);
     await expect(chart.locator(".statistics-skipped")).toHaveCount(1);
-    await expect(chart.locator(".statistics-dot")).toHaveCount(await chart.locator(".statistics-hit").count());
+    await expect(chart.getByRole("heading", { name: "Tasks created and closed" })).toBeVisible();
+    await expect(chart.getByRole("heading", { name: "Open at the end of each week" })).toBeVisible();
+    // a week's room in each drawing, and a point on the strip for each week
+    const weeks = (await chart.locator(".statistics-hit").count()) / 2;
+    await expect(chart.locator(".statistics-dot")).toHaveCount(weeks);
     await page.screenshot({ path: testInfo.outputPath(`statistics-${testInfo.project.name}.png`), fullPage: true });
   });
 

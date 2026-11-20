@@ -20,7 +20,6 @@ struct Frame {
     /// The width that holds every week or month at no less than `min_step`; more make the
     /// drawing wider, and it scrolls.
     width: f64,
-    height: f64,
     /// Room for the figures of the gridlines.
     left: f64,
     right: f64,
@@ -41,7 +40,6 @@ struct Frame {
 
 const WIDE: Frame = Frame {
     width: 840.0,
-    height: 308.0,
     left: 36.0,
     right: 12.0,
     top: 14.0,
@@ -56,7 +54,6 @@ const WIDE: Frame = Frame {
 
 const COMPACT: Frame = Frame {
     width: 358.0,
-    height: 268.0,
     left: 28.0,
     right: 6.0,
     top: 12.0,
@@ -317,12 +314,19 @@ pub(crate) fn StatisticsChart(buckets: Vec<StatisticsBucket>, by: StatisticsBy) 
         }
     });
 
-    let drawing = {
-        let summary_id = summary_id.clone();
-        move |frame: Frame| {
-            let drawing = buckets.with_value(|buckets| draw(frame, buckets, &label));
-            view! { <Svg drawing summary_id=summary_id.clone() pointed /> }
-        }
+    let titles = move || {
+        let strip = match by {
+            StatisticsBy::Week => t_string!(i18n, statistics.title_open_weeks),
+            StatisticsBy::Month => t_string!(i18n, statistics.title_open_months),
+        };
+        (
+            t_string!(i18n, statistics.title_created).to_owned(),
+            strip.to_owned(),
+        )
+    };
+    let drawing = move |frame: Frame| {
+        let drawing = buckets.with_value(|buckets| draw(frame, buckets, &label));
+        view! { <FrameView drawing titles=titles() pointed /> }
     };
     let pointed_line = move || {
         let index = pointed.get()?;
@@ -348,6 +352,7 @@ pub(crate) fn StatisticsChart(buckets: Vec<StatisticsBucket>, by: StatisticsBy) 
                 tabindex="0"
                 role="group"
                 aria-label=move || t_string!(i18n, statistics.scroll_label)
+                aria-describedby=summary_id.clone()
                 // a bucket redrawn under the pointer never hears it leave
                 on:pointerleave=move |_| pointed.set(None)
             >
@@ -433,10 +438,22 @@ fn FiguresTable(
     }
 }
 
-/// One drawing of the chart, wide or compact. `pointed` is the week or month under the pointer.
+/// The room under the axis for the names of the weeks or months.
+const LABELS: f64 = 26.0;
+/// The room the strip leaves above and below its scale for the figures at its ends.
+const STRIP_MARGIN: f64 = 8.0;
+
+/// One drawing of the chart, wide or compact: a title over the columns and another over the
+/// strip, which stay at the left as the drawings under them scroll. `pointed` is the week or month
+/// under the pointer.
 #[component]
-fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -> impl IntoView {
+fn FrameView(
+    drawing: Drawing,
+    titles: (String, String),
+    pointed: RwSignal<Option<usize>>,
+) -> impl IntoView {
     let frame = drawing.frame;
+    let width = drawing.width;
     // `inset` keeps a line drawn round the box inside it, so the box is no bigger than the others
     let rect = |class: &'static str, rect: Option<Rect>, inset: f64| {
         rect.map(|rect| {
@@ -451,7 +468,7 @@ fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -
             }
         })
     };
-    let right = drawing.width - frame.right;
+    let right = width - frame.right;
     let gridlines = |lines: Vec<(f64, Option<String>)>| {
         lines
             .into_iter()
@@ -467,48 +484,48 @@ fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -
             })
             .collect_view()
     };
+    // a week's or month's room in one of the drawings, which hears the pointer
+    let hit = move |index: usize, x: f64, step: f64, top: f64, height: f64| {
+        view! {
+            <rect
+                class="statistics-hit"
+                x=format!("{x:.1}")
+                y=format!("{top:.1}")
+                width=format!("{step:.1}")
+                height=format!("{height:.1}")
+                on:pointerenter=move |_| pointed.set(Some(index))
+                on:pointerleave=move |_| {
+                    if pointed.get_untracked() == Some(index) {
+                        pointed.set(None);
+                    }
+                }
+            />
+        }
+    };
+    let columns_height = frame.base + LABELS;
+    let strip_top = frame.strip_top - STRIP_MARGIN;
+    let strip_height = frame.strip_base - frame.strip_top + 2.0 * STRIP_MARGIN;
+
     let grid = gridlines(drawing.grid);
     let strip_grid = gridlines(drawing.strip_grid);
-    // drawn over the line, so each point sits on top of it
-    let dots: Vec<(f64, f64)> = drawing.buckets.iter().map(|bucket| bucket.dot).collect();
-    let buckets = drawing
+    let strip_hits = drawing
         .buckets
-        .into_iter()
+        .iter()
         .map(|bucket| {
             let index = bucket.index;
-            let is_preview = move || pointed.get() == Some(index);
-            let label = bucket.label.map(|(x, text)| {
-                view! {
-                    <text class="statistics-label" x=format!("{x:.1}") y=frame.base + 18.0>{text}</text>
-                }
-            });
             view! {
-                <g class="statistics-bucket" class:is-preview=is_preview>
-                    <rect
-                        class="statistics-hit"
-                        x=format!("{:.1}", bucket.x)
-                        y="0"
-                        width=format!("{:.1}", bucket.step)
-                        height=frame.strip_base + 6.0
-                        on:pointerenter=move |_| pointed.set(Some(index))
-                        on:pointerleave=move |_| {
-                            if pointed.get_untracked() == Some(index) {
-                                pointed.set(None);
-                            }
-                        }
-                    />
-                    {rect("statistics-created", bucket.created, 0.0)}
-                    {rect("statistics-completed", bucket.completed, 0.0)}
-                    {rect("statistics-skipped", bucket.skipped, 0.0)}
-                    {rect("statistics-rejected", bucket.rejected, REJECTED_INSET)}
-                    {label}
+                <g class="statistics-bucket" class:is-preview=move || pointed.get() == Some(index)>
+                    {hit(index, bucket.x, bucket.step, strip_top, strip_height)}
                 </g>
             }
         })
         .collect_view();
-    let dots = dots
-        .into_iter()
-        .map(|(cx, cy)| {
+    // drawn over the line, so each point sits on top of it
+    let dots = drawing
+        .buckets
+        .iter()
+        .map(|bucket| {
+            let (cx, cy) = bucket.dot;
             view! {
                 <circle
                     class="statistics-dot"
@@ -519,21 +536,48 @@ fn Svg(drawing: Drawing, summary_id: String, pointed: RwSignal<Option<usize>>) -
             }
         })
         .collect_view();
+    let columns = drawing
+        .buckets
+        .into_iter()
+        .map(|bucket| {
+            let index = bucket.index;
+            let label = bucket.label.map(|(x, text)| {
+                view! {
+                    <text class="statistics-label" x=format!("{x:.1}") y=frame.base + 18.0>{text}</text>
+                }
+            });
+            view! {
+                <g class="statistics-bucket" class:is-preview=move || pointed.get() == Some(index)>
+                    {hit(index, bucket.x, bucket.step, 0.0, columns_height)}
+                    {rect("statistics-created", bucket.created, 0.0)}
+                    {rect("statistics-completed", bucket.completed, 0.0)}
+                    {rect("statistics-skipped", bucket.skipped, 0.0)}
+                    {rect("statistics-rejected", bucket.rejected, REJECTED_INSET)}
+                    {label}
+                </g>
+            }
+        })
+        .collect_view();
+    let (title, strip_title) = titles;
     view! {
-        <svg
-            class=if frame.compact { "is-compact" } else { "is-wide" }
-            viewBox=format!("0 0 {:.1} {}", drawing.width, frame.height)
-            style:width=format!("{:.3}%", drawing.width / frame.width * 100.0)
-            role="img"
-            aria-labelledby=summary_id
+        <div
+            class=if frame.compact { "statistics-frame is-compact" } else { "statistics-frame is-wide" }
+            style:width=format!("{:.3}%", width / frame.width * 100.0)
         >
-            {grid}
-            {buckets}
-            <line class="statistics-axis" x1=frame.left x2=drawing.width - frame.right y1=frame.base y2=frame.base />
-            {strip_grid}
-            <line class="statistics-axis" x1=frame.left x2=drawing.width - frame.right y1=frame.strip_base y2=frame.strip_base />
-            <path class="statistics-open" d=drawing.open />
-            {dots}
-        </svg>
+            <h3 class="statistics-title">{title}</h3>
+            <svg viewBox=format!("0 0 {width:.1} {columns_height:.1}") aria-hidden="true">
+                {grid}
+                {columns}
+                <line class="statistics-axis" x1=frame.left x2=right y1=frame.base y2=frame.base />
+            </svg>
+            <h3 class="statistics-title">{strip_title}</h3>
+            <svg viewBox=format!("0 {strip_top:.1} {width:.1} {strip_height:.1}") aria-hidden="true">
+                {strip_hits}
+                {strip_grid}
+                <line class="statistics-axis" x1=frame.left x2=right y1=frame.strip_base y2=frame.strip_base />
+                <path class="statistics-open" d=drawing.open />
+                {dots}
+            </svg>
+        </div>
     }
 }
