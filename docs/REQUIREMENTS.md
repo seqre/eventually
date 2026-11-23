@@ -56,13 +56,14 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **T2.** The UI accepts effort in friendlier values: 5, 15 or 30 minutes for short tasks, and hours from 1 h upwards. It shows effort to the nearest 15 minutes, or as 5 minutes for the shortest tasks.
 - **T3.** Effort is optional. An unestimated task is clearly marked, and it is left out of pacing and Quick wins until it gets an estimate. Check-ins on it still count towards its time spent.
 - **T4.** Remaining effort is tracked separately from the original estimate.
-- **T5.** On a task without sub-tasks, progress is reported in two ways:
+- **T5.** On a task without sub-tasks, progress is reported in three ways:
   - a one-tap "worked on it" check-in, which logs activity and can carry a duration; the duration is added to the task's time spent and subtracted from its remaining effort. It counts on the day the work was done, today unless the user picks an earlier day. A duration of their own is written as quick-add writes an effort (`45m`, `1h30m`) or in hours (`1.5`)
+  - a **timer**, started on the task, which measures the time worked while it runs and can be paused and resumed. Stopping it offers what it measured, to the nearest minute, to correct (for example, to take out a break) and log as a check-in, on the day the timer was started unless the user picks another; or it can be discarded. Each user has one timer, on one task at a time, which follows them to every device; starting it on another task first logs or discards the one that is on. It shows beside the task's title and on every page. Completing the task pauses it, so its time can still be logged on the completed task; rejecting or skipping the task discards it
   - updating remaining effort directly, which overrides whatever it was before and doesn't change time spent.
 
   Every task shows its time spent so far. On a task with sub-tasks, that includes the time spent on all of them.
 
-  Right after completing a task without sub-tasks, the user can still say how long it took, which is logged as a check-in on the closed task.
+  Right after completing a task without sub-tasks, the user can still say how long it took, which is logged as a check-in on the closed task; with the timer on it, what the timer measured is offered.
 - **T6.** A task with sub-tasks can have its own estimate. If the estimates of its sub-tasks that aren't rejected add up to more, that sum is shown and used as its estimate instead. Its remaining effort is the sum of its open sub-tasks' remaining effort, plus the part of its estimate that its sub-tasks don't cover yet. The inputs in T5 apply only to tasks without sub-tasks.
   *Example: "Thesis" is estimated at 20 h and has two sub-tasks of 6 h and 4 h. Its remaining effort is 6 + 4 + 10 = 20 h, and the 10 h stay counted until they are split into more sub-tasks or the estimate is lowered.*
 - **T7.** A sub-task is always in the same category as its parent. Otherwise it has no special limitations: it can have its own effort, start date, deadline, dependencies, recurrence and sub-tasks.
