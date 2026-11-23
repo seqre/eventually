@@ -1,4 +1,5 @@
-//! "Worked on it" check-ins: logging work on a task, and undoing the latest one (T5).
+//! "Worked on it" check-ins: logging work on a task, what its timer measured included, and
+//! undoing the latest one (T5).
 
 use cot::auth::Auth;
 use cot::db::{Auto, Database, ForeignKey, Model, query};
@@ -9,6 +10,7 @@ use eventually_core::effort::hours_from_minutes;
 
 use super::responses::{Created, NoContent};
 use super::tasks::{self, minutes};
+use super::timer;
 use super::{ClockState, user_id};
 use crate::access::{self, foreign_key_id};
 use crate::accounts;
@@ -78,6 +80,15 @@ pub(super) async fn create(
             "a task with sub-tasks gets its progress from them; check in on a sub-task",
         )
         .into());
+    }
+
+    if request.ends_timer {
+        if duration.is_none() {
+            return Err(
+                ApiError::invalid("a check-in that ends the timer needs its duration").into(),
+            );
+        }
+        timer::end_for_check_in(&mut transaction, user_id, &task).await?;
     }
 
     let mut effort = tasks::effort(&task);

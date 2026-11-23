@@ -277,6 +277,25 @@ pub(crate) struct CheckIn {
     pub(crate) remaining_taken: Option<i64>,
 }
 
+/// A user's timer for the work on a task (T5), one per user: it measures while it runs, and
+/// what it measured is logged as a check-in when it stops (`eventually_core::timer`).
+#[derive(Debug, Clone)]
+#[model]
+pub(crate) struct Timer {
+    #[model(primary_key)]
+    pub(crate) id: Auto<i64>,
+    #[model(unique, foreign_key(on_delete = "cascade"))]
+    pub(crate) user: ForeignKey<DatabaseUser>,
+    #[model(foreign_key(on_delete = "cascade"))]
+    pub(crate) task: ForeignKey<Task>,
+    /// When it was first started, the day the work counts on.
+    pub(crate) started: Timestamp,
+    /// The seconds measured by its spells before a pause.
+    pub(crate) banked_seconds: i64,
+    /// When the running spell began; `None` while it is paused.
+    pub(crate) running_since: Option<Timestamp>,
+}
+
 /// A change, recorded in the same transaction as the change itself (H1, docs/STACK.md 2.3).
 #[derive(Debug, Clone)]
 #[model]

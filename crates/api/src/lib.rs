@@ -13,6 +13,7 @@ mod ranking;
 mod recurrence;
 mod statistics;
 mod tasks;
+mod timer;
 mod update;
 mod webhooks;
 
@@ -58,6 +59,7 @@ pub use crate::tasks::{
     CheckIn, ClosedOn, Deadline, NewCheckIn, NewTask, Place, QuickAdd, Section, SoftWindow,
     SubTaskListQuery, SubTasksQuery, Task, TaskListQuery, TaskState, TaskStateFilter, UpdateTask,
 };
+pub use crate::timer::{StartTimer, Timer, UpdateTimer};
 pub use crate::update::Update;
 pub use crate::webhooks::{
     CreatedWebhook, DeliveryState, MAX_WEBHOOK_NAME_LENGTH, MAX_WEBHOOK_URL_LENGTH, NewWebhook,

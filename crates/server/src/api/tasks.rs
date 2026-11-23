@@ -1024,6 +1024,7 @@ async fn close(
         }
         task.update(&mut transaction).await?;
     }
+    super::timer::on_close(&mut transaction, &closed, closing == Closing::Complete, now).await?;
     let action = match closing {
         Closing::Complete => "task.completed",
         Closing::Reject => "task.rejected",

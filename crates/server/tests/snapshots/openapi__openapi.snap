@@ -1,6 +1,5 @@
 ---
 source: crates/server/tests/openapi.rs
-assertion_line: 20
 expression: spec
 ---
 {
@@ -2560,6 +2559,47 @@ expression: spec
             "type": "string"
           }
         ]
+      },
+      "Timer": {
+        "description": "The user's timer, as `GET /api/v1/me/timer` returns it.",
+        "properties": {
+          "elapsed_seconds": {
+            "description": "The seconds it has measured, its pauses left out, at the moment of the response. While it\nruns, a client adds the time since then.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "running": {
+            "description": "Whether it is running; `false` while it is paused.",
+            "type": "boolean"
+          },
+          "started": {
+            "description": "When it was started. The work counts on the day this falls on, in the user's days.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The task it measures the work on.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "task_open": {
+            "description": "Whether that task is still open. Completing it pauses the timer, which can then only be\nlogged or discarded.",
+            "type": "boolean"
+          },
+          "task_title": {
+            "description": "That task's title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "task_title",
+          "task_open",
+          "started",
+          "running",
+          "elapsed_seconds"
+        ],
+        "type": "object"
       },
       "Token": {
         "description": "A personal API token, without its secret.",
@@ -5784,6 +5824,193 @@ expression: spec
         ]
       }
     },
+    "/api/v1/me/timer": {
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "Tasks"
+        ]
+      },
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Timer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Tasks"
+        ]
+      },
+      "patch": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `PATCH /api/v1/me/timer`: pause or resume it.",
+                "properties": {
+                  "running": {
+                    "description": "`false` pauses it, keeping what it measured; `true` resumes it.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "running"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The user's timer, as `GET /api/v1/me/timer` returns it.",
+                  "properties": {
+                    "elapsed_seconds": {
+                      "description": "The seconds it has measured, its pauses left out, at the moment of the response. While it\nruns, a client adds the time since then.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "running": {
+                      "description": "Whether it is running; `false` while it is paused.",
+                      "type": "boolean"
+                    },
+                    "started": {
+                      "description": "When it was started. The work counts on the day this falls on, in the user's days.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "task_id": {
+                      "description": "The task it measures the work on.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "task_open": {
+                      "description": "Whether that task is still open. Completing it pauses the timer, which can then only be\nlogged or discarded.",
+                      "type": "boolean"
+                    },
+                    "task_title": {
+                      "description": "That task's title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "task_id",
+                    "task_title",
+                    "task_open",
+                    "started",
+                    "running",
+                    "elapsed_seconds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Tasks"
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Request of `PUT /api/v1/me/timer`: start the timer on a task.",
+                "properties": {
+                  "task_id": {
+                    "description": "The open task without sub-tasks to measure the work on.",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "task_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The user's timer, as `GET /api/v1/me/timer` returns it.",
+                  "properties": {
+                    "elapsed_seconds": {
+                      "description": "The seconds it has measured, its pauses left out, at the moment of the response. While it\nruns, a client adds the time since then.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "running": {
+                      "description": "Whether it is running; `false` while it is paused.",
+                      "type": "boolean"
+                    },
+                    "started": {
+                      "description": "When it was started. The work counts on the day this falls on, in the user's days.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "task_id": {
+                      "description": "The task it measures the work on.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "task_open": {
+                      "description": "Whether that task is still open. Completing it pauses the timer, which can then only be\nlogged or discarded.",
+                      "type": "boolean"
+                    },
+                    "task_title": {
+                      "description": "That task's title.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "task_id",
+                    "task_title",
+                    "task_open",
+                    "started",
+                    "running",
+                    "elapsed_seconds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
     "/api/v1/next-up": {
       "get": {
         "parameters": [
@@ -7639,6 +7866,11 @@ expression: spec
                       "number",
                       "null"
                     ]
+                  },
+                  "ends_timer": {
+                    "default": false,
+                    "description": "Whether it logs what the user's timer on the task measured, which stops the timer. It is\nrefused when the timer isn't on the task, so the same time isn't logged twice.",
+                    "type": "boolean"
                   },
                   "on": {
                     "default": null,
@@ -10649,7 +10881,7 @@ expression: spec
       "name": "Categories"
     },
     {
-      "description": "Tasks with their sub-tasks and check-ins: adding, changing, closing and reopening them, and search.",
+      "description": "Tasks with their sub-tasks, check-ins and the timer: adding, changing, closing and reopening them, and search.",
       "name": "Tasks"
     },
     {

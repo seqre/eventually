@@ -15,6 +15,7 @@ mod search;
 mod session;
 mod statistics;
 pub(crate) mod tasks;
+mod timer;
 mod users;
 mod webhooks;
 
@@ -130,6 +131,13 @@ impl App for ApiApp {
                     Route::with_api_handler(
                         "/v1/tasks/{id}/check-ins/{check_in_id}",
                         api_delete(check_ins::delete),
+                    ),
+                    Route::with_api_handler(
+                        "/v1/me/timer",
+                        api_get(timer::get)
+                            .put(timer::start)
+                            .patch(timer::update)
+                            .delete(timer::discard),
                     ),
                     Route::with_api_handler("/v1/search", api_get(search::search)),
                 ],
@@ -285,7 +293,7 @@ const CATEGORIES: Area = Area {
 };
 const TASKS: Area = Area {
     name: "Tasks",
-    description: "Tasks with their sub-tasks and check-ins: adding, changing, closing and reopening them, and search.",
+    description: "Tasks with their sub-tasks, check-ins and the timer: adding, changing, closing and reopening them, and search.",
 };
 const LISTS: Area = Area {
     name: "Lists",

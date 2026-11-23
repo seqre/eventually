@@ -32,6 +32,7 @@ pub(crate) async fn log_work(task_id: i64, work: Work) -> ApiResult<Logged> {
     let new = NewCheckIn {
         duration: work.minutes.map(effort::hours),
         on: work.on,
+        ends_timer: false,
     };
     let check_in = api::check_in(task_id, &new).await?;
     let task = api::task(task_id).await?;

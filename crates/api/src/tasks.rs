@@ -365,6 +365,10 @@ pub struct NewCheckIn {
         schemars(with = "Option<String>", extend("format" = "date"))
     )]
     pub on: Option<Date>,
+    /// Whether it logs what the user's timer on the task measured, which stops the timer. It is
+    /// refused when the timer isn't on the task, so the same time isn't logged twice.
+    #[serde(default)]
+    pub ends_timer: bool,
 }
 
 /// Request of `POST /api/v1/tasks/{id}/closed-on`.
