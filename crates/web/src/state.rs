@@ -11,6 +11,7 @@ use crate::components::closed_line::Closed;
 use crate::family::Family;
 use crate::format;
 use crate::i18n::{Locale, td_string, use_i18n};
+use crate::timer::{self, Kept};
 
 /// The logged-in user and their categories, provided by the shell to every page.
 #[derive(Clone, Copy)]
@@ -36,6 +37,10 @@ pub(crate) struct AppState {
     pub(crate) webhook_secret: RwSignal<Option<(i64, String)>>,
     /// The task just closed, while its line is showing (K8).
     pub(crate) closed: RwSignal<Option<Closed>>,
+    /// The user's timer (T5), as the server last said; refetched by [`Self::refresh_timer`].
+    pub(crate) timer: RwSignal<Option<Kept>>,
+    /// The browser's clock in milliseconds, a second at a time, for the timer to count on.
+    pub(crate) now_ms: RwSignal<f64>,
 }
 
 impl AppState {
@@ -66,7 +71,42 @@ impl AppState {
             notifications_version: RwSignal::new(0),
             webhook_secret: RwSignal::new(None),
             closed: RwSignal::new(None),
+            timer: RwSignal::new(None),
+            now_ms: RwSignal::new(timer::now_ms()),
         }
+    }
+
+    /// Keeps what the server said of the user's timer.
+    pub(crate) fn set_timer(&self, timer: Option<eventually_api::Timer>) {
+        self.timer.set(timer.map(Kept::new));
+    }
+
+    /// Asks the server for the user's timer again, as after a change to tasks, which can pause
+    /// it or end it, or when the app comes back into view after it was used elsewhere.
+    pub(crate) fn refresh_timer(&self) {
+        let app = *self;
+        spawn_local(async move {
+            if let Ok(timer) = api::timer().await {
+                app.set_timer(timer);
+            }
+        });
+    }
+
+    /// The user's timer while it is on the task with this ID.
+    pub(crate) fn timer_on(&self, task_id: i64) -> Option<Kept> {
+        self.timer.with(|timer| {
+            timer
+                .as_ref()
+                .filter(|kept| kept.timer.task_id == task_id)
+                .cloned()
+        })
+    }
+
+    /// The seconds the user's timer has measured, as the clock ticks.
+    pub(crate) fn timer_elapsed(&self) -> i64 {
+        let now = self.now_ms.get();
+        self.timer
+            .with(|timer| timer.as_ref().map_or(0, |kept| kept.elapsed(now)))
     }
 
     /// Reloads the notification feed and the unread count, as after a digest was pushed.
@@ -90,9 +130,11 @@ impl AppState {
         self.categories_version.update(|version| *version += 1);
     }
 
-    /// Reloads every task list after a task was created, changed or deleted.
+    /// Reloads every task list after a task was created, changed or deleted, and the timer,
+    /// which closing or deleting its task pauses or ends.
     pub(crate) fn tasks_changed(&self) {
         self.tasks_version.update(|version| *version += 1);
+        self.refresh_timer();
     }
 
     /// Subscribes to [`Self::tasks_changed`].

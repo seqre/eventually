@@ -8,7 +8,7 @@ use crate::api::{self, ApiResult};
 use crate::effort::{self, CHECK_IN_PRESETS};
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
-use crate::state::{date_locale, use_app};
+use crate::state::{AppState, date_locale, use_app};
 use crate::words;
 
 /// Work to log: how long, and the day it was done.
@@ -18,6 +18,29 @@ pub(crate) struct Work {
     pub(crate) minutes: Option<i64>,
     /// The day it was done; today when `None`.
     pub(crate) on: Option<Date>,
+    /// Whether it logs what the timer measured, which ends the timer.
+    pub(crate) ends_timer: bool,
+}
+
+/// What the timer measured, for the chooser to log once it stops (T5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Measured {
+    /// The whole minutes measured, at least one.
+    pub(crate) minutes: i64,
+    /// The day the timer was started on, which the work counts for.
+    pub(crate) day: Date,
+}
+
+impl Measured {
+    /// What the user's timer has measured on the task with this ID, if it is on it.
+    pub(crate) fn on(app: AppState, task_id: i64) -> Option<Self> {
+        let kept = app.timer_on(task_id)?;
+        let seconds = kept.elapsed(app.now_ms.get_untracked());
+        Some(Self {
+            minutes: ((seconds + 30) / 60).max(1),
+            day: app.date_of(kept.timer.started),
+        })
+    }
 }
 
 /// A check-in just logged, with the task as it is after it.
@@ -27,20 +50,26 @@ pub(crate) struct Logged {
     pub(crate) task: Task,
 }
 
-/// Logs work on a task and fetches the task it changed (T5).
-pub(crate) async fn log_work(task_id: i64, work: Work) -> ApiResult<Logged> {
+/// Logs work on a task and fetches the task it changed (T5). Work the timer measured ends the
+/// timer.
+pub(crate) async fn log_work(app: AppState, task_id: i64, work: Work) -> ApiResult<Logged> {
     let new = NewCheckIn {
         duration: work.minutes.map(effort::hours),
         on: work.on,
-        ends_timer: false,
+        ends_timer: work.ends_timer,
     };
     let check_in = api::check_in(task_id, &new).await?;
+    if work.ends_timer {
+        app.set_timer(None);
+    }
     let task = api::task(task_id).await?;
     Ok(Logged { check_in, task })
 }
 
 /// What "Worked on it" opens: how long, as one tap, and on which day, today unless another is
-/// picked. Styles: `style/components/check-in.css`.
+/// picked. Once the timer stops, it opens with what the timer measured in "Other…" to correct
+/// and log, on the day the timer started, with Discard instead of the durations. Styles:
+/// `style/components/check-in.css`.
 #[component]
 pub(crate) fn CheckInChooser(
     /// Called with the work to log. After closing, its day is left to the line it's in.
@@ -53,16 +82,28 @@ pub(crate) fn CheckInChooser(
     /// alone, and answering is all there is to it.
     #[prop(optional)]
     after_closing: bool,
+    /// What the timer measured, once it stops: logging it ends the timer.
+    #[prop(optional_no_strip)]
+    measured: Option<Measured>,
+    /// Discards the timer instead of logging it.
+    #[prop(optional_no_strip)]
+    on_discard: Option<Callback<()>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let today = use_app().today();
     let first = NodeRef::<Button>::new();
     let invalid = RwSignal::new(false);
-    let day = RwSignal::new(today);
+    let day = RwSignal::new(measured.map_or(today, |measured| measured.day.min(today)));
+    let ends_timer = measured.is_some();
     let on_log = Callback::new(move |minutes: Option<i64>| {
         let on = Some(day.get_untracked()).filter(|&day| day != today);
-        on_log.run(Work { minutes, on });
+        on_log.run(Work {
+            minutes,
+            on,
+            ends_timer,
+        });
     });
+    let written = measured.map(|measured| effort::written(measured.minutes));
 
     // the first duration takes the focus, so the keyboard carries on from "Worked on it"
     Effect::new(move || {
@@ -92,19 +133,38 @@ pub(crate) fn CheckInChooser(
                     t!(i18n, check_in.how_long).into_any()
                 }}
             </span>
-            <Presets first on_log busy />
-            <OtherHours on_log busy invalid />
-            {(!after_closing)
-                .then(|| {
+            {measured.is_none().then(|| view! { <Presets first on_log busy /> })}
+            <OtherHours on_log busy invalid written focus=!after_closing />
+            {on_discard
+                .map(|discard| {
                     view! {
                         <button
                             type="button"
                             class="action"
                             disabled=busy
-                            on:click=move |_| on_log.run(None)
+                            on:click=move |_| discard.run(())
                         >
-                            {t!(i18n, check_in.untimed)}
+                            {t!(i18n, timer.discard)}
                         </button>
+                    }
+                })}
+            {(!after_closing)
+                .then(|| {
+                    view! {
+                        {measured
+                            .is_none()
+                            .then(|| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="action"
+                                        disabled=busy
+                                        on:click=move |_| on_log.run(None)
+                                    >
+                                        {t!(i18n, check_in.untimed)}
+                                    </button>
+                                }
+                            })}
                         <button type="button" class="action is-quiet" on:click=move |_| on_cancel.run(())>
                             {t!(i18n, check_in.cancel)}
                         </button>
@@ -124,22 +184,31 @@ pub(crate) fn CheckInChooser(
 }
 
 /// "Other…", then a field for the time worked, written like quick-add's effort (`45m`, `1h30m`)
-/// or in hours, logged with Enter or "Log it".
+/// or in hours, logged with Enter or "Log it". With `written`, the field is open from the start
+/// with that in it.
 #[component]
 fn OtherHours(
     on_log: Callback<Option<i64>>,
     #[prop(into)] busy: Signal<bool>,
     /// Whether what was written isn't a number of hours.
     invalid: RwSignal<bool>,
+    written: Option<String>,
+    /// Whether the field takes the focus when it opens.
+    focus: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let other_input = NodeRef::<Input>::new();
-    let other = RwSignal::new(false);
+    let other = RwSignal::new(written.is_some());
+    let opened_by_click = written.is_none();
     Effect::new(move || {
-        if let Some(input) = other_input.get() {
+        if let Some(input) = other_input.get()
+            && (focus || opened_by_click)
+        {
             let _ = input.focus();
+            input.select();
         }
     });
+    let written = written.unwrap_or_default();
     let log_other = move || {
         let text = other_input
             .get_untracked()
@@ -168,6 +237,7 @@ fn OtherHours(
                     aria-label=move || t_string!(i18n, check_in.hours_label)
                     aria-invalid=move || invalid.get().to_string()
                     placeholder="1h30m"
+                    value=written.clone()
                     on:input=move |_| invalid.set(false)
                     on:keydown=move |event: KeyboardEvent| {
                         if event.key() == "Enter" {

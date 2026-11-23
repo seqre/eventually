@@ -22,6 +22,7 @@ mod push;
 mod ranking;
 mod recurrence;
 mod state;
+mod timer;
 mod tree;
 mod words;
 

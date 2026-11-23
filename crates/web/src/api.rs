@@ -11,9 +11,10 @@ use eventually_api::{
     NewWebhook, NotificationChoices, NotificationFeed, NotificationSettings, PacingDays,
     PacingSummary, PasswordResetCheck, Person, Place, Problem, PushDevice, PushKey, QuickAdd,
     RankedListQuery, RankingWeights, ScheduleDates, SchedulePreview, SearchQuery, SearchResults,
-    Statistics, StatisticsBy, StatisticsPeriod, StatisticsQuery, StatisticsWhose, Task,
-    TaskStateFilter, TestPush, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile,
-    UpdatePushDevice, UpdateTask, UpdateWebhook, User, Webhook, WebhookDelivery, WebhookSecret,
+    StartTimer, Statistics, StatisticsBy, StatisticsPeriod, StatisticsQuery, StatisticsWhose, Task,
+    TaskStateFilter, TestPush, Timer, UnreadCount, UpdateAccount, UpdateCategory, UpdateProfile,
+    UpdatePushDevice, UpdateTask, UpdateTimer, UpdateWebhook, User, Webhook, WebhookDelivery,
+    WebhookSecret,
 };
 use std::fmt::Write as _;
 
@@ -441,6 +442,29 @@ pub(crate) async fn check_in(task_id: i64, check_in: &NewCheckIn) -> ApiResult<C
 pub(crate) async fn undo_check_in(task_id: i64, id: i64) -> ApiResult<()> {
     let url = format!("/api/v1/tasks/{task_id}/check-ins/{id}");
     send(Request::delete(&url).build(), true).await?;
+    Ok(())
+}
+
+/// The user's timer, if one is on (T5).
+pub(crate) async fn timer() -> ApiResult<Option<Timer>> {
+    get("/api/v1/me/timer").await
+}
+
+/// Starts the user's timer on a task.
+pub(crate) async fn start_timer(task_id: i64) -> ApiResult<Timer> {
+    let request = Request::put("/api/v1/me/timer").json(&StartTimer { task_id });
+    json(send(request, true).await?).await
+}
+
+/// Pauses the user's timer, or resumes it.
+pub(crate) async fn set_timer_running(running: bool) -> ApiResult<Timer> {
+    let request = Request::patch("/api/v1/me/timer").json(&UpdateTimer { running });
+    json(send(request, true).await?).await
+}
+
+/// Discards the user's timer without logging it.
+pub(crate) async fn discard_timer() -> ApiResult<()> {
+    send(Request::delete("/api/v1/me/timer").build(), true).await?;
     Ok(())
 }
 

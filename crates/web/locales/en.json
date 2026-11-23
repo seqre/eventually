@@ -71,6 +71,23 @@
     "on": "On",
     "day_label": "The day the work was done"
   },
+  "timer": {
+    "heading": "Timer",
+    "label": "Timer:",
+    "start": "Start timer",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop",
+    "paused": "paused",
+    "discard": "Discard",
+    "busy": "The timer is on <b>{{ title }}</b>, <b>{{ amount }}</b>.",
+    "busy_label": "The timer is on another task",
+    "log_and_start": "Log it and start",
+    "discard_and_start": "Discard it and start",
+    "cancel": "Cancel",
+    "logged": "Logged <b>{{ amount }}</b> on <b>{{ title }}</b>.",
+    "dismiss": "Dismiss"
+  },
   "day": {
     "today": "Today",
     "yesterday": "Yesterday",

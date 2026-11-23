@@ -13,7 +13,7 @@ use crate::components::drag::{Drag, DropLine, GRIP_HINT, Grip};
 use crate::components::ordering::{Ghost, Move, Moved, OrderActions, focus_move};
 use crate::components::{
     DescriptionMark, DueText, ErrorLine, Icon, IconName, PaceMarks, PaceReason, PersonMark,
-    QuickAdd, RepeatMark, WhyLine, WhyMath,
+    QuickAdd, RepeatMark, TimerActions, TimerMark, TimerStop, WhyLine, WhyMath,
 };
 use crate::deadline;
 use crate::family::{self, Family};
@@ -84,6 +84,8 @@ struct Rows {
     /// The row that shows the task under the pointer, which lights up when it is elsewhere.
     previewed: Memo<Option<i64>>,
     choosing: RwSignal<Option<i64>>,
+    /// The task whose note has the chooser open with what the timer measured (T5).
+    stopping: RwSignal<Option<i64>>,
     logged: RwSignal<Option<Logged>>,
     busy: RwSignal<bool>,
     error: RwSignal<Option<ApiError>>,
@@ -190,6 +192,7 @@ pub(crate) fn TaskList(
             family.with(|family| folded.with(|folded| family.shown(id, folded)))
         }),
         choosing: RwSignal::new(None),
+        stopping: RwSignal::new(None),
         logged: RwSignal::new(None),
         busy: RwSignal::new(false),
         error: RwSignal::new(None),
@@ -867,11 +870,12 @@ fn TaskRow(
     let log = Callback::new(move |work: Work| {
         rows.busy.set(true);
         spawn_local(async move {
-            match log_work(id, work).await {
+            match log_work(app, id, work).await {
                 Ok(logged) => {
                     rows.error.set(None);
                     rows.logged.set(Some(logged));
                     rows.choosing.set(None);
+                    rows.stopping.set(None);
                     app.tasks_changed();
                 }
                 Err(failure) => rows.error.set(Some(failure)),
@@ -893,6 +897,7 @@ fn TaskRow(
     let cancel = Callback::new(move |()| {
         refocus.set_value(true);
         rows.choosing.set(None);
+        rows.stopping.set(None);
     });
     let undo = Callback::new(move |()| {
         let Some(logged) = rows.logged.get_untracked() else {
@@ -1057,6 +1062,12 @@ fn TaskRow(
         }
     });
     let actions = move || {
+        if rows.stopping.get() == Some(id) {
+            return view! {
+                <TimerStop task_id=id on_log=log on_cancel=cancel busy=rows.busy error=rows.error />
+            }
+            .into_any();
+        }
         if rows.choosing.get() == Some(id) {
             return view! { <CheckInChooser on_log=log on_cancel=cancel busy=rows.busy /> }
                 .into_any();
@@ -1092,6 +1103,11 @@ fn TaskRow(
                                 <Icon name=IconName::Clock />
                                 {t!(i18n, check_in.worked_on_it)}
                             </button>
+                            <TimerActions
+                                task_id=id
+                                on_stop=Callback::new(move |()| rows.stopping.set(Some(id)))
+                                error=rows.error
+                            />
                         }
                     })}
                 {can_close
@@ -1244,6 +1260,7 @@ fn TaskRow(
                 {unestimated_tag}
                 {person}
                 {repeat_mark}
+                <TimerMark task_id=id />
                 {paced.then(|| view! { <PaceMarks pacing=task.pacing /> })}
             </span>
             {category_line}
@@ -1270,6 +1287,7 @@ fn select(rows: &Rows, id: i64) {
 /// Takes back whatever the note of the selected task was showing.
 fn clear_note(rows: &Rows) {
     rows.choosing.set(None);
+    rows.stopping.set(None);
     rows.logged.set(None);
     rows.moved.set(None);
     rows.adding.set(None);

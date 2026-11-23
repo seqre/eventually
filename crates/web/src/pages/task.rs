@@ -19,7 +19,7 @@ use crate::components::closed_line::{self, Closing};
 use crate::components::{
     CategorySelect, DeadlineField, DescriptionField, DescriptionSection, EffortField, ErrorLine,
     History, HistoryPlace, Icon, IconName, PacingSection, PageHead, RepeatsField, ServerError,
-    tidy_description,
+    TimerActions, TimerMark, TimerStop, tidy_description,
 };
 use crate::effort;
 use crate::format;
@@ -844,11 +844,14 @@ fn EffortFigures(task: RwSignal<Task>) -> impl IntoView {
     }
 }
 
-/// "Worked on it" on the task page, then how long, then what it did with Undo (T5).
+/// "Worked on it" on the task page, then how long, then what it did with Undo, and the timer
+/// beside it, whose Stop opens the same chooser with what it measured (T5).
 #[component]
 fn WorkedOnIt(live: RwSignal<Task>, refreshed: Callback<Task>) -> impl IntoView {
     let i18n = use_i18n();
+    let app = use_app();
     let choosing = RwSignal::new(false);
+    let stopping = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let logged = RwSignal::new(None::<Logged>);
     let error = RwSignal::new(None::<ApiError>);
@@ -868,10 +871,11 @@ fn WorkedOnIt(live: RwSignal<Task>, refreshed: Callback<Task>) -> impl IntoView 
     let log = Callback::new(move |work: Work| {
         busy.set(true);
         spawn_local(async move {
-            match log_work(id, work).await {
+            match log_work(app, id, work).await {
                 Ok(new) => {
                     error.set(None);
                     choosing.set(false);
+                    stopping.set(false);
                     refreshed.run(new.task.clone());
                     logged.set(Some(new));
                 }
@@ -883,6 +887,7 @@ fn WorkedOnIt(live: RwSignal<Task>, refreshed: Callback<Task>) -> impl IntoView 
     let cancel = Callback::new(move |()| {
         refocus.set_value(true);
         choosing.set(false);
+        stopping.set(false);
     });
     let undo = Callback::new(move |()| {
         let Some(last) = logged.get_untracked() else {
@@ -915,24 +920,35 @@ fn WorkedOnIt(live: RwSignal<Task>, refreshed: Callback<Task>) -> impl IntoView 
 
     view! {
         <div class="effort-act">
-            <Show
-                when=move || choosing.get()
-                fallback=move || {
+            {move || {
+                if stopping.get() {
+                    view! { <TimerStop task_id=id on_log=log on_cancel=cancel busy error /> }
+                        .into_any()
+                } else if choosing.get() {
+                    view! { <CheckInChooser on_log=log on_cancel=cancel busy /> }.into_any()
+                } else {
                     view! {
-                        <button
-                            type="button"
-                            class="action"
-                            node_ref=worked
-                            on:click=move |_| choosing.set(true)
-                        >
-                            <Icon name=IconName::Clock />
-                            {t!(i18n, check_in.worked_on_it)}
-                        </button>
+                        <p class="effort-actions">
+                            <button
+                                type="button"
+                                class="action"
+                                node_ref=worked
+                                on:click=move |_| choosing.set(true)
+                            >
+                                <Icon name=IconName::Clock />
+                                {t!(i18n, check_in.worked_on_it)}
+                            </button>
+                            <TimerActions
+                                task_id=id
+                                on_stop=Callback::new(move |()| stopping.set(true))
+                                error
+                            />
+                            <TimerMark task_id=id />
+                        </p>
                     }
+                    .into_any()
                 }
-            >
-                <CheckInChooser on_log=log on_cancel=cancel busy />
-            </Show>
+            }}
             {move || logged.get().map(|logged| view! { <CheckInLogged logged on_undo=undo /> })}
             <ErrorLine error />
         </div>

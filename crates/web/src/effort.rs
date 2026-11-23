@@ -59,6 +59,15 @@ pub(crate) fn exact(minutes: i64) -> Amount {
     }
 }
 
+/// Minutes as "Other…" takes them, the way quick-add writes an effort: `45m`, `1h`, `1h30m`.
+pub(crate) fn written(minutes: i64) -> String {
+    match exact(minutes) {
+        Amount::Minutes(minutes) => format!("{minutes}m"),
+        Amount::Hours(hours) => format!("{hours}h"),
+        Amount::HoursMinutes(hours, minutes) => format!("{hours}h{minutes}m"),
+    }
+}
+
 /// The preset nearest to `minutes`, the larger one on a tie.
 fn nearest_preset(minutes: i64) -> i64 {
     PRESETS

@@ -13,7 +13,7 @@ use leptos_router::hooks::{use_location, use_navigate};
 
 use crate::api::{self, ApiError};
 use crate::components::ErrorLine;
-use crate::components::check_in::{CheckInChooser, DayRow, Work, counts_for, log_work};
+use crate::components::check_in::{CheckInChooser, DayRow, Measured, Work, counts_for, log_work};
 use crate::effort;
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
@@ -220,8 +220,9 @@ async fn move_closed_day(app: AppState, closed: Closed, on: Date) -> Result<(), 
     let work = Work {
         minutes: check_in.duration.map(effort::minutes),
         on: Some(on).filter(|&on| on != app.today()),
+        ends_timer: false,
     };
-    let logged = log_work(id, work).await?;
+    let logged = log_work(app, id, work).await?;
     app.closed.update(|closed| {
         if let Some(closed) = closed {
             closed.logged = Some(logged.check_in);
@@ -266,7 +267,7 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
         };
         busy.set(true);
         spawn_local(async move {
-            match log_work(id, work).await {
+            match log_work(app, id, work).await {
                 Ok(logged) => {
                     error.set(None);
                     app.closed.update(|closed| {
@@ -327,6 +328,8 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
             let asks = closed.closing == Closing::Complete
                 && closed.task.sub_tasks == 0
                 && closed.logged.is_none();
+            // the timer on it stopped with it, and what it measured is offered (T5)
+            let measured = untrack(|| Measured::on(app, closed.task.id));
             view! {
                 <button type="button" class="action" node_ref=first disabled=busy on:click=undo>
                     {t!(i18n, closed_line.undo)}
@@ -349,6 +352,7 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
                                 on_cancel=Callback::new(move |()| dismiss())
                                 busy
                                 after_closing=true
+                                measured
                             />
                         }
                     })}

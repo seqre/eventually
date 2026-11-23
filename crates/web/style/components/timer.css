@@ -1,0 +1,40 @@
+/* The timer (T5): its time beside the task's title, and the timer itself in the sidebar, or in a strip under the top bar on a phone. Running in ink, paused in graphite italic. */
+@layer components {
+  .timer-mark {
+    display: inline-flex; align-items: center; gap: 4px; margin-left: var(--gap-2); vertical-align: baseline;
+    font-size: var(--text-s); font-weight: 600; font-variant-numeric: tabular-nums;
+    & svg { width: 15px; height: 15px; }
+    &.is-paused { color: var(--ink-2); font-weight: 400; font-style: italic; }
+  }
+  .effort-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); & .timer-mark { margin-left: 0; } }
+
+  .timer { display: grid; gap: 2px; padding-top: var(--gap-2); border-top: 2px solid var(--rule-strong); & .sidebar-heading { margin: 0; } }
+  .timer-task {
+    font-size: 14.5px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere;
+    &:hover { text-decoration: underline; text-underline-offset: 4px; }
+  }
+  .timer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-3); }
+  .timer-time {
+    font-size: var(--text-l); font-weight: 750; font-stretch: 80%; font-variant-numeric: tabular-nums; line-height: 1.1;
+    &.is-paused { color: var(--ink-2); font-style: italic; }
+  }
+  .timer-state { font-size: var(--text-s); color: var(--ink-2); }
+  .timer .check-in { gap: 0 var(--gap-3); & .check-in-day { flex-basis: 100%; } }
+  .timer-logged { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-3); font-size: var(--text-s); & b { font-weight: 650; } }
+  /* asked when the timer is on another task: on a line of its own among the actions */
+  .timer-busy { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); & b { font-weight: 650; } }
+
+  /* the phone's strip: under the top bar, on every page; hidden where the sidebar shows */
+  .timer-strip { display: none; }
+  @media (max-width: 1100px) {
+    .timer-strip {
+      position: sticky; top: 56px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-3);
+      padding: var(--gap-1) var(--gutter); border-top: 0; border-bottom: 2px solid var(--rule-strong); background: var(--paper);
+      & .timer-time { font-size: var(--text-m); font-weight: 650; font-stretch: 100%; }
+      & .timer-task { order: 1; flex: 1 1 8em; min-width: 0; font-size: var(--text-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      & > .timer-row:first-of-type { order: 0; }
+      & > :is(.timer-row, .check-in, .timer-logged) { order: 2; }
+      & .check-in { flex-basis: 100%; }
+    }
+  }
+}

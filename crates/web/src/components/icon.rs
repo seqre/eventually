@@ -27,6 +27,12 @@ pub(crate) enum IconName {
     Search,
     /// Lines of a paragraph: a task's description.
     Text,
+    /// A triangle pointing on: start or resume the timer.
+    Play,
+    /// Two bars: pause the timer.
+    Pause,
+    /// A square: stop the timer.
+    Stop,
 }
 
 /// An inline SVG icon, hidden from screen readers: the text next to it names the action.
@@ -80,6 +86,9 @@ pub(crate) fn Icon(name: IconName) -> impl IntoView {
         .into_any(),
         IconName::Text => view! { <path d="M5 6h14M5 10h14M5 14h14M5 18h8" /> }.into_any(),
         IconName::Skip => view! { <path d="M5.5 6.5 13 12l-7.5 5.5zM17.5 6v12" /> }.into_any(),
+        IconName::Play => view! { <path d="M8 5.5v13l10-6.5z" /> }.into_any(),
+        IconName::Pause => view! { <path d="M9 6v12M15 6v12" /> }.into_any(),
+        IconName::Stop => view! { <rect x="6.5" y="6.5" width="11" height="11" /> }.into_any(),
         IconName::Bell => view! {
             <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
             <path d="M10 20.5a2 2 0 0 0 4 0" />

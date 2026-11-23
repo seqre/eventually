@@ -8,10 +8,11 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
 use crate::api;
-use crate::components::{ClosedLine, Icon, IconName, PageHead, QuickAdd, ServerError};
+use crate::components::{ClosedLine, Icon, IconName, PageHead, QuickAdd, ServerError, TimerPanel};
 use crate::i18n::{t, t_string, use_i18n};
 use crate::push;
 use crate::state::{AppState, category_name, category_url, use_app};
+use crate::timer;
 use crate::tree;
 
 /// The frame of the logged-in app: the sidebar on a desktop, the top bar and tab bar on a phone,
@@ -21,6 +22,7 @@ pub(crate) fn Shell() -> impl IntoView {
     let app = AppState::new();
     provide_context(app);
     listen_for_digests(app);
+    keep_timer(app);
     search_on_slash();
     focus_on_navigation();
     let i18n = use_i18n();
@@ -63,6 +65,7 @@ pub(crate) fn Shell() -> impl IntoView {
                 <Sidebar />
                 <div class="shell-column">
                     <TopBar />
+                    <TimerPanel strip=true />
                     <main class="shell-main" id="main" tabindex="-1">
                         <Outlet />
                     </main>
@@ -160,6 +163,36 @@ fn listen_for_digests(app: AppState) {
         workers.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
         on_message.forget();
     }
+}
+
+/// Keeps the timer current (T5): fetched on start and whenever the app comes back into view, as
+/// it may have been stopped on another device, and counting on a second at a time.
+fn keep_timer(app: AppState) {
+    app.refresh_timer();
+    let on_visible = window_event_listener(leptos::ev::visibilitychange, move |_| {
+        if document().visibility_state() == web_sys::VisibilityState::Visible {
+            app.refresh_timer();
+        }
+    });
+    let tick = set_interval_with_handle(
+        move || {
+            // only while a timer is running, so nothing else redraws
+            if app
+                .timer
+                .with_untracked(|timer| timer.as_ref().is_some_and(|kept| kept.timer.running))
+            {
+                app.now_ms.set(timer::now_ms());
+            }
+        },
+        std::time::Duration::from_secs(1),
+    )
+    .ok();
+    on_cleanup(move || {
+        on_visible.remove();
+        if let Some(tick) = tick {
+            tick.clear();
+        }
+    });
 }
 
 /// "/" anywhere but in a field goes to search (H3): the search page's field, the sidebar's, or
@@ -265,6 +298,7 @@ fn Sidebar() -> impl IntoView {
                 syntax=false
             />
             <SidebarSearch />
+            <TimerPanel />
             <section>
                 <h2 class="sidebar-heading">{t!(i18n, nav.lists)}</h2>
                 <a class="sidebar-item" href="/" aria-current=current("/", false)>

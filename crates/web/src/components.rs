@@ -26,6 +26,7 @@ mod statistics_chart;
 mod statistics_sections;
 mod task_list;
 mod task_table;
+mod timer;
 mod why;
 
 pub(crate) use category_select::CategorySelect;
@@ -54,6 +55,7 @@ pub(crate) use shell::Shell;
 pub(crate) use statistics_sections::{Against, StatisticsOutline, StatisticsSections};
 pub(crate) use task_list::{ListView, Ranking, TaskList};
 pub(crate) use task_table::TaskTable;
+pub(crate) use timer::{TimerActions, TimerMark, TimerPanel, TimerStop};
 pub(crate) use why::{WhyLine, WhyMath};
 
 /// An `id` no other element on the page has, starting with `prefix`, for tying a field to the
