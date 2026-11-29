@@ -122,3 +122,99 @@ test("completing the task the timer is on offers what it measured", async ({ pag
   const [logged] = await checkIns(page, errand);
   expect(logged.duration).toBeCloseTo(20 / 60);
 });
+
+/** A day `back` days ago in the test users' time zone, as `YYYY-MM-DD`. */
+function daysAgo(back: number): string {
+  return new Date(Date.now() - back * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Europe/Warsaw" });
+}
+
+/** The day `at` falls on in the test users' time zone. */
+function dayOf(at: string): string {
+  return new Date(at).toLocaleDateString("sv-SE", { timeZone: "Europe/Warsaw" });
+}
+
+async function task(page: Page, id: number) {
+  const response = await page.request.get(`/api/v1/tasks/${id}`);
+  return (await response.json()) as { state: string; closed: string | null };
+}
+
+test("the timer's work is logged and its task completed in one go, and Undo takes both back", async ({ page }) => {
+  const username = await createUser(page.request, "timer-complete");
+  await logIn(page, username, "/inbox");
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  const [essay] = await addTasks(page, { title: "Write the essay", effort: 2 });
+  await selectTask(page, "Write the essay");
+  await page.getByRole("button", { name: "Start timer" }).click();
+  await expect(panel(page)).toContainText("Write the essay");
+  const line = page.locator(".closed-line");
+
+  await test.step("Log it and complete, for yesterday, from the timer itself", async () => {
+    await panel(page).getByRole("button", { name: "Stop" }).click();
+    await panel(page).getByRole("group", { name: "The day the work was done" }).getByRole("button", { name: "Yesterday" }).click();
+    await panel(page).getByLabel("Time worked").fill("1h20m");
+    await page.screenshot({ path: test.info().outputPath(`log-and-complete-${test.info().project.name}.png`) });
+    await panel(page).getByRole("button", { name: "Log it and complete" }).click();
+    await expect(line).toContainText("Completed Write the essay.");
+    await expect(line).toContainText("It counts for yesterday.");
+    await expect(line).toContainText("Logged 1 h 20 min.");
+    // the time is logged, so the line doesn't ask how long it took
+    await expect(line.getByLabel("Time worked")).toHaveCount(0);
+    await expect(panel(page)).toHaveCount(0);
+    await expect(row(page, "Write the essay")).toHaveCount(0);
+    expect(await timer(page)).toBeNull();
+    const closed = await task(page, essay);
+    expect(closed.state).toBe("completed");
+    expect(dayOf(closed.closed!)).toBe(daysAgo(1));
+    const checkInsNow = (await (await page.request.get(`/api/v1/tasks/${essay}/check-ins`)).json()) as { at: string; duration: number }[];
+    expect(checkInsNow).toHaveLength(1);
+    expect(checkInsNow[0].duration).toBeCloseTo(80 / 60);
+    expect(dayOf(checkInsNow[0].at)).toBe(daysAgo(1));
+  });
+
+  await test.step("Undo reopens the task and takes the work back with it", async () => {
+    await line.getByRole("button", { name: "Undo" }).click();
+    await expect(line).toContainText("Write the essay is open again.");
+    await expect(row(page, "Write the essay")).toBeVisible();
+    expect((await task(page, essay)).state).toBe("open");
+    expect(await checkIns(page, essay)).toEqual([]);
+  });
+});
+
+test("Log it and complete on the task page goes back to its list", async ({ page }) => {
+  const username = await createUser(page.request, "timer-complete-page");
+  await logIn(page, username, "/inbox");
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  const [letter] = await addTasks(page, { title: "Post the letter" });
+  await page.goto(`/tasks/${letter}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Post the letter" })).toBeVisible();
+  await page.getByRole("button", { name: "Start timer" }).click();
+  await expect(panel(page)).toContainText("Post the letter");
+
+  const effort = page.locator(".effort-act");
+  await effort.getByRole("button", { name: "Stop" }).click();
+  await effort.getByLabel("Time worked").fill("25m");
+  await effort.getByRole("button", { name: "Log it and complete" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  const line = page.locator(".closed-line");
+  await expect(line).toContainText("Completed Post the letter.");
+  await expect(line).toContainText("Logged 25 min.");
+  expect(await timer(page)).toBeNull();
+  expect((await task(page, letter)).state).toBe("completed");
+  const [logged] = await checkIns(page, letter);
+  expect(logged.duration).toBeCloseTo(25 / 60);
+});
+
+test("a paused timer on a completed task can't complete it again", async ({ page }) => {
+  const username = await createUser(page.request, "timer-complete-closed");
+  await logIn(page, username, "/inbox");
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  await addTasks(page, { title: "Water the plants" });
+  await selectTask(page, "Water the plants");
+  await page.getByRole("button", { name: "Start timer" }).click();
+  await expect(panel(page)).toContainText("Water the plants");
+  await row(page, "Water the plants").getByRole("button", { name: "Complete", exact: true }).click();
+  await expect(panel(page)).toContainText("paused");
+  await panel(page).getByRole("button", { name: "Stop" }).click();
+  await expect(panel(page).getByLabel("Time worked")).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "Log it and complete" })).toHaveCount(0);
+});
