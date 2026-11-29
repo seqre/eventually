@@ -427,14 +427,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
         let navigate = navigate.clone();
         move |task: Task, closing: Closing, with_sub_tasks: bool| {
             app.tasks_changed();
-            let path = match task
-                .recurrence
-                .as_ref()
-                .and_then(|recurrence| recurrence.next_id)
-            {
-                Some(next) => format!("/tasks/{next}"),
-                None => list_url(task.category_id),
-            };
+            let path = page_after_close(app, &task);
             navigate(&path, NavigateOptions::default());
             spawn_local(closed_line::announce(
                 app,
@@ -844,6 +837,21 @@ fn EffortFigures(task: RwSignal<Task>) -> impl IntoView {
     }
 }
 
+/// Where the task page goes once its task is closed: to the occurrence that replaced it, which
+/// says when it is, or back to the list the task is in.
+fn page_after_close(app: AppState, task: &Task) -> String {
+    match task
+        .recurrence
+        .as_ref()
+        .and_then(|recurrence| recurrence.next_id)
+    {
+        Some(next) => format!("/tasks/{next}"),
+        None => app
+            .category(task.category_id)
+            .map_or_else(|| "/".to_owned(), |c| category_url(&c)),
+    }
+}
+
 /// "Worked on it" on the task page, then how long, then what it did with Undo, and the timer
 /// beside it, whose Stop opens the same chooser with what it measured (T5).
 #[component]
@@ -889,6 +897,14 @@ fn WorkedOnIt(live: RwSignal<Task>, refreshed: Callback<Task>) -> impl IntoView 
         choosing.set(false);
         stopping.set(false);
     });
+    // completed with the timer's work, the page goes where closing it goes
+    let navigate = use_navigate();
+    let completed = Callback::new(move |task: Task| {
+        stopping.set(false);
+        let path = page_after_close(app, &task);
+        navigate(&path, NavigateOptions::default());
+        path
+    });
     let undo = Callback::new(move |()| {
         let Some(last) = logged.get_untracked() else {
             return;
@@ -922,7 +938,7 @@ fn WorkedOnIt(live: RwSignal<Task>, refreshed: Callback<Task>) -> impl IntoView 
         <div class="effort-act">
             {move || {
                 if stopping.get() {
-                    view! { <TimerStop task_id=id on_log=log on_cancel=cancel busy error /> }
+                    view! { <TimerStop task_id=id on_log=log on_cancel=cancel on_completed=completed busy error /> }
                         .into_any()
                 } else if choosing.get() {
                     view! { <CheckInChooser on_log=log on_cancel=cancel busy /> }.into_any()

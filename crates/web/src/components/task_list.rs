@@ -883,6 +883,17 @@ fn TaskRow(
             rows.busy.set(false);
         });
     });
+    // completed with the timer's work, the line about it starts here, as after closing it
+    let completed = Callback::new(move |_: Task| {
+        rows.announcement.set(None);
+        rows.asking.set(None);
+        rows.logged.set(None);
+        rows.stopping.set(None);
+        if rows.selected.get_untracked() == Some(id) {
+            rows.selected.set(None);
+        }
+        pathname.get_untracked()
+    });
     // after Cancel, the focus goes back to "Worked on it"
     let worked = NodeRef::<Button>::new();
     let refocus = StoredValue::new(false);
@@ -1064,7 +1075,14 @@ fn TaskRow(
     let actions = move || {
         if rows.stopping.get() == Some(id) {
             return view! {
-                <TimerStop task_id=id on_log=log on_cancel=cancel busy=rows.busy error=rows.error />
+                <TimerStop
+                    task_id=id
+                    on_log=log
+                    on_cancel=cancel
+                    on_completed=completed
+                    busy=rows.busy
+                    error=rows.error
+                />
             }
             .into_any();
         }

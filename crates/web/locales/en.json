@@ -80,6 +80,7 @@
     "stop": "Stop",
     "paused": "paused",
     "discard": "Discard",
+    "log_and_complete": "Log it and complete",
     "busy": "The timer is on <b>{{ title }}</b>, <b>{{ amount }}</b>.",
     "busy_label": "The timer is on another task",
     "log_and_start": "Log it and start",

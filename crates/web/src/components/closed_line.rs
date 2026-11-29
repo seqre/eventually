@@ -68,6 +68,28 @@ pub(crate) async fn announce(
     }));
 }
 
+/// Starts the line about `task`, just completed on the day `on` with the work in `logged`, on the
+/// page at `path`. Undo takes the work back with it.
+pub(crate) async fn announce_logged(
+    app: AppState,
+    task: Task,
+    on: Date,
+    logged: Option<CheckIn>,
+    path: String,
+) {
+    let next = next_of(&task).await;
+    app.closed.set(Some(Closed {
+        task,
+        closing: Closing::Complete,
+        with_sub_tasks: false,
+        path,
+        next,
+        on,
+        logged,
+        undone: false,
+    }));
+}
+
 /// The occurrence that closing `task` made, and its day (T13).
 async fn next_of(task: &Task) -> Option<(i64, Date)> {
     let next = task.recurrence.as_ref()?.next_id?;

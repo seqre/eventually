@@ -3,11 +3,15 @@
 //! a phone, on every page. Stop opens the check-in chooser with what it measured. Styles:
 //! `style/components/timer.css`.
 
+use eventually_api::{CheckIn, ClosedOn, Task};
+use jiff::civil::Date;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::hooks::use_location;
 
 use crate::api::{self, ApiError};
 use crate::components::check_in::{CheckInChooser, Measured, Work, log_work};
+use crate::components::closed_line;
 use crate::components::{ErrorLine, Icon, IconName};
 use crate::effort;
 use crate::i18n::{t, t_string, use_i18n};
@@ -236,17 +240,22 @@ enum Here {
 }
 
 /// The chooser once the timer stops: what it measured, to correct and log on the day it started,
-/// or to discard. Logging it or discarding it ends the timer.
+/// or to discard. Logging it or discarding it ends the timer. While the task is open, it can be
+/// logged and the task completed with it (K1).
 #[component]
 pub(crate) fn TimerStop(
     task_id: i64,
     on_log: Callback<Work>,
     on_cancel: Callback<()>,
+    /// Called with the task once it is completed, before its line starts; returns the page the
+    /// line belongs to.
+    on_completed: Callback<Task, String>,
     #[prop(into)] busy: Signal<bool>,
     error: RwSignal<Option<ApiError>>,
 ) -> impl IntoView {
     let app = use_app();
     let measured = Measured::on(app, task_id);
+    let completing = RwSignal::new(false);
     let discard = Callback::new(move |()| {
         spawn_local(async move {
             match api::discard_timer().await {
@@ -259,9 +268,59 @@ pub(crate) fn TimerStop(
             }
         });
     });
+    let complete = Callback::new(move |work: Work| {
+        completing.set(true);
+        spawn_local(async move {
+            match complete_with(app, task_id, work).await {
+                Ok((task, on, logged)) => {
+                    error.set(None);
+                    let path = on_completed.run(task.clone());
+                    closed_line::announce_logged(app, task, on, logged, path).await;
+                    app.tasks_changed();
+                }
+                Err(failure) => error.set(Some(failure)),
+            }
+            completing.try_set(false);
+        });
+    });
     // stopped elsewhere in the meantime, it is an ordinary check-in
     let on_discard = measured.map(|_| discard);
-    view! { <CheckInChooser on_log on_cancel busy measured on_discard /> }
+    let open = app
+        .timer_on(task_id)
+        .is_some_and(|kept| kept.timer.task_open);
+    let on_complete = (measured.is_some() && open).then_some(complete);
+    let busy = Signal::derive(move || busy.get() || completing.get());
+    view! { <CheckInChooser on_log on_cancel busy measured on_discard on_complete /> }
+}
+
+/// Completes the task the timer is on, moves the close to the day the work is logged for, and
+/// logs the work on the day it closed, which ends the timer. Once the task is completed, the line
+/// about it tells what came of the rest: completing paused the timer, so when logging fails, what
+/// it measured is still offered there. Returns the task, the day it closed, and the work once
+/// logged.
+async fn complete_with(
+    app: AppState,
+    task_id: i64,
+    work: Work,
+) -> api::ApiResult<(Task, Date, Option<CheckIn>)> {
+    let today = app.today();
+    let mut task = api::complete_task(task_id, false).await?;
+    let mut closed_on = today;
+    if let Some(on) = work.on
+        && let Ok(moved) = api::move_closed_day(task_id, &ClosedOn { on }).await
+    {
+        task = moved;
+        closed_on = on;
+    }
+    let work = Work {
+        on: Some(closed_on).filter(|&on| on != today),
+        ..work
+    };
+    let logged = log_work(app, task_id, work).await.ok();
+    if let Some(logged) = &logged {
+        task = logged.task.clone();
+    }
+    Ok((task, closed_on, logged.map(|logged| logged.check_in)))
 }
 
 /// The user's timer on every page: in the sidebar on a desktop, or with `strip` under the top bar
@@ -311,28 +370,28 @@ pub(crate) fn TimerPanel(#[prop(optional)] strip: bool) -> impl IntoView {
         logged.set(None);
         stopping.set(true);
     });
+    // completed with the timer's work, the line about it starts on this page
+    let pathname = use_location().pathname;
+    let completed = Callback::new(move |_: Task| {
+        stopping.set(false);
+        pathname.get_untracked()
+    });
     let cancel = Callback::new(move |()| stopping.set(false));
 
     let body = move || {
         let Some((id, title)) = task.get() else {
-            return logged.get().map(|(title, minutes)| {
-                let amount = words::amount(i18n, effort::exact(minutes));
-                view! {
-                    <p class="timer-logged" role="status">
-                        <span>{t!(i18n, timer.logged, <b> = <b />, amount, title)}</span>
-                        <button type="button" class="action is-quiet" on:click=move |_| logged.set(None)>
-                            {t!(i18n, timer.dismiss)}
-                        </button>
-                    </p>
-                }
-                .into_any()
-            });
+            return logged
+                .get()
+                .map(|(title, minutes)| view! { <TimerLogged title minutes logged /> }.into_any());
         };
         let running = move || app.timer_on(id).is_some_and(|kept| kept.timer.running);
         let time = move || timer::clock(app.timer_elapsed());
         let controls = move || {
             if stopping.get() {
-                view! { <TimerStop task_id=id on_log=log on_cancel=cancel busy error /> }.into_any()
+                view! {
+                    <TimerStop task_id=id on_log=log on_cancel=cancel on_completed=completed busy error />
+                }
+                .into_any()
             } else {
                 view! {
                     <span class="timer-row">
@@ -370,5 +429,24 @@ pub(crate) fn TimerPanel(#[prop(optional)] strip: bool) -> impl IntoView {
                 <ErrorLine error />
             </section>
         </Show>
+    }
+}
+
+/// What the timer logged, once its chooser closes, until it is dismissed.
+#[component]
+fn TimerLogged(
+    title: String,
+    minutes: i64,
+    logged: RwSignal<Option<(String, i64)>>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let amount = words::amount(i18n, effort::exact(minutes));
+    view! {
+        <p class="timer-logged" role="status">
+            <span>{t!(i18n, timer.logged, <b> = <b />, amount, title)}</span>
+            <button type="button" class="action is-quiet" on:click=move |_| logged.set(None)>
+                {t!(i18n, timer.dismiss)}
+            </button>
+        </p>
     }
 }

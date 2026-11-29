@@ -68,7 +68,8 @@ pub(crate) async fn log_work(app: AppState, task_id: i64, work: Work) -> ApiResu
 
 /// What "Worked on it" opens: how long, as one tap, and on which day, today unless another is
 /// picked. Once the timer stops, it opens with what the timer measured in "Other…" to correct
-/// and log, on the day the timer started, with Discard instead of the durations. Styles:
+/// and log, on the day the timer started, with Discard instead of the durations, and "Log it and
+/// complete" while the task is open (K1). Styles:
 /// `style/components/check-in.css`.
 #[component]
 pub(crate) fn CheckInChooser(
@@ -88,6 +89,9 @@ pub(crate) fn CheckInChooser(
     /// Discards the timer instead of logging it.
     #[prop(optional_no_strip)]
     on_discard: Option<Callback<()>>,
+    /// Logs the work and completes the task with it, on the day the work is logged for.
+    #[prop(optional_no_strip)]
+    on_complete: Option<Callback<Work>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let today = use_app().today();
@@ -95,14 +99,14 @@ pub(crate) fn CheckInChooser(
     let invalid = RwSignal::new(false);
     let day = RwSignal::new(measured.map_or(today, |measured| measured.day.min(today)));
     let ends_timer = measured.is_some();
-    let on_log = Callback::new(move |minutes: Option<i64>| {
-        let on = Some(day.get_untracked()).filter(|&day| day != today);
-        on_log.run(Work {
-            minutes,
-            on,
-            ends_timer,
-        });
-    });
+    let work = move |minutes: Option<i64>| Work {
+        minutes,
+        on: Some(day.get_untracked()).filter(|&day| day != today),
+        ends_timer,
+    };
+    let on_log = Callback::new(move |minutes: Option<i64>| on_log.run(work(minutes)));
+    let on_complete = on_complete
+        .map(|on_complete| Callback::new(move |minutes: i64| on_complete.run(work(Some(minutes)))));
     let written = measured.map(|measured| effort::written(measured.minutes));
 
     // the first duration takes the focus, so the keyboard carries on from "Worked on it"
@@ -134,7 +138,7 @@ pub(crate) fn CheckInChooser(
                 }}
             </span>
             {measured.is_none().then(|| view! { <Presets first on_log busy /> })}
-            <OtherHours on_log busy invalid written focus=!after_closing />
+            <OtherHours on_log on_complete busy invalid written focus=!after_closing />
             {on_discard
                 .map(|discard| {
                     view! {
@@ -185,10 +189,12 @@ pub(crate) fn CheckInChooser(
 
 /// "Other…", then a field for the time worked, written like quick-add's effort (`45m`, `1h30m`)
 /// or in hours, logged with Enter or "Log it". With `written`, the field is open from the start
-/// with that in it.
+/// with that in it. With `on_complete`, "Log it and complete" beside it logs it and completes the
+/// task.
 #[component]
 fn OtherHours(
     on_log: Callback<Option<i64>>,
+    on_complete: Option<Callback<i64>>,
     #[prop(into)] busy: Signal<bool>,
     /// Whether what was written isn't a number of hours.
     invalid: RwSignal<bool>,
@@ -209,15 +215,37 @@ fn OtherHours(
         }
     });
     let written = written.unwrap_or_default();
-    let log_other = move || {
+    let written_minutes = move || {
         let text = other_input
             .get_untracked()
             .map(|input| input.value())
             .unwrap_or_default();
-        match effort::parse_duration(&text) {
-            Some(minutes) => on_log.run(Some(minutes)),
-            None => invalid.set(true),
+        let minutes = effort::parse_duration(&text);
+        invalid.set(minutes.is_none());
+        minutes
+    };
+    let log_other = move || {
+        if let Some(minutes) = written_minutes() {
+            on_log.run(Some(minutes));
         }
+    };
+    let complete = move || {
+        on_complete.map(|on_complete| {
+            view! {
+                <button
+                    type="button"
+                    class="action"
+                    disabled=busy
+                    on:click=move |_| {
+                        if let Some(minutes) = written_minutes() {
+                            on_complete.run(minutes);
+                        }
+                    }
+                >
+                    {t!(i18n, timer.log_and_complete)}
+                </button>
+            }
+        })
     };
 
     view! {
@@ -232,23 +260,26 @@ fn OtherHours(
             }
         >
             <span class="check-in-other">
-                <input
-                    node_ref=other_input
-                    aria-label=move || t_string!(i18n, check_in.hours_label)
-                    aria-invalid=move || invalid.get().to_string()
-                    placeholder="1h30m"
-                    value=written.clone()
-                    on:input=move |_| invalid.set(false)
-                    on:keydown=move |event: KeyboardEvent| {
-                        if event.key() == "Enter" {
-                            event.prevent_default();
-                            log_other();
+                <span class="check-in-field">
+                    <input
+                        node_ref=other_input
+                        aria-label=move || t_string!(i18n, check_in.hours_label)
+                        aria-invalid=move || invalid.get().to_string()
+                        placeholder="1h30m"
+                        value=written.clone()
+                        on:input=move |_| invalid.set(false)
+                        on:keydown=move |event: KeyboardEvent| {
+                            if event.key() == "Enter" {
+                                event.prevent_default();
+                                log_other();
+                            }
                         }
-                    }
-                />
-                <button type="button" class="action" disabled=busy on:click=move |_| log_other()>
-                    {t!(i18n, check_in.log_it)}
-                </button>
+                    />
+                    <button type="button" class="action" disabled=busy on:click=move |_| log_other()>
+                        {t!(i18n, check_in.log_it)}
+                    </button>
+                </span>
+                {complete}
             </span>
         </Show>
     }

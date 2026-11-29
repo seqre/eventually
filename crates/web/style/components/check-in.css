@@ -2,8 +2,10 @@
 @layer components {
   .check-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); }
   .check-in-question { color: var(--ink-2); margin-right: var(--gap-1); }
+  /* the field with its own Log it, and a second action apart from them, under them where the line is narrow */
   .check-in-other {
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-3);
+    & .check-in-field { display: inline-flex; align-items: center; gap: 6px; }
     & input { width: 5.5em; height: 36px; padding: 0 8px; border: 1px solid var(--field-edge); background: var(--paper-raised); text-align: right; font-weight: 600; }
     & input:focus { border-color: var(--ink); outline: none; }
     & input[aria-invalid="true"] { border-color: var(--ink); border-style: dashed; }
