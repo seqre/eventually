@@ -212,7 +212,7 @@ eventually depends on a fork of [cot-rs/cot](https://github.com/cot-rs/cot). Eve
 | cot-cli sees a field whose type a migration writes over several lines as changed, and panics | new issue | `cot migration make` after a migration with long field types, such as `LimitedString<{ crate::models::MAX_WEBHOOK_STATE_LENGTH }>` | M12a |
 | SQLite transactions that take the write lock when they begin (`transaction_behavior = "immediate"`) | new issue | concurrent requests that read and then write, such as two logins at once (2.2) | M1b |
 | Default values for model fields (`#[model(default = ...)]`), so a migration can add a non-nullable field to a table that has rows | new issue | the Quick wins settings on the profile | M4a |
-| OpenAPI tags on API routes (`ApiMethodRouter::tags`) and on routers (`Router::api_tags`), kept when routers mounted at the same path are merged | new issue | Swagger UI grouped by area (2.7) | TASKS #22 |
+| OpenAPI tags on API routes (`ApiMethodRouter::tags`) and on routers (`Router::api_tags`), kept when routers mounted at the same path are merged | new issue | Swagger UI grouped by area (2.7) | after M12 |
 | Middleware whose response bodies report boxed errors (`Box<dyn Error + Send + Sync>`), such as `tower-http`'s | new issue | compressing responses (3.2) | UI audit |
 | Static files with a weak `ETag`, answering a matching `If-None-Match` with `304 Not Modified` | new issue | cheap revalidation of the Trunk build (3.2) | UI audit |
 

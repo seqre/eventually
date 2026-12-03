@@ -48,3 +48,7 @@ cot = { path = "../cot-eventually/cot" }
 ```
 
 The fork itself has a dev shell here: run `nix develop ../eventually#cot` in the fork's checkout for stable Rust with Cot's pinned nightly rustfmt, and `#cot-nightly` for its macro UI tests.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

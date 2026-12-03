@@ -60,6 +60,7 @@ rustPlatform.buildRustPackage {
   meta = {
     description = "A self-hosted, effort-aware task manager";
     mainProgram = "eventually";
+    license = lib.licenses.mit;
     platforms = lib.platforms.unix;
   };
 }
