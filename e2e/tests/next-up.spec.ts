@@ -141,3 +141,24 @@ test("Next up ranks by free time and says why", async ({ page, request }, testIn
     await shoot("merged");
   });
 });
+
+// GitHub #4: the overdue line names how many tasks have a deadline, the figure before the task's
+// name filled in rather than left as `{{ count }}`.
+test("Next up's line counts the tasks when one is overdue", async ({ page, request }) => {
+  const username = await createUser(request, "overdue");
+  await request.post("/api/v1/session", { data: { username, password: "password" } });
+  const rent = await (
+    await request.post("/api/v1/tasks", { data: { title: "Pay the rent", deadline: { type: "hard", date: inDays(-1) } } })
+  ).json();
+  await request.post("/api/v1/tasks", { data: { title: "Book the dentist", deadline: { type: "hard", date: inDays(5) } } });
+  await logIn(page, username);
+  const lede = page.locator(".page-head-lede");
+
+  await expect(lede).toContainText("2 tasks with a deadline. Pay the rent was due yesterday.");
+  await expect(lede.locator("b")).toHaveText("Pay the rent");
+
+  await page.request.patch(`/api/v1/tasks/${rent.id}`, { data: { deadline: { type: "hard", date: inDays(-3) } } });
+  await page.reload();
+  await expect(lede).toContainText("2 tasks with a deadline. Pay the rent was due 3 days ago.");
+  await expect(lede).not.toContainText("{{");
+});
