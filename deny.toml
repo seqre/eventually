@@ -5,14 +5,16 @@ all-features = true
 ignore = [
     # `paste` is unmaintained (not vulnerable); Leptos depends on it.
     { id = "RUSTSEC-2024-0436", reason = "unmaintained proc macro used by Leptos" },
-    # Build-time only, through leptos_i18n_build, which parses the locale files in crates/web.
-    # `unsafe-libyaml` comes with its YAML support (our locales are JSON), and `zip` with ICU's data
-    # generator, which our build script never runs. zip 9 needs icu 2.4, which leptos_i18n 0.6.2
-    # doesn't allow yet.
+    # Build-time only, through leptos_i18n_build, which parses the locale files in crates/web:
+    # `unsafe-libyaml` comes with its YAML support, and our locales are JSON.
     { id = "RUSTSEC-2024-0449", reason = "unmaintained, build-time YAML parser of leptos_i18n" },
-    { id = "RUSTSEC-2026-0367", reason = "zip extraction in ICU's data generator, never run" },
-    { id = "RUSTSEC-2026-0368", reason = "zip extraction in ICU's data generator, never run" },
-    { id = "RUSTSEC-2026-0369", reason = "zip extraction in ICU's data generator, never run" },
+    # chrono is no longer maintained, and with it chrono-tz and humantime, which wraps it; there is
+    # no version to move to. They come only through Cot, in its own API and the chrono support it
+    # turns on in sqlx and sea-query; eventually itself keeps time with jiff. Leaving them is
+    # Cot's change to make.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, only through Cot; no fixed version" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained, only through Cot; no fixed version" },
+    { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained (wraps chrono), only through Cot" },
     # Timing variability in crypto-bigint 0.5, under p256 0.13, which web-push-native 0.5 encrypts
     # browser pushes with and the VAPID token is signed with (docs/STACK.md 2.8). Fixed in 0.7,
     # which needs p256 0.14; web-push-native doesn't support it yet.
