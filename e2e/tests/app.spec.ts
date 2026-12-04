@@ -70,3 +70,26 @@ test("pages fit the screen without scrolling sideways", async ({ page, request }
     expect(await overflow(), path).toBe(0);
   }
 });
+
+// GitHub #2: Safari on an iPhone zooms in on a field under 16px as it takes the focus, and stays
+// zoomed, cutting off the page's right side; logging in is the first thing an installed app does.
+test("a phone doesn't zoom in on a field", async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "only a touch screen zooms in");
+  const smallest = () =>
+    page.locator("input:not([type=checkbox], [type=radio], [type=hidden]), textarea, select").evaluateAll((fields) =>
+      Math.min(...fields.map((field) => parseFloat(getComputedStyle(field).fontSize))));
+
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { level: 1, name: "Log in" })).toBeVisible();
+  expect(await smallest()).toBeGreaterThanOrEqual(16);
+
+  const username = await createUser(request, "zoom");
+  await logIn(page, username, "/inbox");
+  await expect(page.getByPlaceholder("Add a task to Inbox…")).toBeVisible();
+  expect(await smallest(), "/inbox").toBeGreaterThanOrEqual(16);
+  for (const path of ["/settings", "/tasks/new", "/search"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await smallest(), path).toBeGreaterThanOrEqual(16);
+  }
+});
