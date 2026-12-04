@@ -4,7 +4,7 @@
 //! ended; logging in itself is the exception.
 
 use eventually_api::{
-    Account, Category, CategoryNotifications, CheckIn, ClosedOn, CreatedInvitation,
+    Account, AutoLogin, Category, CategoryNotifications, CheckIn, ClosedOn, CreatedInvitation,
     CreatedPasswordReset, CreatedWebhook, DeleteCategoryQuery, FreeTime, Handover, HistoryFilter,
     HistoryPage, Invitation, InvitationCheck, Join, LoginRequest, Margin, MarkRead, Member,
     NewCategory, NewCheckIn, NewInvitation, NewMember, NewPassword, NewPushDevice, NewTask,
@@ -46,6 +46,18 @@ pub(crate) type ApiResult<T> = Result<T, ApiError>;
 /// Logs in and starts a session.
 pub(crate) async fn log_in(request: &LoginRequest) -> ApiResult<User> {
     let response = send(Request::post("/api/v1/session").json(request), false).await?;
+    json(response).await
+}
+
+/// Who the server logs browsers in as without the login screen (S9); a 404 when it doesn't.
+pub(crate) async fn auto_login_check() -> ApiResult<AutoLogin> {
+    let response = send(Request::get("/api/v1/session/auto").build(), false).await?;
+    json(response).await
+}
+
+/// Logs in as the user the server logs browsers in as without the login screen (S9).
+pub(crate) async fn auto_log_in() -> ApiResult<User> {
+    let response = send(Request::post("/api/v1/session/auto").build(), false).await?;
     json(response).await
 }
 

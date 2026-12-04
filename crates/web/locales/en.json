@@ -482,7 +482,8 @@
     "username": "Username",
     "password": "Password",
     "wrong": "<b>Wrong username or password.</b> Try again, or ask whoever runs this server.",
-    "submit": "Log in"
+    "submit": "Log in",
+    "continue_as": "Continue as {{ name }}"
   },
   "not_found": {
     "title": "Not found",
