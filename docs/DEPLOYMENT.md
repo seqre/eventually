@@ -21,6 +21,7 @@ eventually is configured only through environment variables:
 | `EVENTUALLY_PUBLIC_URL` | | the address people open, such as `https://tasks.example.com`. Set it to an `http://` address, such as `http://192.168.1.10:8000`, when the server is reached without HTTPS, or browsers other than on `localhost` won't keep you logged in. |
 | `EVENTUALLY_ADMIN_USERNAME`, `EVENTUALLY_ADMIN_PASSWORD` | | the admin account, created on the first start when there is no admin yet; the admin creates the other accounts. They can be removed once the account exists. |
 | `EVENTUALLY_ADMIN_PASSWORD_FILE` | | a file holding the admin's password, in place of `EVENTUALLY_ADMIN_PASSWORD` |
+| `EVENTUALLY_AUTO_LOGIN_USER` | | the username of an account browsers are logged in as without the login screen; see [Logging in automatically](#logging-in-automatically) |
 | `TZ` | the system's | the time zone of the nightly backup at 03:00, such as `Europe/Warsaw`; UTC in the container unless set |
 | `RUST_LOG` | `info` | how much is logged, such as `info,eventually=debug` |
 
@@ -172,6 +173,15 @@ server {
 ```
 
 eventually has to be served at the root of its address (`https://tasks.example.com/`), not under a path.
+
+## Logging in automatically
+
+When you're the only one using the server, or it sits behind something with a login of its own, such as Tailscale, a VPN or a reverse proxy with Authelia or Authentik, the login screen is one step too many. Set `EVENTUALLY_AUTO_LOGIN_USER` to a username, and a browser that isn't logged in is logged in as that user when it opens eventually.
+
+- The user keeps their own permissions: an admin can do everything, anyone else only what they could after logging in. On a fresh install it can name the admin from `EVENTUALLY_ADMIN_USERNAME`, who is created first.
+- The other accounts still work. Logging out shows the login screen in that browser, and it stays there until someone logs in with a password or picks "Continue as …" to go back to the user.
+- The API still needs a login or an API token, so scripts work as before. That doesn't protect anything: anyone who can open the server's address gets a session as that user, and with it everything the user can do. Don't turn it on for a server reachable from the internet without a login in front of it. Requests that other websites' pages make can't use it.
+- The server doesn't start if there is no account with that username. While the account is deactivated, browsers get the login screen.
 
 ## Backups
 

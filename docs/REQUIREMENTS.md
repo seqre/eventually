@@ -170,6 +170,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **S6.** A task has at most one assignee, or none. A new task in a shared category starts unassigned unless its creator picks a member. When a category is first shared, its owner chooses whether its open tasks stay assigned to them or become unassigned.
 - **S7.** When a member leaves or is removed from a shared category, their tasks in it become unassigned. If the owner leaves, ownership passes automatically to the longest-standing member. Deleting an account does the same in every shared category the user is in.
 - **S8.** Each user has a time zone setting and the hour their day ends, from midnight to 6:00. Days, deadlines and reminders follow them: what happens after midnight but before that hour counts for the day before, so work logged at 1:00 still belongs to the evening it was done.
+- **S9.** Whoever runs the server can have it log browsers in as one chosen user without the login screen, for a server only they use or one behind a login of its own. That user keeps their own permissions, and the other accounts keep working: logging out shows the login screen in that browser, where anyone can log in with their password or go back to the chosen user. The API still needs a login or an API token.
 
 ### 3.11 History and search
 
