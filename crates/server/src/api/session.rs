@@ -1,17 +1,21 @@
-//! Logging in and out, the user's own settings and their API tokens (A2, S8).
+//! Logging in and out, also automatically (S9), the user's own settings and their API tokens (A2,
+//! S8).
 
 use cot::auth::Auth;
 use cot::auth::db::{DatabaseUser, DatabaseUserCredentials, DatabaseUserToken};
 use cot::common_types::Password;
 use cot::db::{Database, Model};
+use cot::http::header;
 use cot::json::Json;
+use cot::openapi::NoApi;
+use cot::request::RequestHead;
 use cot::request::extractors::{Path, State};
 use eventually_api as api;
 use eventually_core::effort::minutes_from_hours;
 
-use super::responses::{Created, NoContent};
+use super::responses::{Created, NoContent, WithCookie};
 use super::{ClockState, user_id};
-use crate::accounts;
+use crate::accounts::{self, AutoLogin};
 use crate::api::error::ApiError;
 use crate::events::{self, Change};
 use crate::models::Profile;
@@ -45,10 +49,106 @@ fn user_id_of(user: &(dyn cot::auth::User + Send + Sync)) -> Result<i64, ApiErro
     }
 }
 
-/// Logs out, ending the session.
-pub(super) async fn logout(auth: Auth) -> cot::Result<NoContent> {
+/// Logs out, ending the session. When the server logs browsers in automatically, this browser
+/// stops being logged in that way until it asks for it with `POST /api/v1/session/auto` (S9).
+pub(super) async fn logout(
+    auth: Auth,
+    State(auto_login): State<AutoLogin>,
+) -> cot::Result<WithCookie<NoContent>> {
     auth.logout().await?;
-    Ok(NoContent)
+    let marker = auto_login.0.is_some().then_some(LOGGED_OUT);
+    Ok(WithCookie(NoContent, marker))
+}
+
+/// The cookie that keeps a browser on the login screen after someone logged out in it, while the
+/// server logs browsers in automatically (S9). It isn't a secret: it only spares the person a
+/// login they didn't ask for.
+const LOGGED_OUT_COOKIE: &str = "eventually_logged_out";
+const LOGGED_OUT: &str =
+    "eventually_logged_out=1; Path=/api; Max-Age=31536000; HttpOnly; SameSite=Strict";
+const NOT_LOGGED_OUT: &str =
+    "eventually_logged_out=; Path=/api; Max-Age=0; HttpOnly; SameSite=Strict";
+
+/// Says who browsers are logged in as without the login screen, and whether someone logged out in
+/// this browser (S9). Answers 404 when automatic login is off.
+pub(super) async fn auto_login_check(
+    db: Database,
+    State(auto_login): State<AutoLogin>,
+    NoApi(head): NoApi<RequestHead>,
+) -> cot::Result<Json<api::AutoLogin>> {
+    let (user, profile) = auto_login
+        .account(&db)
+        .await?
+        .ok_or(ApiError::NoAutoLogin)?;
+    Ok(Json(api::AutoLogin {
+        display_name: accounts::display_name(&user, &profile),
+        logged_out: logged_out(&head),
+    }))
+}
+
+/// Logs in as the user the server logs browsers in as without the login screen (S9), starting a
+/// session, and lets this browser log in that way again after someone logged out in it. A browser
+/// that is logged in already stays logged in as whoever it is. Answers 404 when automatic login
+/// is off, and 403 to a request another site's page sends.
+pub(super) async fn auto_login(
+    auth: Auth,
+    db: Database,
+    State(auto_login): State<AutoLogin>,
+    NoApi(head): NoApi<RequestHead>,
+) -> cot::Result<WithCookie<Json<api::User>>> {
+    let (user, _) = auto_login
+        .account(&db)
+        .await?
+        .ok_or(ApiError::NoAutoLogin)?;
+    if !same_origin(&head) {
+        return Err(ApiError::CrossSite.into());
+    }
+    let id = if let Ok(id) = user_id(&auth) {
+        id
+    } else {
+        let id = user.id();
+        auth.login(Box::new(user)).await?;
+        id
+    };
+
+    let (user, profile) = accounts::get(&db, id).await?;
+    let marker = logged_out(&head).then_some(NOT_LOGGED_OUT);
+    Ok(WithCookie(Json(accounts::view(&user, &profile)), marker))
+}
+
+/// Whether the browser has the cookie saying someone logged out in it.
+fn logged_out(head: &RequestHead) -> bool {
+    head.headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|cookie| cookie.trim().split_once('='))
+        .any(|(name, value)| name == LOGGED_OUT_COOKIE && !value.is_empty())
+}
+
+/// Whether the request comes from this server's own pages, or from a program rather than a
+/// browser, so another site can't log a visitor in behind their back. Browsers say where a request
+/// comes from in `Sec-Fetch-Site`, and older ones at least in `Origin`, which must then name the
+/// host the request went to.
+fn same_origin(head: &RequestHead) -> bool {
+    if let Some(site) = head.headers.get("sec-fetch-site") {
+        return matches!(site.as_bytes(), b"same-origin" | b"none");
+    }
+    let Some(origin) = head.headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let origin = origin
+        .to_str()
+        .ok()
+        .and_then(|origin| origin.split_once("://"))
+        .map(|(_, authority)| authority);
+    let host = head
+        .headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .or_else(|| head.uri.authority().map(cot::http::uri::Authority::as_str));
+    origin.is_some_and(|origin| Some(origin) == host)
 }
 
 /// Returns the logged-in user.

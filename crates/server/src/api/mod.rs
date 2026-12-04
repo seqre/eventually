@@ -54,6 +54,10 @@ impl App for ApiApp {
                         api_post(session::login).delete(session::logout),
                     ),
                     Route::with_api_handler(
+                        "/v1/session/auto",
+                        api_get(session::auto_login_check).post(session::auto_login),
+                    ),
+                    Route::with_api_handler(
                         "/v1/me",
                         api_get(session::me).patch(session::update_me),
                     ),

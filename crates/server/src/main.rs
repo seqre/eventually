@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use cot::Project;
 use eventually::EventuallyProject;
-use eventually::config::AdminAccount;
+use eventually::config::{self, AdminAccount};
 use eventually_core::SystemClock;
 use tracing_subscriber::EnvFilter;
 
@@ -22,5 +22,7 @@ fn main() -> impl Project {
             std::process::exit(1);
         }
     };
-    EventuallyProject::new(Arc::new(SystemClock)).with_admin(admin)
+    EventuallyProject::new(Arc::new(SystemClock))
+        .with_admin(admin)
+        .with_auto_login(config::auto_login_user(|key| std::env::var(key).ok()))
 }

@@ -21,8 +21,8 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 pub use crate::accounts::{
-    Account, CreatedInvitation, CreatedPasswordReset, CreatedToken, Invitation, InvitationCheck,
-    Join, LinkState, LoginRequest, NewInvitation, NewPassword, NewToken, NewUser,
+    Account, AutoLogin, CreatedInvitation, CreatedPasswordReset, CreatedToken, Invitation,
+    InvitationCheck, Join, LinkState, LoginRequest, NewInvitation, NewPassword, NewToken, NewUser,
     PasswordResetCheck, Person, Token, UpdateAccount, UpdateProfile, User,
 };
 pub use crate::categories::{

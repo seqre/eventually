@@ -6777,6 +6777,112 @@ expression: spec
         ]
       }
     },
+    "/api/v1/session/auto": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Response of `GET /api/v1/session/auto`: who a browser is logged in as without the login screen\n(S9), when the server is set up that way.",
+                  "properties": {
+                    "display_name": {
+                      "description": "The name others see of the user browsers log in as.",
+                      "type": "string"
+                    },
+                    "logged_out": {
+                      "description": "Whether someone logged out in this browser, so it shows the login screen until they choose\nto go on as this user again.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "display_name",
+                    "logged_out"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Accounts"
+        ]
+      },
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A user account, as its owner and the admin see it.",
+                  "properties": {
+                    "day_end": {
+                      "description": "The hour the user's day ends at, from 0 for midnight to 6 (S8). What happens after\nmidnight but before it counts for the day before: today, the time logged on a day and\nthe day a task was closed all follow it.",
+                      "format": "uint8",
+                      "maximum": 255,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "display_name": {
+                      "description": "The name other users see, such as \"Anna\".",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "ID of the user.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "is_admin": {
+                      "description": "Whether the user is the server admin, who creates the other accounts (S2).",
+                      "type": "boolean"
+                    },
+                    "pacing_limits": {
+                      "$ref": "#/components/schemas/PacingLimits",
+                      "description": "The user's limits for pacing nudges (F5)."
+                    },
+                    "quick_win_limit": {
+                      "description": "The longest original estimate a quick win can have, in hours; 0.5 unless the user\nchanged it (P12).",
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "quick_wins": {
+                      "description": "Whether the user has turned on the Quick wins list (P12).",
+                      "type": "boolean"
+                    },
+                    "time_zone": {
+                      "description": "IANA time zone the user's days follow, such as `Europe/Warsaw` (S8).",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The username, used to log in.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "display_name",
+                    "time_zone",
+                    "day_end",
+                    "is_admin",
+                    "quick_wins",
+                    "quick_win_limit",
+                    "pacing_limits"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
     "/api/v1/tasks": {
       "post": {
         "requestBody": {

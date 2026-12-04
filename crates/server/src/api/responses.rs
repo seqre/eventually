@@ -66,3 +66,29 @@ impl ApiOperationResponse for NoContent {
         )]
     }
 }
+
+/// A response with a cookie set or cleared, documented as the response it wraps.
+pub(crate) struct WithCookie<T>(pub(crate) T, pub(crate) Option<&'static str>);
+
+impl<T: IntoResponse> IntoResponse for WithCookie<T> {
+    fn into_response(self) -> cot::Result<Response> {
+        let mut response = self.0.into_response()?;
+        if let Some(cookie) = self.1 {
+            response.headers_mut().append(
+                cot::http::header::SET_COOKIE,
+                cot::http::HeaderValue::from_static(cookie),
+            );
+        }
+        Ok(response)
+    }
+}
+
+impl<T: ApiOperationResponse> ApiOperationResponse for WithCookie<T> {
+    fn api_operation_responses(
+        operation: &mut Operation,
+        route_context: &RouteContext<'_>,
+        schema_generator: &mut SchemaGenerator,
+    ) -> Vec<(Option<StatusCode>, ApiResponse)> {
+        T::api_operation_responses(operation, route_context, schema_generator)
+    }
+}

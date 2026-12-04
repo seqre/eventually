@@ -1,5 +1,5 @@
-//! Helpers for API tests: a client that keeps its session cookie or sends an API token, like a
-//! browser or a script would.
+//! Helpers for API tests: a client that keeps its cookies or sends an API token, like a browser or
+//! a script would.
 
 #![allow(dead_code, reason = "each test binary uses a different part")]
 
@@ -38,12 +38,31 @@ impl TestServer {
     /// A server with the database in a file in `dir`, so it can be started again on the same
     /// database, and backups are written next to it.
     pub(crate) async fn in_dir(now: &str, dir: &std::path::Path) -> Self {
+        Self::in_dir_with_auto_login(now, dir, None).await
+    }
+
+    /// A server like [`Self::in_dir`] that logs browsers in as `auto_login` (S9).
+    pub(crate) async fn in_dir_with_auto_login(
+        now: &str,
+        dir: &std::path::Path,
+        auto_login: Option<&str>,
+    ) -> Self {
         let clock = FakeClock::new(now.parse().unwrap());
         let url = format!(
             "sqlite://{}?mode=rwc",
             dir.join("eventually.sqlite3").display()
         );
-        Self::with_project(clock.clone(), project(&clock).with_database_url(url)).await
+        let project = project(&clock)
+            .with_database_url(url)
+            .with_auto_login(auto_login.map(str::to_owned));
+        Self::with_project(clock.clone(), project).await
+    }
+
+    /// A server with an in-memory database that logs browsers in as `auto_login` (S9).
+    pub(crate) async fn with_auto_login(now: &str, auto_login: &str) -> Self {
+        let clock = FakeClock::new(now.parse().unwrap());
+        let project = project(&clock).with_auto_login(Some(auto_login.to_owned()));
+        Self::with_project(clock.clone(), project).await
     }
 
     async fn with_project(clock: FakeClock, project: EventuallyProject) -> Self {
@@ -86,19 +105,49 @@ impl TestServer {
     }
 }
 
-/// What a client sends to authenticate: the session cookie, or an API token.
+/// What a client sends to authenticate: its cookies, such as the session's, or an API token.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Session {
-    cookie: Option<String>,
+    /// The cookies the server set, by name.
+    cookies: Vec<(String, String)>,
     token: Option<String>,
+    /// More headers to send with every request.
+    headers: Vec<(String, String)>,
 }
 
 impl Session {
     /// Authenticates with the API token alone.
     pub(crate) fn with_token(token: &str) -> Self {
         Self {
-            cookie: None,
             token: Some(token.to_owned()),
+            ..Self::default()
+        }
+    }
+
+    /// Sends this header with every request, as a browser sends `Origin`.
+    pub(crate) fn with_header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    /// The value of the cookie the server set with this name.
+    pub(crate) fn cookie(&self, name: &str) -> Option<&str> {
+        self.cookies
+            .iter()
+            .find(|(cookie, _)| cookie == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Keeps a cookie from a `Set-Cookie` header, or forgets it when the header clears it.
+    fn keep_cookie(&mut self, set_cookie: &str) {
+        let mut parts = set_cookie.split(';');
+        let Some((name, value)) = parts.next().and_then(|pair| pair.trim().split_once('=')) else {
+            return;
+        };
+        self.cookies.retain(|(cookie, _)| cookie != name);
+        let cleared = parts.any(|part| part.trim().eq_ignore_ascii_case("max-age=0"));
+        if !cleared {
+            self.cookies.push((name.to_owned(), value.to_owned()));
         }
     }
 
@@ -122,8 +171,16 @@ impl Session {
         body: Option<(&str, String)>,
     ) -> (StatusCode, Value) {
         let mut request = cot::http::Request::builder().method(method).uri(path);
-        if let Some(cookie) = &self.cookie {
-            request = request.header("cookie", cookie);
+        if !self.cookies.is_empty() {
+            let cookies: Vec<_> = self
+                .cookies
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect();
+            request = request.header("cookie", cookies.join("; "));
+        }
+        for (name, value) in &self.headers {
+            request = request.header(name, value);
         }
         if let Some(token) = &self.token {
             request = request.header("authorization", format!("Bearer {token}"));
@@ -138,9 +195,8 @@ impl Session {
 
         let response = server.client.request(request).await.unwrap();
         let status = response.status();
-        if let Some(set_cookie) = response.headers().get("set-cookie") {
-            let cookie = set_cookie.to_str().unwrap().split(';').next().unwrap();
-            self.cookie = Some(cookie.to_owned());
+        for set_cookie in response.headers().get_all("set-cookie") {
+            self.keep_cookie(set_cookie.to_str().unwrap());
         }
         let bytes = response.into_body().into_bytes().await.unwrap();
         let body = if bytes.is_empty() {

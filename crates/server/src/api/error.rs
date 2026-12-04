@@ -9,6 +9,10 @@ pub(crate) enum ApiError {
     Unauthenticated,
     #[error("wrong username or password")]
     WrongCredentials,
+    #[error("automatic login is off")]
+    NoAutoLogin,
+    #[error("only this server's own pages can log in automatically")]
+    CrossSite,
     #[error("only the admin can do this")]
     AdminOnly,
     #[error("only the category's owner can do this")]
@@ -33,8 +37,8 @@ impl ApiError {
     fn status(&self) -> StatusCode {
         match self {
             Self::Unauthenticated | Self::WrongCredentials => StatusCode::UNAUTHORIZED,
-            Self::AdminOnly | Self::OwnerOnly => StatusCode::FORBIDDEN,
-            Self::NotFound(_) => StatusCode::NOT_FOUND,
+            Self::AdminOnly | Self::OwnerOnly | Self::CrossSite => StatusCode::FORBIDDEN,
+            Self::NotFound(_) | Self::NoAutoLogin => StatusCode::NOT_FOUND,
             Self::Invalid(_) => StatusCode::BAD_REQUEST,
             Self::Conflict(_) => StatusCode::CONFLICT,
         }

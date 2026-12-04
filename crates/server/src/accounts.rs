@@ -310,6 +310,68 @@ pub(crate) async fn ensure_admin(
     Ok(true)
 }
 
+/// The username of the user browsers log in as without the login screen, when the server is set
+/// up that way (S9); kept in the app state.
+#[derive(Debug, Clone)]
+pub(crate) struct AutoLogin(pub(crate) Option<String>);
+
+impl AutoLogin {
+    /// The user browsers log in as automatically, with their profile: `None` when automatic
+    /// login is off, or their account is gone or deactivated.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the account can't be read.
+    pub(crate) async fn account(
+        &self,
+        db: &Database,
+    ) -> cot::Result<Option<(DatabaseUser, Profile)>> {
+        let account = self.any_account(db).await?;
+        Ok(account.filter(|(_, profile)| profile.active))
+    }
+
+    /// The account like [`Self::account`], deactivated or not.
+    async fn any_account(&self, db: &Database) -> cot::Result<Option<(DatabaseUser, Profile)>> {
+        let Some(username) = &self.0 else {
+            return Ok(None);
+        };
+        let Some(user) = DatabaseUser::get_by_username(db, username).await? else {
+            return Ok(None);
+        };
+        Ok(Some(get(db, user.id()).await?))
+    }
+}
+
+/// Checks on startup that the user browsers log in as automatically has an account (S9), and says
+/// in the log that anyone who reaches the server is logged in as them.
+///
+/// # Errors
+///
+/// Returns an error if there is no user with that username.
+pub(crate) async fn check_auto_login(db: &Database, username: &str) -> cot::Result<()> {
+    let Some((_, profile)) = AutoLogin(Some(username.to_owned())).any_account(db).await? else {
+        return Err(cot::Error::internal(UnknownAutoLoginUser(
+            username.to_owned(),
+        )));
+    };
+    if profile.active {
+        warn!(
+            username,
+            "automatic login is on: browsers that reach the server are logged in as this user"
+        );
+    } else {
+        warn!(
+            username,
+            "automatic login is off while this user's account is deactivated"
+        );
+    }
+    Ok(())
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("EVENTUALLY_AUTO_LOGIN_USER names `{0}`, but there is no user with that username")]
+struct UnknownAutoLoginUser(String);
+
 /// Cot's database users, without the deactivated ones (S2): a deactivated user can't log in, and
 /// their sessions and API tokens stop working until their account is reactivated.
 pub(crate) struct ActiveUsers {

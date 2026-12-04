@@ -15,6 +15,18 @@ pub struct LoginRequest {
     pub password: String,
 }
 
+/// Response of `GET /api/v1/session/auto`: who a browser is logged in as without the login screen
+/// (S9), when the server is set up that way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct AutoLogin {
+    /// The name others see of the user browsers log in as.
+    pub display_name: String,
+    /// Whether someone logged out in this browser, so it shows the login screen until they choose
+    /// to go on as this user again.
+    pub logged_out: bool,
+}
+
 /// A user account, as its owner and the admin see it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

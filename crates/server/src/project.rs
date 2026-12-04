@@ -22,7 +22,7 @@ use eventually_core::Clock;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 
-use crate::accounts;
+use crate::accounts::{self, AutoLogin};
 use crate::api::ApiApp;
 use crate::app::EventuallyApp;
 use crate::backup::BackupApp;
@@ -37,6 +37,7 @@ pub struct EventuallyProject {
     clock: Arc<dyn Clock>,
     database_url: Option<String>,
     admin: Option<AdminAccount>,
+    auto_login: Option<String>,
 }
 
 impl EventuallyProject {
@@ -47,6 +48,7 @@ impl EventuallyProject {
             clock,
             database_url: None,
             admin: None,
+            auto_login: None,
         }
     }
 
@@ -61,6 +63,14 @@ impl EventuallyProject {
     #[must_use]
     pub fn with_admin(mut self, admin: Option<AdminAccount>) -> Self {
         self.admin = admin;
+        self
+    }
+
+    /// Logs browsers in as the user with this username without the login screen (S9). The user
+    /// must exist when the server starts.
+    #[must_use]
+    pub fn with_auto_login(mut self, username: Option<String>) -> Self {
+        self.auto_login = username;
         self
     }
 }
@@ -85,6 +95,7 @@ impl Project for EventuallyProject {
         apps.register(BackupApp);
         apps.register(EventuallyApp {
             admin: self.admin.clone(),
+            auto_login: self.auto_login.clone(),
         });
         apps.register(NotificationsApp {
             clock: Arc::clone(&self.clock),
@@ -102,6 +113,7 @@ impl Project for EventuallyProject {
 
     fn register_state(&self, state: &mut AppState, _context: &RegisterStateContext) {
         state.insert(Arc::clone(&self.clock));
+        state.insert(AutoLogin(self.auto_login.clone()));
     }
 
     fn task_backend(&self, context: &TaskBackendContext) -> Arc<dyn TaskBackend> {

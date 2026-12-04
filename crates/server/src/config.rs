@@ -2,7 +2,8 @@
 //!
 //! The container is configured only through `EVENTUALLY_*` environment variables (A1), so the
 //! `production` config is built from them. `dev` and other names read `config/<name>.toml`. The
-//! first admin account comes from the environment with every config.
+//! first admin account and the user browsers log in as on their own come from the environment
+//! with every config.
 //!
 //! The secrets can come from files instead, for Docker secrets and systemd credentials:
 //! `EVENTUALLY_SECRET_KEY_FILE` and `EVENTUALLY_ADMIN_PASSWORD_FILE` name a file that holds the
@@ -173,6 +174,14 @@ impl AdminAccount {
     }
 }
 
+/// The user a browser is logged in as without the login screen (S9): the one
+/// `EVENTUALLY_AUTO_LOGIN_USER` names, read through `var`, if it's set.
+pub fn auto_login_user(var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    var("EVENTUALLY_AUTO_LOGIN_USER")
+        .map(|username| username.trim().to_owned())
+        .filter(|username| !username.is_empty())
+}
+
 impl std::fmt::Debug for AdminAccount {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AdminAccount")
@@ -314,6 +323,19 @@ mod tests {
             ]))
             .unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn auto_login_user_is_off_unless_named() {
+        assert_eq!(auto_login_user(vars(&[])), None);
+        assert_eq!(
+            auto_login_user(vars(&[("EVENTUALLY_AUTO_LOGIN_USER", " ")])),
+            None
+        );
+        assert_eq!(
+            auto_login_user(vars(&[("EVENTUALLY_AUTO_LOGIN_USER", "ann\n")])).as_deref(),
+            Some("ann")
         );
     }
 

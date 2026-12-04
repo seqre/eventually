@@ -8,9 +8,10 @@ use crate::accounts;
 use crate::config::AdminAccount;
 
 /// eventually's models and migrations. On startup, it creates the first admin account if there is
-/// none yet (S2).
+/// none yet (S2), and checks that the user browsers log in as automatically exists (S9).
 pub(crate) struct EventuallyApp {
     pub(crate) admin: Option<AdminAccount>,
+    pub(crate) auto_login: Option<String>,
 }
 
 #[async_trait]
@@ -27,6 +28,9 @@ impl App for EventuallyApp {
     async fn init(&self, context: &mut ProjectContext) -> cot::Result<()> {
         let now = context.tasks().clock().now();
         accounts::ensure_admin(context.database(), self.admin.as_ref(), now).await?;
+        if let Some(username) = &self.auto_login {
+            accounts::check_auto_login(context.database(), username).await?;
+        }
         Ok(())
     }
 }
