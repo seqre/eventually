@@ -20,6 +20,9 @@ services:
       EVENTUALLY_ADMIN_PASSWORD: ${EVENTUALLY_ADMIN_PASSWORD:-}
       # an http:// address here lets browsers keep the login without HTTPS, e.g. on a home network
       EVENTUALLY_PUBLIC_URL: ${EVENTUALLY_PUBLIC_URL:-}
+      # a username here logs browsers in as that user without the login screen; only for a
+      # server no one else can reach (docs/DEPLOYMENT.md)
+      EVENTUALLY_AUTO_LOGIN_USER: ${EVENTUALLY_AUTO_LOGIN_USER:-}
       # the time zone of the nightly backup at 03:00, such as Europe/Warsaw
       TZ: ${TZ:-UTC}
     restart: unless-stopped

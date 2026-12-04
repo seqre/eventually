@@ -24,6 +24,8 @@ LoadCredential=secret_key:/etc/eventually/secret_key
 #Environment=EVENTUALLY_ADMIN_USERNAME=admin
 #Environment=EVENTUALLY_ADMIN_PASSWORD_FILE=%d/admin_password
 #LoadCredential=admin_password:/etc/eventually/admin_password
+# log browsers in as this user without the login screen, only for a server no one else can reach
+#Environment=EVENTUALLY_AUTO_LOGIN_USER=admin
 EnvironmentFile=-/etc/eventually/env
 
 DynamicUser=yes

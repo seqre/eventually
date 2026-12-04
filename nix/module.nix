@@ -83,6 +83,17 @@ in
       };
     };
 
+    autoLoginUser = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "admin";
+      description = ''
+        The username of an account browsers are logged in as without the login screen, keeping
+        its permissions. Only for a server no one else can reach, or one behind a login of its
+        own: anyone who opens it gets that user's session. The account must exist.
+      '';
+    };
+
     environmentFile = mkOption {
       type = types.nullOr types.path;
       default = null;
@@ -133,6 +144,7 @@ in
         EVENTUALLY_ADMIN_USERNAME = cfg.admin.username;
         EVENTUALLY_ADMIN_PASSWORD_FILE = "%d/admin_password";
       }
+      // optionalAttrs (cfg.autoLoginUser != null) { EVENTUALLY_AUTO_LOGIN_USER = cfg.autoLoginUser; }
       // cfg.environment;
 
       serviceConfig = {
