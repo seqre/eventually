@@ -15,12 +15,13 @@ function inDays(days: number): Date {
   return date;
 }
 const iso = (date: Date) => date.toISOString().slice(0, 10);
-/** A date as the app writes it next to a task, such as "Mon 14 Dec", with the year when it isn't this one's. */
+/** A date as the app writes it next to a task, such as "Mon 14 Dec", or "Sun, 17 Jan 2027" when it isn't this year's. */
 function shown(date: Date): string {
   const sameYear = date.getUTCFullYear() === inDays(0).getUTCFullYear();
-  return date.toLocaleDateString("en-GB", {
+  const text = date.toLocaleDateString("en-GB", {
     weekday: "short", day: "numeric", month: "short", timeZone: "UTC", ...(sameYear ? {} : { year: "numeric" }),
-  }).replace(",", "");
+  });
+  return sameYear ? text.replace(",", "") : text;
 }
 
 test("the safety margin moves your own dates, and pacing says when it doesn't fit", async ({ page, request }, testInfo) => {
@@ -71,18 +72,27 @@ test("the safety margin moves your own dates, and pacing says when it doesn't fi
   });
 
   await test.step("an exam that needs more than the free time shows up as over", async () => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Next up" })).toBeVisible();
+    // before it, the thesis alone could wait: its hours today only get you ahead
+    await expect(page.locator(".page-head-lede")).toContainText("Today: nothing has to be done to stay on time");
     // 30 h in the 6 days through the deadline, 4 h free in each
     await page.request.post("/api/v1/tasks", {
       data: { title: "Exam", effort: 30, deadline: { type: "hard", date: iso(inDays(5)) }, category_id: university.id },
     });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Next up" })).toBeVisible();
+    await page.reload();
     await expect(page.locator(".page-head-lede")).toContainText("Over.");
+    // the exam can't wait: none of today's 5 h could move to a later day
+    await expect(page.locator(".page-head-lede")).toContainText("Today: 5 h to stay on time.");
     const attention = page.locator(".attention");
     await expect(attention).toContainText("Exam needs 5 h a day with 4 h free, for 6 days.");
     await expect(attention.locator(".pace-mark")).toHaveText("over");
     await expect(page.locator(".pace-figures")).toContainText("30 h");
     await expect(page.locator(".profile svg:visible")).toBeVisible();
+    // what must be done is solid, what could wait striped, and the key says which is which
+    await expect(page.locator(".profile svg:visible .profile-band.is-wait").first()).toBeVisible();
+    await expect(page.locator(".profile-key")).toContainText("to stay on time");
+    await expect(page.locator(".profile-key-wait")).toHaveText("could wait");
     // the row: its mark, its hours a day, and the thesis's official deadline under its own date
     const exam = page.locator(".task-list-row", { hasText: "Exam" });
     await expect(exam.locator(".pace-mark")).toHaveText("over");
