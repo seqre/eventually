@@ -199,6 +199,11 @@ pub struct Day<T> {
     pub free: Option<i64>,
     /// The minutes of each task that fall on it, for the tasks with any, in the order given.
     pub shares: Vec<(T, i64)>,
+    /// Of those, the minutes of each task that can't wait for a later day, for the tasks with
+    /// any, in the order given: what the free time of the days after it can't hold before the
+    /// deadlines, when the days before it went as planned. `None` while the user hasn't set
+    /// their free time.
+    pub must: Option<Vec<(T, i64)>>,
 }
 
 impl<T> Day<T> {
@@ -315,12 +320,36 @@ impl<T: Copy + PartialEq> Plan<T> {
     /// has none.
     #[must_use]
     pub fn day(&self, date: Date) -> Day<T> {
-        let mut shares = usize::try_from((date - self.today).get_days())
-            .ok()
+        let offset = usize::try_from((date - self.today).get_days()).ok();
+        let mut shares = offset
             .and_then(|offset| self.days.get(offset))
             .cloned()
             .unwrap_or_default();
         shares.sort_unstable_by_key(|&(index, _)| index);
+        let must = self.free_time.as_ref().map(|free_time| {
+            let Some(offset) = offset.filter(|&offset| offset < self.days.len()) else {
+                return Vec::new();
+            };
+            let waiting = self.waiting_after(offset, free_time);
+            let mut must: Vec<(usize, i64)> = shares
+                .iter()
+                .map(|&(index, minutes)| (index, minutes.min(waiting[index])))
+                .collect();
+            // what a task's own share can't cover is still due before the days after this one:
+            // any other work that competes for them makes room, the earliest deadlines' first
+            let mut more = waiting.iter().sum::<i64>() - must.iter().map(|&(_, m)| m).sum::<i64>();
+            let mut by_turn: Vec<usize> = (0..must.len()).collect();
+            by_turn.sort_by_key(|&at| self.turns[must[at].0]);
+            for at in by_turn {
+                let add = more.min(shares[at].1 - must[at].1);
+                must[at].1 += add;
+                more -= add;
+            }
+            must.into_iter()
+                .filter(|&(_, minutes)| minutes > 0)
+                .map(|(index, minutes)| (self.tasks[index].id, minutes))
+                .collect()
+        });
         Day {
             date,
             free: self.free_time.as_ref().map(|free_time| free_time.on(date)),
@@ -328,7 +357,63 @@ impl<T: Copy + PartialEq> Plan<T> {
                 .into_iter()
                 .map(|(index, minutes)| (self.tasks[index].id, minutes))
                 .collect(),
+            must,
         }
+    }
+
+    /// The minutes of each task, by its index, that the days after the one at `offset` can't
+    /// hold before its deadline, when the days up to that one went as planned. What is left of
+    /// each task is put off as late as the free time allows, latest days first, each going to
+    /// the task that can start latest, then the one due latest, so what can't wait is the
+    /// earliest deadlines'.
+    fn waiting_after(&self, offset: usize, free_time: &FreeTime) -> Vec<i64> {
+        let mut left = vec![0; self.tasks.len()];
+        for shares in &self.days[offset..] {
+            for &(index, minutes) in shares {
+                left[index] += minutes;
+            }
+        }
+        let windows: Vec<(usize, usize)> = self
+            .tasks
+            .iter()
+            .map(|task| {
+                let (first, last) = window(task, self.today);
+                (offset_of(self.today, first), offset_of(self.today, last))
+            })
+            .collect();
+        let mut order: Vec<usize> = (0..self.tasks.len())
+            .filter(|&index| left[index] > 0 && windows[index].1 > offset)
+            .collect();
+        order.sort_by_key(|&index| {
+            (
+                std::cmp::Reverse(windows[index].0),
+                std::cmp::Reverse(windows[index].1),
+                std::cmp::Reverse(index),
+            )
+        });
+        let last = order
+            .iter()
+            .map(|&index| windows[index].1)
+            .max()
+            .unwrap_or(offset);
+        for later in (offset + 1..=last).rev() {
+            let date = self
+                .today
+                .saturating_add(jiff::Span::new().days(i64::try_from(later).unwrap_or(0)));
+            let mut room = free_time.on(date);
+            for &index in &order {
+                if room == 0 {
+                    break;
+                }
+                let (first, due) = windows[index];
+                if first <= later && later <= due {
+                    let put_off = left[index].min(room);
+                    left[index] -= put_off;
+                    room -= put_off;
+                }
+            }
+        }
+        left
     }
 
     /// The last day anything falls on; today when nothing does.
@@ -815,6 +900,76 @@ mod tests {
         assert_eq!(pacing.taken, Some(0));
         let alone = plan.pacing(&whole, limits, |id| id == 2);
         assert_eq!(alone.free, Some(hours(2)));
+    }
+
+    /// The minutes of the task `id` that can't wait on each of the first `count` days.
+    fn musts(plan: &Plan<i64>, id: i64, count: i64) -> Vec<i64> {
+        plan.days(count)
+            .iter()
+            .map(|day| {
+                day.must
+                    .as_ref()
+                    .expect("the plan has free time")
+                    .iter()
+                    .find(|&&(task, _)| task == id)
+                    .map_or(0, |&(_, minutes)| minutes)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn what_can_wait_for_a_later_day() {
+        // 4 h free a day, 6 h due on the 3rd day and 8 h on the 5th
+        let first = planned(1, hours(6), None, TODAY + 2.days());
+        let second = planned(2, hours(8), None, TODAY + 4.days());
+        let plan = Plan::new(vec![first, second], TODAY, Some(every_day(hours(4))), 30);
+        assert_eq!(shares(&plan, 1, 5), [120, 120, 120, 0, 0]);
+        assert_eq!(shares(&plan, 2, 5), [68, 69, 68, 137, 138]);
+        // kept to, any of the first two days could be skipped; the first task's last day is
+        // its deadline, and the 4th day can put off only 4 h of the 4 h 35 min left
+        assert_eq!(musts(&plan, 1, 5), [0, 0, 120, 0, 0]);
+        assert_eq!(musts(&plan, 2, 5), [0, 0, 0, 35, 138]);
+
+        // too much: what doesn't fit later has to be done now, the earliest deadline's first
+        let tight = Plan::new(
+            vec![
+                planned(1, hours(5), None, TODAY + 1.days()),
+                planned(2, hours(4), None, TODAY + 1.days()),
+            ],
+            TODAY,
+            Some(every_day(hours(4))),
+            30,
+        );
+        // 9 h for 8 h free: tomorrow takes 4 h, so all of today's 4 h 30 min can't wait
+        let today = tight.day(TODAY);
+        assert_eq!(today.planned(), 270);
+        assert_eq!(today.must.as_ref(), Some(&today.shares));
+
+        // a task that can only start later takes the later days first
+        let starts_later = planned(2, hours(4), Some(TODAY + 2.days()), TODAY + 2.days());
+        let plan = Plan::new(
+            vec![planned(1, hours(4), None, TODAY + 2.days()), starts_later],
+            TODAY,
+            Some(every_day(hours(4))),
+            30,
+        );
+        // the plan has the first over all three days and the second over the last on top; the
+        // last day holds only the second, so skipping the 2nd day would leave 6 h 40 min for it
+        assert_eq!(shares(&plan, 1, 3), [80, 80, 80]);
+        assert_eq!(musts(&plan, 1, 3), [0, 80, 80]);
+        assert_eq!(musts(&plan, 2, 3), [0, 0, hours(4)]);
+
+        // overdue: all of it, and nothing without free time or on a day with nothing planned
+        let overdue = Plan::new(
+            vec![planned(1, hours(2), None, TODAY - 1.days())],
+            TODAY,
+            Some(every_day(hours(4))),
+            30,
+        );
+        assert_eq!(musts(&overdue, 1, 2), [hours(2), 0]);
+        assert_eq!(overdue.day(TODAY + 9.days()).must, Some(vec![]));
+        let calendar = Plan::new(vec![first], TODAY, None, 30);
+        assert_eq!(calendar.day(TODAY).must, None);
     }
 
     #[test]

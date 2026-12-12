@@ -194,11 +194,16 @@ async fn scenario() {
     assert_eq!(days[0]["free"], 4.0);
     assert_eq!(
         days[0]["tasks"],
-        json!([{ "task_id": exam["id"], "title": "Exam", "hours": 5.0 }])
+        json!([{ "task_id": exam["id"], "title": "Exam", "hours": 5.0, "must": 5.0 }])
     );
     assert_eq!(days[0]["planned"], 5.0);
+    // none of the exam's can wait: the days after hold only 4 h each
+    assert_eq!(days[0]["must"], 5.0);
     assert_eq!(days[5]["tasks"].as_array().unwrap().len(), 1);
     assert_eq!(days[6]["tasks"][0]["task_id"], thesis["id"]);
+    // all of the thesis's could wait for a later day
+    assert_eq!(days[6]["tasks"][0]["must"], 0.0);
+    assert_eq!(days[6]["must"], 0.0);
     // its own figures say the same
     let waiting = get(&mut server, &mut bob, &thesis_path).await;
     let pacing = &waiting["pacing"];
@@ -661,8 +666,8 @@ async fn time_logged_today_uses_up_its_free_time() {
     assert_eq!(today["logged"], 3.0);
     assert_eq!(
         today["logged_tasks"],
-        json!([{ "task_id": report["id"], "title": "Report", "hours": 1.0 },
-               { "task_id": other["id"], "title": "Reading", "hours": 2.0 }])
+        json!([{ "task_id": report["id"], "title": "Report", "hours": 1.0, "must": 0.0 },
+               { "task_id": other["id"], "title": "Reading", "hours": 2.0, "must": 0.0 }])
     );
     assert!(today["planned"].as_f64().unwrap() <= 1.0);
     assert_eq!(summary["days"][1]["logged"], 0.0);
@@ -769,7 +774,7 @@ async fn days_go_from_the_first_logged_through_the_last_planned() {
     let done = get(&mut server, &mut bob, days).await;
     assert_eq!(
         done["days"][0]["logged_tasks"],
-        json!([{ "task_id": thesis["id"], "title": "Thesis", "hours": 1.5 }])
+        json!([{ "task_id": thesis["id"], "title": "Thesis", "hours": 1.5, "must": 0.0 }])
     );
 
     // a range that ends before it starts is an error

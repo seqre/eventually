@@ -249,13 +249,17 @@ fn day_views(
         .map(|(index, task)| (task.id, index))
         .collect();
     let place = |id: i64| (order.get(&id).copied().unwrap_or(usize::MAX), id);
-    let hours = |shares: &[(i64, i64)]| -> Vec<api::PlannedTask> {
+    let hours = |shares: &[(i64, i64)], must: &[(i64, i64)]| -> Vec<api::PlannedTask> {
         shares
             .iter()
             .map(|&(task_id, minutes)| api::PlannedTask {
                 task_id,
                 title: titles.get(&task_id).map(|&title| title.to_owned()),
                 hours: hours_from_minutes(minutes),
+                must: must
+                    .iter()
+                    .find(|&&(id, _)| id == task_id)
+                    .map_or(0.0, |&(_, minutes)| hours_from_minutes(minutes)),
             })
             .collect()
     };
@@ -278,9 +282,13 @@ fn day_views(
                     .free_time()
                     .map(|free_time| hours_from_minutes(free_time.on(date))),
                 planned: hours_from_minutes(day.planned()),
-                tasks: hours(&day.shares),
+                must: day
+                    .must
+                    .as_ref()
+                    .map(|must| hours_from_minutes(must.iter().map(|&(_, minutes)| minutes).sum())),
+                tasks: hours(&day.shares, day.must.as_deref().unwrap_or_default()),
                 logged: hours_from_minutes(logged.iter().map(|&(_, minutes)| minutes).sum()),
-                logged_tasks: hours(&logged),
+                logged_tasks: hours(&logged, &[]),
             }
         })
         .collect()

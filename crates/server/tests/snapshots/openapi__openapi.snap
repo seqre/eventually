@@ -1153,6 +1153,13 @@ expression: spec
             },
             "type": "array"
           },
+          "must": {
+            "default": null,
+            "description": "Of those, the hours that can't wait for a later day: what the free time after it can't\nhold before the deadlines, when the days before it went as planned. The rest could be done\nlater and still be on time. `null` while the user hasn't set their free time.",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
           "planned": {
             "description": "The hours of all tasks that the plan puts on it; on today, on top of `logged`.",
             "format": "double",
@@ -1375,6 +1382,12 @@ expression: spec
         "properties": {
           "hours": {
             "description": "Its hours on the day.",
+            "format": "double",
+            "type": "number"
+          },
+          "must": {
+            "default": 0.0,
+            "description": "Of those, the hours that can't wait for a later day, as in the day's `must`; 0 for time\nlogged and while the user hasn't set their free time.",
             "format": "double",
             "type": "number"
           },

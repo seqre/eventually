@@ -186,6 +186,11 @@ pub struct PacingDay {
     pub free: Option<f64>,
     /// The hours of all tasks that the plan puts on it; on today, on top of `logged`.
     pub planned: f64,
+    /// Of those, the hours that can't wait for a later day: what the free time after it can't
+    /// hold before the deadlines, when the days before it went as planned. The rest could be done
+    /// later and still be on time. `null` while the user hasn't set their free time.
+    #[serde(default)]
+    pub must: Option<f64>,
     /// The hours of each task that fall on it, in the order of Next up. A task with sub-tasks
     /// that have deadlines of their own counts here without their effort, which they count
     /// with.
@@ -207,6 +212,10 @@ pub struct PlannedTask {
     pub title: Option<String>,
     /// Its hours on the day.
     pub hours: f64,
+    /// Of those, the hours that can't wait for a later day, as in the day's `must`; 0 for time
+    /// logged and while the user hasn't set their free time.
+    #[serde(default)]
+    pub must: f64,
 }
 
 /// A stretch from today through a deadline, with everything due by then (F4).
