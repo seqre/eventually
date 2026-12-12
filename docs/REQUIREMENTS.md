@@ -137,6 +137,8 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **F9.** Each user sets the smallest part a task is split into on a day (by default 30 minutes, 0 for no limit). A task that would get less than that a day takes fewer days instead, the soonest ones.
   *Example: 1 h over 5 days becomes two 30-minute parts, today and tomorrow, not 12 minutes a day.*
 - **F10.** A check-in records who made it. The time a user logs today uses up that much of today's free time, so their plan, hours per day, statuses and tightest stretch count only what is left of it, whichever task it was logged on. Next up's chart shows the time they logged on each day, today's under today's plan, and scrolls through time, from their first day with time logged to the last with anything planned. Pointing at a task's share on the chart names the task and picks it out in the list, even one closed since.
+- **F11.** Next up's chart tells apart, in each task's share of a day, the hours that can't wait for a later day from those that could: what the free time of the later days can't hold before the deadlines, counting as if the days before went as planned, is what has to be done that day to stay on time, and the rest only gets the user ahead. Next up says it for today too.
+  *Example: 6 h due in three days with 4 h free a day: none of today's 2 h has to be done today, while on the deadline day all of it does.*
 
 ### 3.8 Personal safety margin
 
