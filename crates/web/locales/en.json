@@ -533,6 +533,9 @@
     "pace_over": "<b>Over.</b> You need <b>{{ needed }}</b> and have <b>{{ free }}</b> by {{ date }}.",
     "pace_tight": "<b>Tight.</b> You need <b>{{ needed }}</b> of your <b>{{ free }}</b> by {{ date }}.",
     "pace_fine": "Everything’s on schedule. Carry on.",
+    "today_must": "Today: <b>{{ must }}</b> to stay on time.",
+    "today_must_ahead": "Today: <b>{{ must }}</b> to stay on time, {{ ahead }} more gets you ahead.",
+    "today_ahead": "Today: nothing has to be done to stay on time, {{ ahead }} gets you ahead.",
     "figures_label": "All your tasks with a deadline, in the tightest stretch",
     "figure_needed": "needed by {{ date }}",
     "figure_free": "free until then",
@@ -687,6 +690,8 @@
     "marker_more_yours": "{{ title }} +{{ more }}, yours · {{ date }}",
     "key_logged": "time logged",
     "key_load": "everything else",
+    "key_must": "to stay on time",
+    "key_wait": "could wait",
     "key_free": "your free time",
     "key_over": "more than you have"
   },

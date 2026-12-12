@@ -22,6 +22,14 @@
     fill: var(--load); stroke: var(--load-edge); stroke-width: .75; transition: fill var(--ease);
     &.is-preview { fill: var(--pink-soft); }
     &.is-selected { fill: var(--pink); }
+    /* could wait for a later day: the stripes of a pattern, set on the band itself */
+    &.is-wait { stroke: var(--load); &.is-preview { stroke: var(--pink-soft); } &.is-selected { stroke: var(--pink); } }
+  }
+  .profile-wait-ground { fill: var(--paper); }
+  .profile-wait-stripe {
+    fill: var(--load);
+    &.is-preview { fill: var(--pink-soft); }
+    &.is-selected { fill: var(--pink); }
   }
   /* only the shares hear the pointer, through whatever is drawn over them */
   .profile-scroll svg :not(.profile-band, .profile-logged) { pointer-events: none; }
@@ -58,6 +66,7 @@
     & .profile-key-pointed { color: var(--ink); & i { background: var(--pink-soft); } }
     & .profile-key-logged i { background: var(--logged); }
     & .profile-key-load i { background: var(--load); }
+    & .profile-key-wait i { box-shadow: inset 0 0 0 .75px var(--load); background: repeating-linear-gradient(45deg, var(--load) 0 1.4px, var(--paper) 1.4px 3.5px); }
     & .profile-key-free i { height: 0; border-top: 1.5px dashed var(--ink); vertical-align: 3px; }
     & .profile-key-over i {
       background: repeating-linear-gradient(45deg, var(--ink) 0 .75px, transparent .75px 5px), repeating-linear-gradient(-45deg, var(--ink) 0 .75px, transparent .75px 5px);

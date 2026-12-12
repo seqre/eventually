@@ -351,6 +351,7 @@ fn next_up_lede(tasks: &[Task], summary: Option<PacingSummary>) -> AnyView {
     if count == 0 {
         return t!(i18n, lists.nothing_due).into_any();
     }
+    let today = summary.as_ref().and_then(today_lede);
     let pace = summary
         .and_then(|summary| summary.tightest)
         .and_then(|stretch| Some((stretch.status?, stretch)))
@@ -372,12 +373,40 @@ fn next_up_lede(tasks: &[Task], summary: Option<PacingSummary>) -> AnyView {
         ),
         None => None,
     };
-    match (overdue, pace) {
+    let line = match (overdue, pace) {
         (Some(overdue), Some(pace)) => view! { {overdue}" "{pace} }.into_any(),
         (Some(overdue), None) => overdue,
         (None, Some(pace)) => pace,
         (None, None) => t!(i18n, lists.next_up_count, count = move || count).into_any(),
+    };
+    match today {
+        Some(today) => view! { {line}" "{today} }.into_any(),
+        None => line,
     }
+}
+
+/// How much of today's plan has to be done to stay on time, and how much more gets the reader
+/// ahead; nothing without free time or with nothing planned today.
+fn today_lede(summary: &PacingSummary) -> Option<AnyView> {
+    let i18n = use_i18n();
+    let today = use_app().today();
+    let day = summary.days.iter().find(|day| day.date == today)?;
+    let must = day.must?.min(day.planned);
+    if day.planned < 0.005 {
+        return None;
+    }
+    let ahead = day.planned - must;
+    Some(if must < 0.005 {
+        let ahead = words::per_day(i18n, ahead);
+        t!(i18n, lists.today_ahead, ahead).into_any()
+    } else if ahead < 0.005 {
+        let must = words::per_day(i18n, must);
+        t!(i18n, lists.today_must, <b> = <b />, must).into_any()
+    } else {
+        let must = words::per_day(i18n, must);
+        let ahead = words::per_day(i18n, ahead);
+        t!(i18n, lists.today_must_ahead, <b> = <b />, must, ahead).into_any()
+    })
 }
 
 /// Whether the tightest stretch fits: said straight when it's over or tight, and quietly when it

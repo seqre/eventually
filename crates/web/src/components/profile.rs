@@ -1,14 +1,15 @@
 //! The profile (F4, F10): the reader's days as terrain. It opens on today and the next 14 days and
 //! scrolls through time, fetching more days as it nears the ones it has. Each day's planned hours
 //! are stacked per task in Next up's order under the dashed line of free time, on top of the time
-//! logged that day in ink, the hours over the line cross-hatched, the reader's own deadlines
+//! logged that day in ink: solid the hours that can't wait for a later day, striped above them those
+//! that could. The hours over the line are cross-hatched, the reader's own deadlines
 //! marked, and the selected task's share in pink. Drawn as SVG, once wide and once compact for a
 //! phone; CSS shows the one that fits. Styles: `style/components/pacing.css`.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use eventually_api::{Deadline, PacingDay, PacingDays, Task};
+use eventually_api::{Deadline, PacingDay, PacingDays, PlannedTask, Task};
 use jiff::ToSpan;
 use jiff::civil::{Date, Weekday};
 use leptos::prelude::*;
@@ -72,9 +73,11 @@ impl Frame {
     }
 }
 
-/// A task's share of the days, as a stepped area.
+/// A task's share of the days, as a stepped area: the hours that can't wait for a later day, or
+/// those that could.
 struct Band {
     task_id: i64,
+    wait: bool,
     points: String,
 }
 
@@ -294,8 +297,10 @@ fn logged(
     rects
 }
 
-/// Each task's planned hours as a stepped area, on top of the time logged, the first task in Next
-/// up at the bottom. An area runs only from the task's first day to its last, so a long chart
+/// Each task's planned hours as stepped areas, on top of the time logged: first the hours of each
+/// task that can't wait for a later day, the first task in Next up at the bottom, then in the same
+/// order the hours that could, so the day's must-do reads as one height. Without free time, all of
+/// it counts as must-do. An area runs only from the task's first day to its last, so a long chart
 /// stays light.
 fn bands(days: &[PacingDay], x_of: &dyn Fn(usize) -> f64, y: &dyn Fn(f64) -> f64) -> Vec<Band> {
     let mut order: Vec<i64> = Vec::new();
@@ -306,52 +311,75 @@ fn bands(days: &[PacingDay], x_of: &dyn Fn(usize) -> f64, y: &dyn Fn(f64) -> f64
             }
         }
     }
+    let must = |day: &PacingDay, planned: &PlannedTask| {
+        if day.must.is_some() {
+            planned.must.min(planned.hours)
+        } else {
+            planned.hours
+        }
+    };
     let mut below: Vec<f64> = days.iter().map(|day| day.logged).collect();
     let mut bands = Vec::new();
-    for task_id in order {
-        let hours: Vec<f64> = days
-            .iter()
-            .map(|day| {
-                day.tasks
-                    .iter()
-                    .find(|planned| planned.task_id == task_id)
-                    .map_or(0.0, |planned| planned.hours)
-            })
-            .collect();
-        let (Some(first), Some(last)) = (
-            hours.iter().position(|&hours| hours > 0.0),
-            hours.iter().rposition(|&hours| hours > 0.0),
-        ) else {
-            continue;
-        };
-        let mut points = String::new();
-        for index in first..=last {
-            let upper = y(below[index] + hours[index]);
-            let _ = write!(
-                points,
-                "{:.1},{upper:.1} {:.1},{upper:.1} ",
-                x_of(index),
-                x_of(index + 1),
-            );
-        }
-        for index in (first..=last).rev() {
-            let lower = y(below[index]);
-            let _ = write!(
-                points,
-                "{:.1},{lower:.1} {:.1},{lower:.1} ",
-                x_of(index + 1),
-                x_of(index),
-            );
-        }
-        bands.push(Band {
-            task_id,
-            points: points.trim_end().to_owned(),
-        });
-        for (below, hours) in below.iter_mut().zip(&hours) {
-            *below += hours;
+    for wait in [false, true] {
+        for &task_id in &order {
+            let hours: Vec<f64> = days
+                .iter()
+                .map(|day| {
+                    day.tasks
+                        .iter()
+                        .find(|planned| planned.task_id == task_id)
+                        .map_or(0.0, |planned| {
+                            let must = must(day, planned);
+                            if wait { planned.hours - must } else { must }
+                        })
+                })
+                .collect();
+            if let Some(points) = area(&hours, &below, x_of, y) {
+                bands.push(Band {
+                    task_id,
+                    wait,
+                    points,
+                });
+            }
+            for (below, hours) in below.iter_mut().zip(&hours) {
+                *below += hours;
+            }
         }
     }
     bands
+}
+
+/// The stepped area of `hours` on each day stacked on `below`, from the first day with any to the
+/// last; `None` without any.
+fn area(
+    hours: &[f64],
+    below: &[f64],
+    x_of: &dyn Fn(usize) -> f64,
+    y: &dyn Fn(f64) -> f64,
+) -> Option<String> {
+    // a share of a few seconds isn't drawn
+    let first = hours.iter().position(|&hours| hours > 0.005)?;
+    let last = hours.iter().rposition(|&hours| hours > 0.005)?;
+    let mut points = String::new();
+    for index in first..=last {
+        let upper = y(below[index] + hours[index]);
+        let _ = write!(
+            points,
+            "{:.1},{upper:.1} {:.1},{upper:.1} ",
+            x_of(index),
+            x_of(index + 1),
+        );
+    }
+    for index in (first..=last).rev() {
+        let lower = y(below[index]);
+        let _ = write!(
+            points,
+            "{:.1},{lower:.1} {:.1},{lower:.1} ",
+            x_of(index + 1),
+            x_of(index),
+        );
+    }
+    Some(points.trim_end().to_owned())
 }
 
 /// A marker at the end of each day from today on that is a deadline, the reader's own where
@@ -820,7 +848,15 @@ fn Key(
             <Show when=has_logged>
                 <span class="profile-key-logged"><i></i>{t!(i18n, profile.key_logged)}</span>
             </Show>
-            <span class="profile-key-load"><i></i>{t!(i18n, profile.key_load)}</span>
+            <Show
+                when=has_free
+                fallback=move || view! {
+                    <span class="profile-key-load"><i></i>{t!(i18n, profile.key_load)}</span>
+                }
+            >
+                <span class="profile-key-load"><i></i>{t!(i18n, profile.key_must)}</span>
+                <span class="profile-key-wait"><i></i>{t!(i18n, profile.key_wait)}</span>
+            </Show>
             <Show when=has_free>
                 <span class="profile-key-free"><i></i>{t!(i18n, profile.key_free)}</span>
                 <span class="profile-key-over"><i></i>{t!(i18n, profile.key_over)}</span>
@@ -849,22 +885,60 @@ fn Svg(
         "profile-hatch-wide"
     };
     let hatch_url = format!("url(#{hatch})");
+    let wait = if frame.compact {
+        "profile-wait-compact"
+    } else {
+        "profile-wait-wide"
+    };
     let bands = drawing
         .bands
         .into_iter()
         .map(|band| {
             let id = band.task_id;
+            let selected = move || picked.run((vec![id], false));
+            let preview = move || picked.run((vec![id], true)) && !selected();
+            // the stripes take the band's colour from a pattern of their own
+            let is_wait = band.wait;
+            let stripes = move || {
+                is_wait.then(|| {
+                    let state = if selected() {
+                        "selected"
+                    } else if preview() {
+                        "preview"
+                    } else {
+                        "load"
+                    };
+                    format!("url(#{wait}-{state})")
+                })
+            };
             view! {
                 <polygon
                     class="profile-band"
-                    class:is-selected=move || picked.run((vec![id], false))
-                    class:is-preview=move || {
-                        picked.run((vec![id], true)) && !picked.run((vec![id], false))
-                    }
+                    class:is-wait=band.wait
+                    class:is-selected=selected
+                    class:is-preview=preview
+                    style:fill=stripes
                     on:pointerenter=move |_| point.run((id, true))
                     on:pointerleave=move |_| point.run((id, false))
                     points=band.points
                 />
+            }
+        })
+        .collect_view();
+    let wait_patterns = ["load", "preview", "selected"]
+        .into_iter()
+        .map(|state| {
+            view! {
+                <pattern
+                    id=format!("{wait}-{state}")
+                    width="5"
+                    height="5"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(45)"
+                >
+                    <rect class="profile-wait-ground" width="5" height="5" />
+                    <rect class=format!("profile-wait-stripe is-{state}") width="2" height="5" />
+                </pattern>
             }
         })
         .collect_view();
@@ -1030,6 +1104,7 @@ fn Svg(
                 <pattern id=hatch width="10" height="10" patternUnits="userSpaceOnUse">
                     <path class="profile-hatch" d="M0 0l10 10M10 0l-10 10" />
                 </pattern>
+                {wait_patterns}
             </defs>
             {logged}
             {bands}
