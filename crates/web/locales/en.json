@@ -104,7 +104,15 @@
     "undone": "<b>{{ title }}</b> is open again.",
     "earlier": "Earlier?",
     "day_label": "The day it was closed",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "last_sub_task": "That was the last open sub-task of <b>{{ title }}</b>. Close it too?",
+    "parent_label": "Close the task it was part of",
+    "complete_parent": "Complete",
+    "skip_parent": "Skip this one",
+    "reject_parent": "Reject",
+    "complete_parent_label": "Complete {{ title }} too",
+    "skip_parent_label": "Skip {{ title }} too",
+    "reject_parent_label": "Reject {{ title }} too"
   },
   "quick_add": {
     "syntax": "Add <code>#category</code> <code>@name</code> <code>~2h</code> <code>next week</code> <code>due fri</code> <code>from mon</code> <code>every mon</code> to say more.",

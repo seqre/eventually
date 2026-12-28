@@ -427,7 +427,7 @@ fn TaskEditor(task: Task) -> impl IntoView {
         let navigate = navigate.clone();
         move |task: Task, closing: Closing, with_sub_tasks: bool| {
             app.tasks_changed();
-            let path = page_after_close(app, &task);
+            let path = closed_line::page_after_close(app, &task);
             navigate(&path, NavigateOptions::default());
             spawn_local(closed_line::announce(
                 app,
@@ -837,21 +837,6 @@ fn EffortFigures(task: RwSignal<Task>) -> impl IntoView {
     }
 }
 
-/// Where the task page goes once its task is closed: to the occurrence that replaced it, which
-/// says when it is, or back to the list the task is in.
-fn page_after_close(app: AppState, task: &Task) -> String {
-    match task
-        .recurrence
-        .as_ref()
-        .and_then(|recurrence| recurrence.next_id)
-    {
-        Some(next) => format!("/tasks/{next}"),
-        None => app
-            .category(task.category_id)
-            .map_or_else(|| "/".to_owned(), |c| category_url(&c)),
-    }
-}
-
 /// "Worked on it" on the task page, then how long, then what it did with Undo, and the timer
 /// beside it, whose Stop opens the same chooser with what it measured (T5).
 #[component]
@@ -901,7 +886,7 @@ fn WorkedOnIt(live: RwSignal<Task>, refreshed: Callback<Task>) -> impl IntoView 
     let navigate = use_navigate();
     let completed = Callback::new(move |task: Task| {
         stopping.set(false);
-        let path = page_after_close(app, &task);
+        let path = closed_line::page_after_close(app, &task);
         navigate(&path, NavigateOptions::default());
         path
     });

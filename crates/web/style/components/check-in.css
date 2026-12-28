@@ -1,4 +1,4 @@
-/* "Worked on it", then how long as one tap, then what it did with Undo (T5). After a task is closed, the line at the bottom of the main column: what happened, Undo (K8) and how long it took. */
+/* "Worked on it", then how long as one tap, then what it did with Undo (T5). After a task is closed, the line at the bottom of the main column: what happened, Undo (K8), how long it took, and whether to close the task it was the last open sub-task of (K10). */
 @layer components {
   .check-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); }
   .check-in-question { color: var(--ink-2); margin-right: var(--gap-1); }
@@ -22,6 +22,12 @@
     & .form-message { flex-basis: 100%; }
   }
   .closed-line-news { & b { font-weight: 650; } }
+  /* the task the closed one was the last open sub-task of, and the ways to close it, on a line of their own (K10) */
+  .closed-line-parent {
+    flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4);
+    & b { font-weight: 650; color: var(--ink); }
+  }
+  .closed-line-question { color: var(--ink-2); margin-right: var(--gap-1); }
   /* just above the tab bar and its 1px rule */
   @media (max-width: 1100px) { .closed-line { bottom: calc(59px + env(safe-area-inset-bottom)); } }
   .check-in-logged { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); & b { font-weight: 650; } }

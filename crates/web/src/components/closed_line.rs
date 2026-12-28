@@ -1,9 +1,10 @@
 //! The line after a task was closed: what happened to it, Undo (K8), the day it was really closed
-//! (K9), and after completing it, how long it took (T5). It belongs to the page it was closed for, stays in sight while the page
-//! scrolls, and ends when the reader dismisses it or leaves the page. Styles:
+//! (K9), after completing it, how long it took (T5), and after closing the last open sub-task of a
+//! task, whether to close that one too (K10). It belongs to the page it was closed for, stays in
+//! sight while the page scrolls, and ends when the reader dismisses it or leaves the page. Styles:
 //! `style/components/check-in.css`.
 
-use eventually_api::{CheckIn, ClosedOn, Task};
+use eventually_api::{CheckIn, ClosedOn, Task, TaskState};
 use jiff::civil::Date;
 use leptos::html::Button;
 use leptos::prelude::*;
@@ -12,12 +13,12 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_location, use_navigate};
 
 use crate::api::{self, ApiError};
-use crate::components::ErrorLine;
 use crate::components::check_in::{CheckInChooser, DayRow, Measured, Work, counts_for, log_work};
+use crate::components::{ErrorLine, Icon, IconName};
 use crate::effort;
 use crate::format;
 use crate::i18n::{t, t_string, use_i18n};
-use crate::state::{AppState, date_locale, use_app};
+use crate::state::{AppState, category_url, date_locale, use_app};
 use crate::words;
 
 /// How a task was closed.
@@ -39,6 +40,8 @@ pub(crate) struct Closed {
     path: String,
     /// The occurrence that replaced it, and its day (T13).
     next: Option<(i64, Date)>,
+    /// The task it was the last open sub-task of, still open (K10).
+    parent: Option<Task>,
     /// The day it was closed on, today unless the reader moved it (K9).
     on: Date,
     /// How long it took, once the reader said.
@@ -56,12 +59,14 @@ pub(crate) async fn announce(
     path: String,
 ) {
     let next = next_of(&task).await;
+    let parent = parent_left_open(&task).await;
     app.closed.set(Some(Closed {
         task,
         closing,
         with_sub_tasks,
         path,
         next,
+        parent,
         on: app.today(),
         logged: None,
         undone: false,
@@ -78,12 +83,14 @@ pub(crate) async fn announce_logged(
     path: String,
 ) {
     let next = next_of(&task).await;
+    let parent = parent_left_open(&task).await;
     app.closed.set(Some(Closed {
         task,
         closing: Closing::Complete,
         with_sub_tasks: false,
         path,
         next,
+        parent,
         on,
         logged,
         undone: false,
@@ -95,6 +102,28 @@ async fn next_of(task: &Task) -> Option<(i64, Date)> {
     let next = task.recurrence.as_ref()?.next_id?;
     let next = api::task(next).await.ok()?;
     Some((next.id, next.recurrence?.occurrence))
+}
+
+/// The open task that closing `task` left without open sub-tasks, if `task` was the last of them
+/// (K10). Skipping an occurrence brings the next one in its place, so that leaves none.
+async fn parent_left_open(task: &Task) -> Option<Task> {
+    let parent = api::task(task.parent_id?).await.ok()?;
+    (parent.state == TaskState::Open && parent.open_sub_tasks == 0).then_some(parent)
+}
+
+/// Where a task's page goes once its task is closed: to the occurrence that replaced it, which
+/// says when it is, or back to the list the task is in.
+pub(crate) fn page_after_close(app: AppState, task: &Task) -> String {
+    match task
+        .recurrence
+        .as_ref()
+        .and_then(|recurrence| recurrence.next_id)
+    {
+        Some(next) => format!("/tasks/{next}"),
+        None => app
+            .category(task.category_id)
+            .map_or_else(|| "/".to_owned(), |c| category_url(&c)),
+    }
 }
 
 /// At the bottom of the main column, whichever page closed the task.
@@ -207,6 +236,7 @@ async fn take_back(
         if let Some(closed) = closed {
             closed.undone = true;
             closed.logged = None;
+            closed.parent = None;
             closed.path.clone_from(&path);
         }
     });
@@ -214,6 +244,36 @@ async fn take_back(
     if on_next {
         navigate(&path, NavigateOptions::default());
     }
+}
+
+/// Closes `parent`, which the task in the line was the last open sub-task of, and has the line be
+/// about it from then on (K10): its Undo reopens only the parent. The parent's own page goes on as
+/// closing it there would.
+async fn close_parent(
+    app: AppState,
+    closed: Closed,
+    parent: Task,
+    closing: Closing,
+    navigate: impl Fn(&str, NavigateOptions),
+) -> Result<(), ApiError> {
+    let id = parent.id;
+    let task = match closing {
+        Closing::Complete => api::complete_task(id, false).await?,
+        Closing::Reject => api::reject_task(id, false).await?,
+        Closing::Skip => api::skip_task(id).await?,
+    };
+    app.tasks_changed();
+    let on_parent = closed.path == format!("/tasks/{id}");
+    let path = if on_parent {
+        page_after_close(app, &task)
+    } else {
+        closed.path
+    };
+    if on_parent {
+        navigate(&path, NavigateOptions::default());
+    }
+    announce(app, task, closing, false, path).await;
+    Ok(())
 }
 
 /// Moves the day the task was closed to `on`, and the time logged in the line with it, then has
@@ -255,8 +315,8 @@ async fn move_closed_day(app: AppState, closed: Closed, on: Date) -> Result<(), 
     Ok(())
 }
 
-/// Undo, the day it was closed, how long it took after completing it, and a way to dismiss the
-/// line.
+/// Undo, the day it was closed, how long it took after completing it, whether to close the task it
+/// was the last open sub-task of, and a way to dismiss the line.
 #[component]
 fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
     let i18n = use_i18n();
@@ -264,17 +324,37 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
     let navigate = use_navigate();
     let busy = RwSignal::new(false);
 
-    let undo = move |_| {
+    let undo = {
+        let navigate = navigate.clone();
+        move |_| {
+            let Some(closed) = app.closed.get_untracked() else {
+                return;
+            };
+            let navigate = navigate.clone();
+            busy.set(true);
+            spawn_local(async move {
+                take_back(app, closed, error, navigate).await;
+                busy.set(false);
+            });
+        }
+    };
+    let close_parent = Callback::new(move |closing: Closing| {
         let Some(closed) = app.closed.get_untracked() else {
+            return;
+        };
+        let Some(parent) = closed.parent.clone() else {
             return;
         };
         let navigate = navigate.clone();
         busy.set(true);
         spawn_local(async move {
-            take_back(app, closed, error, navigate).await;
+            match close_parent(app, closed, parent, closing, navigate).await {
+                Ok(()) => error.set(None),
+                Err(failure) => error.set(Some(failure)),
+            }
             busy.set(false);
         });
-    };
+    });
     let log = Callback::new(move |work: Work| {
         let Some((id, on)) = app
             .closed
@@ -352,6 +432,9 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
                 && closed.logged.is_none();
             // the timer on it stopped with it, and what it measured is offered (T5)
             let measured = untrack(|| Measured::on(app, closed.task.id));
+            let parent = closed
+                .parent
+                .map(|parent| view! { <CloseParent parent on_close=close_parent busy /> });
             view! {
                 <button type="button" class="action" node_ref=first disabled=busy on:click=undo>
                     {t!(i18n, closed_line.undo)}
@@ -378,11 +461,80 @@ fn ClosedActions(error: RwSignal<Option<ApiError>>) -> impl IntoView {
                             />
                         }
                     })}
+                {parent}
                 <button type="button" class="action is-quiet" on:click=move |_| dismiss()>
                     {t!(i18n, closed_line.dismiss)}
                 </button>
             }
             .into_any()
         })
+    }
+}
+
+/// "That was the last open sub-task of Thesis. Close it too?", then the ways to close it that its
+/// page offers (K10).
+#[component]
+fn CloseParent(
+    parent: Task,
+    on_close: Callback<Closing>,
+    #[prop(into)] busy: Signal<bool>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let recurs = parent.recurrence.is_some();
+    let title = parent.title;
+    let label = {
+        let title = title.clone();
+        move |closing: Closing| {
+            let title = title.clone();
+            match closing {
+                Closing::Complete => t_string!(i18n, closed_line.complete_parent_label, title),
+                Closing::Skip => t_string!(i18n, closed_line.skip_parent_label, title),
+                Closing::Reject => t_string!(i18n, closed_line.reject_parent_label, title),
+            }
+            .clone()
+        }
+    };
+
+    view! {
+        <span class="closed-line-parent" role="group" aria-label=t_string!(i18n, closed_line.parent_label)>
+            <span class="closed-line-question">
+                {t!(i18n, closed_line.last_sub_task, <b> = <b />, title)}
+            </span>
+            <button
+                type="button"
+                class="action"
+                aria-label=label(Closing::Complete)
+                disabled=busy
+                on:click=move |_| on_close.run(Closing::Complete)
+            >
+                <Icon name=IconName::Check />
+                {t!(i18n, closed_line.complete_parent)}
+            </button>
+            {recurs
+                .then(|| {
+                    view! {
+                        <button
+                            type="button"
+                            class="action"
+                            aria-label=label(Closing::Skip)
+                            disabled=busy
+                            on:click=move |_| on_close.run(Closing::Skip)
+                        >
+                            <Icon name=IconName::Skip />
+                            {t!(i18n, closed_line.skip_parent)}
+                        </button>
+                    }
+                })}
+            <button
+                type="button"
+                class="action"
+                aria-label=label(Closing::Reject)
+                disabled=busy
+                on:click=move |_| on_close.run(Closing::Reject)
+            >
+                <Icon name=IconName::Reject />
+                {t!(i18n, closed_line.reject_parent)}
+            </button>
+        </span>
     }
 }
