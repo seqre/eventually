@@ -16,6 +16,10 @@ const HASHED = /-[0-9a-f]{16}(_bg)?\.[a-z0-9]+$/;
 
 self.addEventListener("install", (event) => event.waitUntil(keepShell().catch(() => {}).then(() => self.skipWaiting())));
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// a page that loaded while this worker was activating isn't its yet: the page asks for it
+self.addEventListener("message", (event) => {
+  if (event.data === "claim") event.waitUntil(self.clients.claim());
+});
 
 /** Fetches the page and everything it links to, and keeps them; files of older builds go. */
 async function keepShell(page) {

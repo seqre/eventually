@@ -6,6 +6,7 @@ use base64ct::{Base64UrlUnpadded, Encoding};
 use eventually_api::{NewPushDevice, PushDevice, PushKeys, guess_device_name};
 use js_sys::{Promise, Reflect, Uint8Array};
 use leptos::prelude::window;
+use leptos::task::spawn_local;
 use serde::Deserialize;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -73,6 +74,22 @@ pub(crate) fn register() {
     if let Some(workers) = workers() {
         // a worker that can't be registered only means no notifications
         let _ = workers.register("/sw.js");
+        spawn_local(claim_this_page());
+    }
+}
+
+/// Asks the worker to take this page on when it isn't the page's yet. A worker that activates
+/// while the page is still loading, as on a first visit sent on to the login page, misses it, and
+/// the page would miss what the worker tells the app until it's loaded again.
+async fn claim_this_page() {
+    let Some(active) = registration()
+        .await
+        .and_then(|registration| registration.active())
+    else {
+        return;
+    };
+    if workers().is_some_and(|workers| workers.controller().is_none()) {
+        let _ = active.post_message(&"claim".into());
     }
 }
 
