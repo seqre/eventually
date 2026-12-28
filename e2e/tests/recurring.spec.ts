@@ -13,11 +13,13 @@ function today(): Date {
   return new Date(`${day}T12:00:00Z`);
 }
 
-/** A date as the app shows it, such as "Mon 9 Nov"; with the year when it isn't this year's. */
+/** A date as the app shows it, such as "Mon 9 Nov", or "Mon, 4 Jan 2027" when it isn't this year's. */
 function shown(date: Date): string {
   const options: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" };
-  if (date.getUTCFullYear() !== today().getUTCFullYear()) options.year = "numeric";
-  return date.toLocaleDateString("en-GB", options).replace(",", "");
+  const sameYear = date.getUTCFullYear() === today().getUTCFullYear();
+  if (!sameYear) options.year = "numeric";
+  const text = date.toLocaleDateString("en-GB", options);
+  return sameYear ? text.replace(",", "") : text;
 }
 
 /** The first Monday from today, today included. */

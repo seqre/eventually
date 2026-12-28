@@ -14,12 +14,13 @@ function inDays(days: number): Date {
   return date;
 }
 const iso = (date: Date) => date.toISOString().slice(0, 10);
-/** A date as the app writes it next to a task, such as "Mon 14 Dec", with the year when it isn't this one's. */
+/** A date as the app writes it next to a task, such as "Mon 14 Dec", or "Sun, 17 Jan 2027" when it isn't this year's. */
 function shown(date: Date): string {
   const sameYear = date.getUTCFullYear() === inDays(0).getUTCFullYear();
-  return date.toLocaleDateString("en-GB", {
+  const text = date.toLocaleDateString("en-GB", {
     weekday: "short", day: "numeric", month: "short", timeZone: "UTC", ...(sameYear ? {} : { year: "numeric" }),
-  }).replace(",", "");
+  });
+  return sameYear ? text.replace(",", "") : text;
 }
 
 test("a category opens as list, table and Gantt chart", async ({ page, request }, testInfo) => {
