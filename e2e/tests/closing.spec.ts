@@ -202,3 +202,74 @@ test("a category saves as it is renamed, and the page stays put", async ({ page 
   await page.getByRole("link", { name: "Back to House" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "House" })).toBeVisible();
 });
+
+test("closing the last open sub-task asks whether to close its parent too", async ({ page }) => {
+  const username = await createUser(page.request, "last-sub-task");
+  await logIn(page, username, "/inbox");
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  const add = async (data: object) =>
+    (await (await page.request.post("/api/v1/tasks", { data })).json()) as { id: number };
+  const state = async (id: number) => (await (await page.request.get(`/api/v1/tasks/${id}`)).json()).state;
+  const pack = await add({ title: "Pack" });
+  await add({ title: "Socks", parent_id: pack.id });
+  const shoes = await add({ title: "Shoes", parent_id: pack.id });
+  await page.reload();
+  const line = page.locator(".closed-line");
+  const question = line.getByRole("group", { name: "Close the task it was part of" });
+
+  await test.step("a sub-task with others still open doesn't ask", async () => {
+    await page.getByRole("button", { name: "Complete Socks" }).click();
+    await expect(line).toContainText("Completed Socks.");
+    await expect(question).toHaveCount(0);
+  });
+
+  await test.step("the last one asks beside how long it took, and the parent stays open", async () => {
+    await page.getByRole("button", { name: "Complete Shoes" }).click();
+    await expect(line).toContainText("Completed Shoes.");
+    await expect(question).toContainText("That was the last open sub-task of Pack. Close it too?");
+    await expect(question.getByRole("button", { name: "Skip Pack too" })).toHaveCount(0);
+    expect(await state(pack.id)).toBe("open");
+    await expect(row(page, "Pack")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath(`last-sub-task-${test.info().project.name}.png`) });
+    await line.getByRole("button", { name: "30 min" }).click();
+    await expect(line).toContainText("Logged 30 min.");
+    await expect(question).toBeVisible();
+  });
+
+  await test.step("completing the parent makes the line its own, and Undo reopens only it", async () => {
+    await question.getByRole("button", { name: "Complete Pack too" }).click();
+    await expect(line).toContainText("Completed Pack.");
+    await expect(question).toHaveCount(0);
+    await expect(row(page, "Pack")).toHaveCount(0);
+    await line.getByRole("button", { name: "Undo" }).click();
+    await expect(line).toContainText("Pack is open again.");
+    expect(await state(pack.id)).toBe("open");
+    expect(await state(shoes.id)).toBe("completed");
+    await line.getByRole("button", { name: "Dismiss" }).click();
+  });
+
+  await test.step("rejecting the last one on its page offers rejecting the parent", async () => {
+    const bag = await add({ title: "Bag", parent_id: pack.id });
+    await page.goto(`/tasks/${bag.id}`);
+    await page.getByRole("button", { name: "Reject", exact: true }).click();
+    await expect(line).toContainText("Rejected Bag.");
+    await expect(page).toHaveURL(/\/inbox$/);
+    await question.getByRole("button", { name: "Reject Pack too" }).click();
+    await expect(line).toContainText("Rejected Pack.");
+    expect(await state(pack.id)).toBe("rejected");
+  });
+
+  await test.step("a recurring parent can be skipped, and closing it on its page moves on", async () => {
+    const laundry = await add({ title: "Laundry", recurrence: { schedule: { type: "days", every: 7 } } });
+    await page.goto(`/tasks/${laundry.id}`);
+    await page.getByRole("textbox", { name: "Add a sub-task…" }).fill("Fold");
+    await page.getByRole("textbox", { name: "Add a sub-task…" }).press("Enter");
+    await page.getByRole("button", { name: "Complete Fold" }).click();
+    await expect(question).toContainText("That was the last open sub-task of Laundry.");
+    await question.getByRole("button", { name: "Skip Laundry too" }).click();
+    await expect(line).toContainText("Skipped Laundry.");
+    await expect(line).toContainText("The next one is for");
+    await expect(page).not.toHaveURL(new RegExp(`/tasks/${laundry.id}$`));
+    expect(await state(laundry.id)).toBe("skipped");
+  });
+});
