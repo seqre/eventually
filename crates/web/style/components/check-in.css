@@ -11,7 +11,7 @@
     & input[aria-invalid="true"] { border-color: var(--ink); border-style: dashed; }
   }
   .check-in-invalid { flex-basis: 100%; color: var(--ink); font-size: var(--text-s); }
-  /* the notices after closing a task, each opened by its own rule and dismissed on its own */
+  /* the notices after closing a task, opened by one ink rule, split by hairlines, each dismissed on its own */
   .closed-notices {
     /* above the rows' grips and tick boxes as they scroll under it */
     position: sticky; bottom: 0; z-index: 4; max-width: calc(1040px - 2 * var(--gutter)); margin-inline: var(--gutter);
@@ -23,6 +23,8 @@
     border-top: 2px solid var(--rule-strong); color: var(--ink);
     & .check-in { display: contents; }
     & .form-message { flex-basis: 100%; }
+    /* the ink rule opens the stack; the notices under it are split by a hairline */
+    & + .closed-notice { border-top-width: 1px; border-top-color: var(--rule); }
   }
   .closed-line-news { & b { font-weight: 650; } }
   /* whether to close the task the closed one was the last open sub-task of (K10) */
