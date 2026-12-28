@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::{self, ApiResult, RankedList};
-use crate::components::closed_line::Closed;
+use crate::components::closed_line::Notices;
 use crate::family::Family;
 use crate::format;
 use crate::i18n::{Locale, td_string, use_i18n};
@@ -35,8 +35,9 @@ pub(crate) struct AppState {
     notifications_version: RwSignal<u64>,
     /// A webhook's secret just made, with the webhook's ID, shown once on its page (A3).
     pub(crate) webhook_secret: RwSignal<Option<(i64, String)>>,
-    /// The task just closed, while its line is showing (K8).
-    pub(crate) closed: RwSignal<Option<Closed>>,
+    /// The notices after closing a task, while they show: its line (K8) and whether to close the
+    /// task it was the last open sub-task of (K10).
+    pub(crate) closed: RwSignal<Notices>,
     /// The user's timer (T5), as the server last said; refetched by [`Self::refresh_timer`].
     pub(crate) timer: RwSignal<Option<Kept>>,
     /// The browser's clock in milliseconds, a second at a time, for the timer to count on.
@@ -70,7 +71,7 @@ impl AppState {
             unread: RwSignal::new(0),
             notifications_version: RwSignal::new(0),
             webhook_secret: RwSignal::new(None),
-            closed: RwSignal::new(None),
+            closed: RwSignal::new(Notices::default()),
             timer: RwSignal::new(None),
             now_ms: RwSignal::new(timer::now_ms()),
         }

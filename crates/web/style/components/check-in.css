@@ -1,4 +1,4 @@
-/* "Worked on it", then how long as one tap, then what it did with Undo (T5). After a task is closed, the line at the bottom of the main column: what happened, Undo (K8), how long it took, and whether to close the task it was the last open sub-task of (K10). */
+/* "Worked on it", then how long as one tap, then what it did with Undo (T5). After a task is closed, the notices at the bottom of the main column: its line with what happened, Undo (K8) and how long it took, and under it whether to close the task it was the last open sub-task of (K10). */
 @layer components {
   .check-in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); }
   .check-in-question { color: var(--ink-2); margin-right: var(--gap-1); }
@@ -11,25 +11,24 @@
     & input[aria-invalid="true"] { border-color: var(--ink); border-style: dashed; }
   }
   .check-in-invalid { flex-basis: 100%; color: var(--ink); font-size: var(--text-s); }
-  .closed-line {
+  /* the notices after closing a task, each opened by its own rule and dismissed on its own */
+  .closed-notices {
     /* above the rows' grips and tick boxes as they scroll under it */
     position: sticky; bottom: 0; z-index: 4; max-width: calc(1040px - 2 * var(--gutter)); margin-inline: var(--gutter);
+    background: var(--paper);
+    &:not(.is-shown) { display: none; }
+  }
+  .closed-notice {
     display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); padding-block: var(--gap-2) var(--gap-1);
-    border-top: 2px solid var(--rule-strong); background: var(--paper); color: var(--ink);
-    /* kept in the page while there is nothing to say, so what it says is read out */
-    &:not(.is-shown) { height: 0; padding: 0; border: 0; overflow: hidden; }
+    border-top: 2px solid var(--rule-strong); color: var(--ink);
     & .check-in { display: contents; }
     & .form-message { flex-basis: 100%; }
   }
   .closed-line-news { & b { font-weight: 650; } }
-  /* the task the closed one was the last open sub-task of, and the ways to close it, on a line of their own (K10) */
-  .closed-line-parent {
-    flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4);
-    & b { font-weight: 650; color: var(--ink); }
-  }
-  .closed-line-question { color: var(--ink-2); margin-right: var(--gap-1); }
+  /* whether to close the task the closed one was the last open sub-task of (K10) */
+  .closed-ask-question { color: var(--ink-2); margin-right: var(--gap-1); & b { font-weight: 650; color: var(--ink); } }
   /* just above the tab bar and its 1px rule */
-  @media (max-width: 1100px) { .closed-line { bottom: calc(59px + env(safe-area-inset-bottom)); } }
+  @media (max-width: 1100px) { .closed-notices { bottom: calc(59px + env(safe-area-inset-bottom)); } }
   .check-in-logged { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--gap-4); color: var(--ink); & b { font-weight: 650; } }
 }
 
