@@ -89,6 +89,7 @@ Existing task managers each cover part of this list, but none covers all of it. 
 - **K7.** Deleting a category that contains tasks asks whether to delete them or move them to another category (e.g. the Inbox).
 - **K8.** Completing, rejecting or skipping a task can be undone. The task opens again with the sub-tasks that closed with it, and the next occurrence that closing it made is removed, unless that occurrence has changed since.
 - **K9.** The user can say a task was closed on an earlier day, as offered right after closing it. The sub-tasks that closed with it move to that day too, and so does the next occurrence of a recurring task, unless it has changed since.
+- **K10.** Closing the last open sub-task of a task never closes that task by itself. Right after, the user is asked whether to close it too, in any of the ways its page offers (complete, skip an occurrence, reject).
 
 ### 3.4 Ordering
 
